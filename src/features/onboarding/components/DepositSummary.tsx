@@ -1,3 +1,4 @@
+import { DepositNetworkRow } from "./DepositNetworkRow";
 import { FUNDING_AMOUNT } from "@/config/funding";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Collateral } from "../collateral";
@@ -20,13 +21,7 @@ export function DepositSummary({ chainId, collateral, loading, error, onRetry }:
             </div>
           </div>
         </div>
-        <dl className="m-0 flex items-center justify-between gap-4 border-t border-(--edge) bg-(--surface) px-5 py-3.5 max-[720px]:px-4">
-          <dt className="shrink-0 text-xs text-(--muted)">Network</dt>
-          <dd className="m-0 flex min-w-0 items-center justify-end gap-2 text-right text-[13px] font-medium text-(--secondary-text)">
-            {chain ? <img src={chainLogo(chain.id)} alt="" width={20} height={20} className="size-5 shrink-0 rounded-full bg-white object-contain" /> : null}
-            <span className="min-w-0 wrap-anywhere">{chain?.name ?? "Your chosen network"}</span>
-          </dd>
-        </dl>
+        <DepositNetworkRow name={chain?.name ?? "Your chosen network"} logo={chain ? chainLogo(chain.id) : undefined} />
       </section>
       {error ? <p role="alert" className="mt-3 text-[13px] text-(--danger)">We couldn’t load the deposit token for this network. <button type="button" onClick={onRetry} className="min-h-11 underline">Try again</button></p> : null}
       <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">This is not a setup fee. The 100 USDC will be deposited into your trading account and available as trading balance after activation.</p>

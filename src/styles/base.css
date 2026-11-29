@@ -110,13 +110,13 @@
 
 /* Keep keyboard focus visible inside buttons without an outer outline. */
 @layer utilities {
-  button:focus-visible,
-  [data-slot="button"]:focus-visible {
+  button:not([data-focus-style="outline"]):focus-visible,
+  [data-slot="button"]:not([data-focus-style="outline"]):focus-visible {
     outline: none !important;
     box-shadow: inset 0 -2px 0 currentColor !important;
   }
   @media (forced-colors: active) {
-    button:focus-visible,
-    [data-slot="button"]:focus-visible { border-bottom: 2px solid ButtonText !important; }
+    button:not([data-focus-style="outline"]):focus-visible,
+    [data-slot="button"]:not([data-focus-style="outline"]):focus-visible { border-bottom: 2px solid ButtonText !important; }
   }
 }

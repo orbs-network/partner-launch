@@ -37,6 +37,8 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
   const showUrlBanner = request.kind === "perps" && status === "approved" && !request.appUrl;
   const showPendingInNote = status === "pending" && !isLive && note?.tone === "info";
   const NoteIcon = showPendingInNote ? LoaderCircle : note?.tone === "success" ? CircleCheck : note?.tone === "warning" ? CircleAlert : Info;
+  const buildTrigger = <Button type="button" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Rocket size={16} aria-hidden="true" />Build your DEX</Button>;
+  const apiTrigger = <Button type="button" variant="secondary" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Code2 size={16} aria-hidden="true" />API integration</Button>;
   const edit = <WorkspaceEditDialog key={request.id} request={request} disabled={cancelling} onBusyChange={onCancelBusyChange} />;
   return <>
     {note && !(showUrlBanner && note.tone === "success") ? <p role="status" className={cn("mb-4 flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm leading-relaxed",
@@ -49,11 +51,11 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
     </div> : null}
     <RequestCard request={request} registryStatus={live.registryStatus} action={edit} hidePendingStatus={showPendingInNote} urlAction={!(request.kind === "perps" ? request.appUrl : request.dexUrl) ? <WorkspaceEditDialog key={`${request.id}-url`} request={request} disabled={cancelling} onBusyChange={onCancelBusyChange} focusUrl /> : undefined}>
       {request.kind === "perps" ? <>
-        <IntegrationPrompt launchPath="creator" draft={{ partnerName: request.partnerId, displayName: request.appName, chainIds: request.chainIds, launchPath: "creator" }} trigger={<Button type="button" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Rocket size={16} aria-hidden="true" />Build your DEX</Button>} />
-        <IntegrationPrompt guided launchPath="api" draft={{ partnerName: request.partnerId, displayName: request.appName, chainIds: request.chainIds, launchPath: "api" }} trigger={<Button type="button" variant="secondary" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Code2 size={16} aria-hidden="true" />API integration</Button>}><PromptDocsLink href={API_GUIDE_URL}>API integration docs</PromptDocsLink></IntegrationPrompt>
+        <IntegrationPrompt launchPath="creator" draft={{ partnerName: request.partnerId, displayName: request.appName, chainIds: request.chainIds, launchPath: "creator" }} trigger={buildTrigger} />
+        <IntegrationPrompt guided launchPath="api" draft={{ partnerName: request.partnerId, displayName: request.appName, chainIds: request.chainIds, launchPath: "api" }} trigger={apiTrigger}><PromptDocsLink href={API_GUIDE_URL}>API integration docs</PromptDocsLink></IntegrationPrompt>
       </> : <>
-        <SpotIntegrationPrompt setup={{ ...request, integrationMode: "ui" }} trigger={<Button type="button" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Rocket size={16} aria-hidden="true" />Build your DEX</Button>} />
-        <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={<Button type="button" variant="secondary" size="sm" disabled={cancelling} className="h-11 rounded-xl px-4 text-sm has-[>svg]:px-4"><Code2 size={16} aria-hidden="true" />API integration</Button>}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>
+        <SpotIntegrationPrompt setup={{ ...request, integrationMode: "ui" }} trigger={buildTrigger} />
+        <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={apiTrigger}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>
       </>}
     </RequestCard>
 

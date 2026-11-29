@@ -11,17 +11,17 @@ export const spotSteps = [
   { id: "integration", name: "Integration", title: "How would you like to add spot trading?", intro: "Choose a ready-made trading interface or add Spot to your existing DEX." },
   { id: "app", name: "DEX name", title: "Name your DEX", intro: "Choose the name people will see in your DEX, and how our team can reach you." },
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Choose where to receive your revenue and set the platform fee for Spot trades." },
-  { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "Use AI to customize your trading platform. No coding required." },
+  { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "Copy the setup prompt and paste it into your AI coding agent to customize and publish your DEX with your own branding." },
   { id: "url", name: "DEX URL", title: "Add your DEX URL", intro: "Enter your published DEX address, or skip this step if it isn’t ready yet." },
   { id: "review", name: "Review", title: "Review your Spot setup", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Activation deposit", title: "One-time activation deposit", intro: "Deposit 100 USDC to activate your DEX." },
+  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: "Pay 100 USDC to deploy and activate your Spot DEX." },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 
 /** Existing integrations skip the ready-made UI build; stable IDs preserve restored drafts. */
 export function spotStepsForMode(mode: SpotDraft["integrationMode"], recoverUrl = false) {
   return mode === "existing" ? spotSteps.filter(step => step.id !== "url" || recoverUrl).map(step => step.id === "build"
-    ? { ...step, name: "Integration prompt", title: "Your Spot integration prompt", intro: "Use this prompt to add Spot trading to your existing DEX." } : step) : spotSteps;
+    ? { ...step, name: "Integration prompt", title: "Your Spot integration prompt", intro: "Paste this prompt into your coding agent to add Spot trading to your DEX." } : step) : spotSteps;
 }
 export interface SpotDraft {
   step: SpotStep;

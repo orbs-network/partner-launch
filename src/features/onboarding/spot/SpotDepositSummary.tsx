@@ -1,3 +1,4 @@
+import { DepositNetworkRow } from "../components/DepositNetworkRow";
 import { FUNDING_AMOUNT } from "@/config/funding";
 
 /** The requirement is informational until real deposit collection is connected. */
@@ -6,7 +7,7 @@ export function SpotDepositSummary() {
     <section className="overflow-hidden rounded-[22px] border border-(--panel-border) bg-(--control-bg)" aria-labelledby="spot-deposit-title">
       <div className="p-5 max-[720px]:p-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="spot-deposit-title" className="text-[13px] font-medium text-(--secondary-text)">Deposit amount</h2>
+          <h2 id="spot-deposit-title" className="text-[13px] font-medium text-(--secondary-text)">Deployment fee</h2>
         </div>
         <div className="mt-4 flex items-center gap-3">
           <img src="/usdc.svg" alt="" width={44} height={44} className="size-11 shrink-0" />
@@ -16,7 +17,8 @@ export function SpotDepositSummary() {
           </div>
         </div>
       </div>
+      <DepositNetworkRow name="Arbitrum" logo="/chain-logos/42161.svg" />
     </section>
-    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">This is not a setup fee. The 100 USDC will be deposited into your trading account and available as trading balance after activation.</p>
+    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">The fee covers smart contract deployment and DEX activation.</p>
   </>;
 }

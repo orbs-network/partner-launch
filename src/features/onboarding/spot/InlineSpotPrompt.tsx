@@ -8,6 +8,6 @@ export function InlineSpotPrompt({ setup, disabled = false, compact = false }: {
   const { copyPrompt } = usePromptClipboard(prompt, "Prompt copied", "spot-integration-prompt-copy");
   const isApp = setup.integrationMode === "ui";
   return <InlinePromptCard compact={compact} eyebrow={isApp ? "Ready-made UI" : "Existing DEX"} title={isApp ? "Build your DEX" : "Add Spot to your DEX"} prompt={prompt} onCopy={copyPrompt} instructionsLabel={isApp ? "Full launch instructions" : "Full integration prompt"} docsUrl={isApp ? undefined : SPOT_DOCS_URL} disabled={disabled}
-    description={isApp ? "Customize and publish your ready-made trading platform with your own branding using an AI assistant." : "Integrate Spot trading into your existing DEX using your personalized setup instructions and an AI coding agent or developer."}
+    description={isApp ? "Copy the setup prompt and paste it into your AI coding agent to customize and publish your DEX with your own branding." : "Integrate Spot trading into your existing DEX using your personalized setup instructions and an AI coding agent or developer."}
     helper={isApp ? "No coding required" : "Copy these instructions for your developer or a coding agent, such as Codex or Claude, with folder access on your computer."} />;
 }

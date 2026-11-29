@@ -29,7 +29,7 @@ export function RequestCard({ request, registryStatus, action, urlAction, childr
     { label: "Platform fee", help: request.kind === "perps" ? PERPS_PLATFORM_FEE_HELP : SPOT_PLATFORM_FEE_HELP, value: request.kind === "spot" ? request.tradingFeeTenthsBps === undefined ? "Not specified" : `${formatSpotFeePercent(request.tradingFeeTenthsBps)}%` : request.extraFeePercent === undefined ? "Not specified" : `${request.extraFeePercent}%` },
   ];
   return (
-    <article aria-label={`${request.appName} ${request.kind === "spot" ? "Spot" : "Perps"} request`} className="overflow-hidden rounded-[22px] border border-(--edge) bg-(--control-bg)">
+    <article aria-label={`${request.appName} ${request.kind === "spot" ? "Spot" : "Perps"} request`} className="overflow-hidden rounded-[22px] border border-(--edge) bg-(--surface)">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b border-(--edge) bg-(--surface) px-6 py-4 max-[480px]:px-4">
         <div className="flex min-w-0 items-center gap-3.5">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Icon size={22} aria-hidden="true" /></span>
@@ -51,7 +51,7 @@ export function RequestCard({ request, registryStatus, action, urlAction, childr
           {request.ownerWallets?.length ? <div className="min-w-0"><dt className="text-xs text-(--muted)">DEX owner wallets</dt>{request.ownerWallets.map(address => <dd key={address} className="m-0 min-w-0"><WalletExplorerLink label="DEX owner wallet" address={address} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd>)}</div> : null}
           <div className="min-w-0"><dt className="text-xs text-(--muted)">{label}</dt><dd className="m-0 min-w-0"><WalletExplorerLink label={label} address={request.kind === "spot" ? request.feesWallet : request.revenueWallet} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd></div>
         </dl>
-        {children ? <div className="flex flex-wrap items-center gap-2 border-t border-(--edge) py-4" role="group" aria-label="Integration actions">{children}</div> : null}
+        {children ? <div className="-mx-6 flex flex-wrap items-center gap-2 border-t border-(--edge) bg-(--surface) px-6 py-4 max-[480px]:-mx-4 max-[480px]:px-4" role="group" aria-label="Integration actions">{children}</div> : null}
       </div>
     </article>
   );

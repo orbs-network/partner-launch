@@ -28,6 +28,7 @@ export function ThemeToggle() {
           type="button"
           variant="ghost"
           size="icon"
+          data-focus-style="outline"
           className="size-11 shrink-0 max-[720px]:size-11 rounded-[17px] border-0 bg-(--surface) p-0 text-(--secondary-text) enabled:hover:bg-(--primary-soft) max-[720px]:rounded-[15px] max-[370px]:rounded-[13px]"
           aria-label={`Appearance: ${selected.label}`}
           title={`Appearance: ${selected.label}`}

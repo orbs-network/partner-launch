@@ -29,7 +29,7 @@ export function SpotWalletField({ draft, error, update, fillWallet, onBusyChange
     <div className="space-y-5">
     <div>
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1"><Label htmlFor="spot-wallet" className="text-sm font-medium text-(--secondary-text)">Revenue wallet</Label><FieldHelp label="Revenue wallet">The wallet where your platform fees will be paid.</FieldHelp></div>
+        <div className="flex items-center gap-1"><Label htmlFor="spot-wallet" className="text-sm font-medium text-(--secondary-text)">Revenue wallet</Label><FieldHelp label="Revenue wallet">{SPOT_PLATFORM_FEE_HELP}</FieldHelp></div>
         <UseMyWalletButton value={draft.feesWallet} busy={wallet.busy} disabled={wallet.busy} onClick={wallet.useMyWallet} />
       </div>
       <Input id="spot-wallet" name="feesWallet" enterKeyHint="next" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="0x…" maxLength={100} value={draft.feesWallet} onChange={(event) => { wallet.clearError(); update("feesWallet", event.target.value); }} disabled={wallet.busy} aria-invalid={!!walletError} aria-describedby={walletError ? "spot-wallet-hint spot-error" : "spot-wallet-hint"} className="font-mono text-sm" />

@@ -14,7 +14,7 @@ const buttonVariants = cva(
         outline:
           "border-(--panel-border) bg-background text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:
-          "border-0 bg-(--button-secondary) text-(--link) hover:bg-(--control-hover) disabled:bg-(--disabled-bg) disabled:text-(--disabled-text)",
+          "border-0 bg-(--button-secondary) text-(--link) enabled:hover:bg-[color-mix(in_srgb,var(--button-secondary)_91%,var(--link))] disabled:bg-(--disabled-bg) disabled:text-(--disabled-text)",
         ghost:
           "bg-transparent text-(--muted) hover:bg-(--control-hover) hover:text-(--link) disabled:text-(--disabled-text)",
         link: "border-0 bg-transparent text-(--link) underline-offset-4 hover:text-(--link-hover) hover:underline",
