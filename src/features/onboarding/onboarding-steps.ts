@@ -40,11 +40,11 @@ export const onboardingSteps = [
     id: "funding",
     name: "Activation deposit",
     title: "One-time activation deposit",
-    intro: "Deposit 100 USDC to activate your DEX.",
+    intro: "Review the deposit requirement for your Partner ID.",
   },
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
   { id: "app-url", name: "DEX URL", title: "Add your DEX URL", intro: "Enter your published DEX address, or skip this step and add it later in My workspaces." },
-  { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "Use AI to customize your trading platform. No coding required." },
+  { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "" },
 ] as const;
 
 export const WELCOME_STEP = 0;

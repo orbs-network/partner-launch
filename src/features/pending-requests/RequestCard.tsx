@@ -51,7 +51,7 @@ export function RequestCard({ request, registryStatus, action, urlAction, childr
           {request.ownerWallets?.length ? <div className="min-w-0"><dt className="text-xs text-(--muted)">DEX owner wallets</dt>{request.ownerWallets.map(address => <dd key={address} className="m-0 min-w-0"><WalletExplorerLink label="DEX owner wallet" address={address} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd>)}</div> : null}
           <div className="min-w-0"><dt className="text-xs text-(--muted)">{label}</dt><dd className="m-0 min-w-0"><WalletExplorerLink label={label} address={request.kind === "spot" ? request.feesWallet : request.revenueWallet} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd></div>
         </dl>
-        {children ? <div className="-mx-6 flex flex-wrap items-center gap-2 border-t border-(--edge) bg-(--surface) px-6 py-4 max-[480px]:-mx-4 max-[480px]:px-4" role="group" aria-label="Integration actions">{children}</div> : null}
+        {children ? <div className="-mx-6 flex flex-wrap items-center gap-2 border-t border-(--edge) bg-(--surface) px-6 py-4 max-[480px]:-mx-4 max-[480px]:px-4" role="group" aria-label="Workspace actions">{children}</div> : null}
       </div>
     </article>
   );

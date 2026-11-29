@@ -1,4 +1,4 @@
-import { trackStory } from "@/lib/telemetry/analytics";
+import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
@@ -29,8 +29,8 @@ export function useSpotSetup(disabled: boolean) {
   const config = useConfig();
   const queryClient = useQueryClient();
   const { openConnectModal } = useConnectModal();
-  const requestAttempt = useRef(createRequestAttempt());
   const [draft, setDraft] = useState(readDraft);
+  const requestAttempt = useRef(createRequestAttempt());
   const [saved, setSaved] = useState<SpotSetupSnapshot | null>(null);
   const [tried, setTried] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
@@ -146,18 +146,17 @@ export function useSpotSetup(disabled: boolean) {
     inFlight.current = true;
     setSubmitting(true);
     dismissSaveError();
-    const scope = `${JSON.stringify(draft)}:${account.address.toLowerCase()}`;
-    void trackStory("submission-request", { product: "spot", retry: delivered.current?.scope === scope, ...spotStoryDetails(draft) });
+    const ownerWallet = account.address;
+    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}`;
     const attempt = { id: toast.loading("Submitting your Spot setup…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
     submissionToast.current = attempt;
     try {
       // A storage-only retry in this mounted form must not send the message again.
-      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submitSpot(draft, account.address, requestAttempt.current(scope));
+      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await trackSetupSubmission(
+        { product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet }, () => submitSpot(draft, ownerWallet, requestAttempt.current(scope)));
       if (!mounted.current) return;
-      if (delivered.current?.scope !== scope) void trackStory("delivery-success", { product: "spot", ...spotStoryDetails(draft) });
       delivered.current = { scope, snapshot };
       void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
-      void trackStory("submission-success", { product: "spot", ...spotStoryDetails(draft) });
       setSaved(snapshot);
       const url = new URL(window.location.href);
       url.searchParams.delete("setup");
@@ -165,7 +164,6 @@ export function useSpotSetup(disabled: boolean) {
       attempt.succeeded = true;
       toast.success("Spot setup submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
     } catch (cause) {
-      if (mounted.current) void trackStory("submission-failed", { product: "spot", ...spotStoryDetails(draft) });
       if (mounted.current && cause instanceof SpotAppIdTakenError) {
         toast.dismiss(attempt.id);
         submissionToast.current = null;

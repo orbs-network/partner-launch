@@ -5,7 +5,8 @@ export function servingOrigin(request: IncomingMessage): string | undefined {
   const host = request.headers.host;
   if (!host || /[\s,/@?#]/.test(host)) return;
   try {
-    const configured = process.env.PORTAL_PUBLIC_ORIGIN;
+    const configured = process.env.PORTAL_PUBLIC_ORIGIN ||
+      (process.env.VERCEL_ENV === "production" ? "https://launch.orbs.network" : undefined);
     if (configured) {
       const url = new URL(configured);
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||

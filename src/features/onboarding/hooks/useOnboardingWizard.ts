@@ -203,10 +203,10 @@ export function useOnboardingWizard(externalBusy = false) {
     setCheckingPartner(true);
     setPartnerCheck(null);
     try {
-      const result = await fetchPartnerRegistryStatus(id, AbortSignal.timeout(8000), true);
+      const { exists } = await fetchPartnerRegistryStatus(id, AbortSignal.timeout(8000), true);
       const current = useOnboardingStore.getState();
       if (!mounted.current || current.step !== PARTNER_STEP || current.partnerName !== id || current.revision !== revision || (current.contact ?? "") !== contact) return;
-      if (result.exists) {
+      if (exists) {
         setSubmitted(true);
         setPartnerCheck({ id, kind: "taken" });
         requestAnimationFrame(() => document.getElementById(current.launchPath === "api" ? "app-id" : "partner-name")?.focus());

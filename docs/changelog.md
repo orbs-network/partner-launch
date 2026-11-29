@@ -4,6 +4,7 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-11-29 | Point onboarding prompts to consolidated skills | Use the shared agent-skills locations and aligned product names for Perps and Spot while preserving setup data and launch authorization. Links require publication of the corresponding agent-skills changes. |
 | 2026-11-26 | Simplify launch and integration prompts | Keep the four runtime prompts and examples aligned with existing skill entry points; quote setup data, distinguish unknown activation from publication, retain preview and spending authorization, and avoid duplicated Spot layout procedures. Upstream shared launch workflows and the Spot integration router remain dependencies. |
 | 2026-11-26 | Blend Portal and Orbs dark palettes | Restore the Portal’s blue-gray dark surfaces and indigo primary actions while retaining Orbs periwinkle accents and the light palette. |
 | 2026-11-26 | Align Portal theme with Orbs | Map light and dark surfaces, text, accents and controls to the current orbs.com palette; retain distinct status colors, theme-aware primary foregrounds, and wallet system typography. |

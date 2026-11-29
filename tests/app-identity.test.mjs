@@ -121,15 +121,15 @@ test("Spot integration choice preserves drafts and selects the correct agent ins
     assert.equal(setup.integrationMode, "ui");
     const ui = createSpotIntegrationPrompt({ ...setup, partnerId: "examplePartner" });
     assert.match(ui, /orbs-network\/orbs-spot/);
-    assert.match(ui, /spot-partner-setup\/SKILL\.md/);
+    assert.match(ui, /spot-dex-launch\/SKILL\.md/);
     assert.match(ui, /NEXT_PARTNER/);
     assert.match(ui, /does not establish activation|neither proves activation/);
     assert.match(ui, /preview for my design approval/);
     assert.match(createSpotIntegrationPrompt(setup, { chooseBranding: true }), /without another approval/);
     assert.match(ui, /examplePartner/);
-    assert.doesNotMatch(ui, /spot-swap-integration/);
+    assert.doesNotMatch(ui, /spot-api-integration/);
     const existing = createSpotIntegrationPrompt({ ...setup, integrationMode: "existing" });
-    assert.match(existing, /spot-swap-integration/);
+    assert.match(existing, /spot-api-integration/);
     assert.doesNotMatch(existing, /orbs-network\/orbs-spot/);
     assert.equal(createSpotIntegrationPrompt({ ...setup, integrationMode: undefined }), existing);
   } finally { await server.close(); }

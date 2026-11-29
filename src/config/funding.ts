@@ -1,4 +1,5 @@
 /** Partner funding happens once, independently of the selected trading networks. */
+export const COLLECT_SPOT_FEE = false;
 export const FUNDING_CHAIN_ID = 42161 as const;
 
 // Circle's native USDC on Arbitrum:

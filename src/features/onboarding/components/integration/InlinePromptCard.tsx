@@ -1,12 +1,13 @@
 import { useId, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Code2, Copy, LayoutTemplate } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PromptDocsLink } from "./PromptDocsLink";
 import { PromptDialog } from "./PromptDialog";
 import { BuildDexDialog } from "./BuildDexDialog";
 
 /** Shared launch card and prompt dialog for Spot and Perps. */
-export function InlinePromptCard({ eyebrow, title, description, helper, children, prompt, onCopy, instructionsLabel = "Full launch instructions", docsUrl, disabled = false, compact = false }: {
+export function InlinePromptCard({ eyebrow, title, description, helper, children, prompt, onCopy, instructionsLabel = "Full launch instructions", docsUrl, disabled = false, compact = false, buildStep = false }: {
   eyebrow: string;
   title: string;
   description: ReactNode;
@@ -18,6 +19,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
   docsUrl?: string;
   disabled?: boolean;
   compact?: boolean;
+  buildStep?: boolean;
 }) {
   const titleId = useId();
   const launch = instructionsLabel === "Full launch instructions";
@@ -29,7 +31,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
   const label = launch ? "Build your DEX" : "Integrate Spot";
   const actions = <section aria-label="Setup prompt" className={compact ? "space-y-3" : "space-y-1"}>
     <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-5">
-      <Button type="button" variant={launch && !compact ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
+      <Button type="button" variant={launch && !compact && !buildStep ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
       {!launch && <PromptDialog prompt={prompt} onCopy={onCopy} title="Your integration prompt" description="Copy this prompt for your developer or a coding assistant."
         trigger={<Button type="button" variant="link" size="sm" disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />}
     </div>
@@ -44,14 +46,21 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
       {children}
     </div>
   </section>;
+  const details = <>
+    <p className="mt-2 text-sm leading-relaxed text-(--secondary-text)">{description}</p>
+    {launch ? <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-[1.7] text-(--muted)"><Check size={16} className="shrink-0 text-(--friendly-mint)" aria-hidden="true" />{helper}</p> : null}
+  </>;
+  if (buildStep) return <Card className="rounded-[22px] border-(--edge) bg-(--control-bg) p-4 shadow-none sm:p-5 [&>p:first-child]:mt-0">
+    {details}
+    <div className="mt-3">{actions}</div>
+  </Card>;
   if (compact) return actions;
   return <section className="mt-3 rounded-[22px] border border-(--edge) bg-(--control-bg) p-4" aria-labelledby={titleId}>
     <div className="flex items-center gap-3">
       <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-(--primary-soft) text-(--link)" aria-hidden="true">{launch ? <LayoutTemplate size={21} /> : <Code2 size={21} />}</span>
       <div><p className="text-xs font-medium text-(--muted)">Next step</p><h2 id={titleId} className="mt-0.5 text-base font-semibold">{title}</h2></div>
     </div>
-    <p className="mt-2 text-sm leading-relaxed text-(--secondary-text)">{description}</p>
-    {launch ? <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-[1.7] text-(--muted)"><Check size={16} className="shrink-0 text-(--friendly-mint)" aria-hidden="true" />{helper}</p> : null}
+    {details}
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
       {launch ? <div className="w-full">{actions}</div>
         : <BuildDexDialog disabled={disabled} title="Spot API integration" description="Use your personalized instructions to add Spot trading to your DEX." trigger={<Button type="button" disabled={disabled} className="w-full">{label}<ArrowRight size={17} aria-hidden="true" /></Button>}>

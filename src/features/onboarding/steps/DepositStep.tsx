@@ -3,7 +3,6 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { DepositSummary } from "../components/DepositSummary";
-import { useChainCollateral } from "../hooks/useChainCollateral";
 import { useSetupSubmission } from "../hooks/useSetupSubmission";
 import { useOnboardingStore } from "../store";
 
@@ -15,8 +14,6 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
 }) {
   const chainIds = useOnboardingStore((state) => state.chainIds);
   const chainId = chainIds.length === 1 ? chainIds[0] : null;
-  const collateral = useChainCollateral(chainId);
-  const usableCollateral = collateral.isError || collateral.isFetching ? undefined : collateral.data;
   const submission = useSetupSubmission({ onBusyChange, onComplete });
   const { isConnected, address } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -25,7 +22,7 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
 
   return (
     <>
-      <DepositSummary chainId={chainId} collateral={usableCollateral} loading={collateral.isFetching} error={collateral.isError} onRetry={() => { void collateral.refetch(); }} />
+      <DepositSummary chainId={chainId} />
       <div className="mt-5 flex items-center gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button

@@ -15,8 +15,10 @@ export async function postAsWallet(url: string, body: Record<string, unknown>, a
     method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ ...body, address, ...(proof ? { proof } : {}) }),
   });
+  assertCurrent();
   const first = await send(readLoginSession(address, window.location.origin));
   if (first.status !== 401) return first;
+  assertCurrent();
   const details = { address, origin: window.location.origin, signedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
   const signature = await signMessage({ account: address, message: createLoginMessage(details) });
   assertCurrent();

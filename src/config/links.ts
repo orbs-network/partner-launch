@@ -24,13 +24,11 @@ export const PARTNER_ACTIVATION_CONTACT_URL = httpsUrl(process.env.VITE_PARTNER_
 export const PARTNER_ACTIVATION_CONTACT = PARTNER_ACTIVATION_CONTACT_URL ?? "Confirm activation with the dPERPS team.";
 
 /** Canonical AI instructions for partner API integrations. */
-export const PERPS_API_SKILL_URL = "https://github.com/orbs-network/spot-integration-docs/tree/main/skills/perps-api-integration";
+export const AGENT_SKILLS_URL = "https://github.com/orbs-network/agent-skills/blob/8e173a237c710efa196d12558743abc1748b1081/skills";
+export const PERPS_API_SKILL_URL = `${AGENT_SKILLS_URL}/perpetual-hub-api-integration`;
 
 /** Official API docs; deployments may supply another HTTPS guide. */
 export const API_GUIDE_URL = httpsUrl(process.env.VITE_API_GUIDE_URL, "https://docs.orbs.com/perps/api")!;
-/** Spot integration skills; prefer the version bundled with an installed SDK. */
-export const SPOT_SKILLS_URL = "https://github.com/orbs-network/spot-ui/tree/master/skills";
-
 /** Official Spot integration overview and setup documentation. */
 export const SPOT_DOCS_URL = "https://docs.orbs.com/advanced-orders/shared";
 export const SPOT_APP_REPO_URL = "https://github.com/orbs-network/orbs-spot";

@@ -1,0 +1,58 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Pool, PoolClient } from "pg";
+import { isRecord } from "../src/features/onboarding/terms-policy.js";
+import { requestDatabase } from "./request-database.js";
+import { NotificationRequestError, setupNotificationHandler } from "./setup-notification.js";
+import { authenticateWallet } from "./wallet-session.js";
+import { removalToken, setRemovalCookie } from "./workspace-removal-cookie.js";
+import { createHash } from "node:crypto";
+
+export function cancelPartnershipHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
+  let transaction: PoolClient | undefined;
+  let committed = false;
+  let removedId: string;
+  const notification = { text: "", submittedAt: new Date().toISOString() };
+  return setupNotificationHandler(request, response, {
+    unavailable: "Cancellation is temporarily unavailable. Please try again.",
+    prepare: () => notification,
+    async authorize(body, incoming) {
+      if (!isRecord(body) || typeof body.requestId !== "string" ||
+        !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(body.requestId) ||
+        (body.product !== "spot" && body.product !== "perps")) throw new NotificationRequestError(400, "Refresh the workspace and try again.");
+      if (typeof body.address !== "string" || !/^0x[0-9a-f]{40}$/i.test(body.address)) throw new NotificationRequestError(400, "Reconnect your owner wallet and try again.");
+      try {
+        const db = database ?? requestDatabase();
+        const token = removalToken(incoming, body.requestId);
+        const owner = body.address.toLowerCase();
+        const session = await authenticateWallet(incoming, response, body.proof, "wallet", db);
+        const ownerSession = session?.toLowerCase() === owner;
+        if (!token && !ownerSession) throw new NotificationRequestError(401, "Sign in with the owner wallet, then try cancelling again.");
+        transaction = await db.connect();
+        await transaction.query("BEGIN");
+        const deleted = await transaction.query(
+          `DELETE FROM portal_setup_requests WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
+           AND ($4::boolean OR access_token_hash = $5)
+           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') RETURNING partner_id, details`,
+          [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null]);
+        removedId = body.requestId;
+        const row = deleted.rows[0];
+        if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");
+        notification.text = [`${body.product === "spot" ? "Spot" : "Perps"} partnership cancellation`,
+          `DEX name: ${row.details.appName}`, `Partner ID: ${row.partner_id ?? row.details.partnerId ?? body.requestId}`,
+          `Workspace: ${body.requestId}`, `Owner wallet: ${owner}`].join("\n");
+      } catch (error) {
+        if (error instanceof NotificationRequestError) throw error;
+        throw new NotificationRequestError(503, "Workspace storage is unavailable. Try cancelling again shortly.");
+      }
+    },
+    async afterDelivery() {
+      await transaction!.query("COMMIT");
+      committed = true;
+      setRemovalCookie(request, response, removedId, "");
+    },
+    async finalize() {
+      if (transaction && !committed) await transaction.query("ROLLBACK").catch(() => {});
+      transaction?.release();
+    },
+  });
+}

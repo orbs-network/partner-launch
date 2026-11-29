@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: "border-0 bg-primary text-primary-foreground hover:bg-(--primary-hover) hover:shadow-[0_3px_12px_#3346f21a] disabled:bg-(--disabled-bg) disabled:text-(--disabled-text) disabled:transition-none",
         destructive:
-          "border-0 bg-(--danger-button) text-white hover:bg-(--danger-button-hover)",
+          "border-0 bg-(--danger-button) text-white enabled:hover:bg-(--danger-button-hover) disabled:bg-(--disabled-bg) disabled:text-(--disabled-text)",
         outline:
           "border-(--panel-border) bg-background text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:

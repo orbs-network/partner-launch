@@ -1,4 +1,4 @@
-import { trackStory } from "@/lib/telemetry/analytics";
+import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig } from "wagmi";
@@ -66,12 +66,11 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
       if (invalid) throw new Error(invalid);
       if (draft.termsAcceptedVersion !== TERMS_VERSION) throw new Error("Accept the terms before saving your setup.");
       const scope = `${expectedHash}:${address.toLowerCase()}:${draft.contact ?? ""}:${draft.integrationMode ?? "legacy"}:${draft.appUrl ?? ""}`;
-      const storageRetry = delivered.current?.scope === scope;
-      void trackStory("submission-request", { product: "perps", retry: storageRetry, ...perpsStoryDetails(draft), walletAddress: address });
       setPhase("sending");
       toast.loading("Sending your setup to the team…", { id: attempt.current.id });
-      const delivery = delivered.current?.scope === scope ? delivered.current : await submitPerps(draft, address, assertCurrent, requestAttempt.current(scope));
-      if (!storageRetry) void trackStory("delivery-success", { product: "perps", ...perpsStoryDetails(draft), walletAddress: address });
+      const delivery = delivered.current?.scope === scope ? delivered.current : await trackSetupSubmission(
+        { product: "perps", ...perpsStoryDetails(draft), walletAddress: address },
+        () => submitPerps(draft, address, assertCurrent, requestAttempt.current(scope)));
       delivered.current = { scope, submittedAt: delivery.submittedAt };
       void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
       assertCurrent();
@@ -86,17 +85,12 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
       if (!mounted.current) { if (attempt.current.id) toast.dismiss(attempt.current.id); return; }
       onComplete();
       const currentDraft = useOnboardingStore.getState();
-      const account = getAccount(config);
-      void trackStory(currentDraft.completed ? "submission-success" : "submission-failed", {
-        product: "perps", ...perpsStoryDetails(currentDraft), ...(account.address ? { walletAddress: account.address } : {}),
-      });
       if (currentDraft.completed) {
         attempt.current.succeeded = true;
         toast.success("Setup submitted", { id: attempt.current.id });
       } else if (attempt.current.id) toast.dismiss(attempt.current.id);
     },
     onError: async (cause) => {
-      if (mounted.current) void trackStory("submission-failed", { product: "perps", ...perpsStoryDetails(useOnboardingStore.getState()) });
       reportError(cause);
     },
     onSettled: () => { inFlight.current = false; if (mounted.current) setPhase(null); },

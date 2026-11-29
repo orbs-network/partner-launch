@@ -44,12 +44,7 @@ export function SpotSetup({ onExit, onStartOver, onPendingRequests, renderHeader
           <div className={`px-8 max-[720px]:px-[21px] max-[370px]:px-[17px] ${saved ? "py-5" : "pb-8 pt-3 max-[720px]:pt-2.5"}`}>
             <SetupLabel product="spot" />
             <h1 ref={headingRef} tabIndex={-1} className="text-[31px] leading-[1.25] font-semibold tracking-[-1px] focus:outline-none max-[720px]:text-[28px]">{saved ? "Spot setup submitted" : step.title}</h1>
-            {saved ? <div className="mt-3"><SpotApprovalStatus /></div> : <p className="mt-3 text-[15px] leading-[1.7] text-(--muted) max-[720px]:text-sm">{step.intro}</p>}
-            {!saved && draft.step === "build" && draft.integrationMode !== "existing" && (
-              <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-[1.7] text-(--muted)">
-                <Check size={16} className="shrink-0 text-(--friendly-mint)" aria-hidden="true" />No coding required
-              </p>
-            )}
+            {saved ? <div className="mt-3"><SpotApprovalStatus /></div> : step.intro && <p className="mt-3 text-[15px] leading-[1.7] text-(--muted) max-[720px]:text-sm">{step.intro}</p>}
             {!saved && (draft.integrationMode !== "existing" && draft.step === "review") ? <a href={SPOT_DOCS_URL} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-[13px] text-(--link) hover:text-(--link-hover) hover:underline hover:underline-offset-4">Spot integration docs<ArrowUpRight size={14} aria-hidden="true" /></a> : null}
             {saved ? (
               <div>
@@ -66,7 +61,7 @@ export function SpotSetup({ onExit, onStartOver, onPendingRequests, renderHeader
                   <SpotFields draft={draft} error={error} appIdUnavailable={appIdUnavailable} update={update} selectIntegration={selectIntegration} acceptPolicy={acceptPolicy} edit={edit} fillWallet={fillWallet} onWalletBusyChange={onWalletBusyChange} />
                   <div className={`${draft.step === "build" ? "mt-4" : "mt-7"} flex gap-3`}>
                     <Button type="button" variant="ghost" className="shrink-0 px-3 text-[13px]" onClick={() => { if (!back()) onExit(); }}><ArrowLeft size={18} aria-hidden="true" />Back</Button>
-                    <Button type="submit" disabled={busy || (draft.step === "integration" && !draft.integrationMode) || (needsWallet && (!openConnectModal || walletConnecting))} aria-busy={checkingAppId || submitting} className="min-w-0 flex-1 whitespace-normal px-3 text-[13px]">{submitting ? "Submitting setup…" : needsWallet ? "Connect wallet to submit" : draft.step === "deposit" ? "Pay fee and submit" : returnToReview ? "Save changes" : draft.step === "url" && !draft.dexUrl.trim() ? "Skip for now" : "Next"}{checkingAppId || submitting ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : draft.step !== "deposit" ? <ArrowRight size={18} aria-hidden="true" /> : null}</Button>
+                    <Button type="submit" disabled={busy || (draft.step === "integration" && !draft.integrationMode) || (needsWallet && (!openConnectModal || walletConnecting))} aria-busy={checkingAppId || submitting} className="min-w-0 flex-1 whitespace-normal px-3 text-[13px]">{submitting ? "Submitting setup…" : needsWallet ? "Connect wallet to submit" : draft.step === "deposit" ? "Submit setup" : returnToReview ? "Save changes" : draft.step === "url" && !draft.dexUrl.trim() ? "Skip for now" : "Next"}{checkingAppId || submitting ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : draft.step !== "deposit" ? <ArrowRight size={18} aria-hidden="true" /> : null}</Button>
                   </div>
                 </fieldset>
                 <p role="status" className="sr-only">{submitting ? "Submitting your Spot setup." : checkingAppId ? "Checking Spot Partner ID availability." : ""}</p>

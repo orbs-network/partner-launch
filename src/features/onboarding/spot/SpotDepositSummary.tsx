@@ -1,7 +1,6 @@
 import { DepositNetworkRow } from "../components/DepositNetworkRow";
 import { FUNDING_AMOUNT } from "@/config/funding";
 
-/** The requirement is informational until real deposit collection is connected. */
 export function SpotDepositSummary() {
   return <>
     <section className="overflow-hidden rounded-[22px] border border-(--panel-border) bg-(--control-bg)" aria-labelledby="spot-deposit-title">
@@ -19,6 +18,6 @@ export function SpotDepositSummary() {
       </div>
       <DepositNetworkRow name="Arbitrum" logo="/chain-logos/42161.svg" />
     </section>
-    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">The fee covers smart contract deployment and DEX activation.</p>
+    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">Submitting records the fee for this Partner ID. No funds are collected.</p>
   </>;
 }

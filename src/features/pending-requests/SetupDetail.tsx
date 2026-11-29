@@ -5,6 +5,7 @@ import { PromptDocsLink } from "../onboarding/components/integration/PromptDocsL
 import { cn } from "@/lib/utils";
 import type { useSetupStatus } from "./useSetupStatus";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
+import { CancelPartnership } from "./CancelPartnership";
 import { WorkspaceEditDialog } from "./WorkspaceEditDialog";
 import { RequestCard } from "./RequestCard";
 import { SpotIntegrationPrompt } from "../onboarding/spot/SpotIntegrationPrompt";
@@ -24,11 +25,12 @@ function statusNote(request: PendingRequest, status: "pending" | "approved", liv
 }
 
 /** Overview of one setup: status, details and integration actions. */
-export function SetupDetail({ request, status, live, cancelling, onCancelBusyChange }: {
+export function SetupDetail({ request, status, live, cancelling, onCancelBusyChange, onCancelled }: {
   request: PendingRequest;
   status: "pending" | "approved";
   live: ReturnType<typeof useSetupStatus>;
   cancelling: boolean;
+  onCancelled: () => void;
   onCancelBusyChange: (busy: boolean) => void;
 }) {
   const spot = useSpotConfigStatus(request.kind === "spot" ? request : undefined);
@@ -57,6 +59,7 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
         <SpotIntegrationPrompt setup={{ ...request, integrationMode: "ui" }} trigger={buildTrigger} />
         <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={apiTrigger}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>
       </>}
+      <CancelPartnership request={request} onBusyChange={onCancelBusyChange} onCancelled={onCancelled} />
     </RequestCard>
 
   </>;

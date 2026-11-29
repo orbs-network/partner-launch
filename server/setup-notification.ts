@@ -1,14 +1,14 @@
+import { setRemovalCookie } from "./workspace-removal-cookie.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { requestDatabase } from "./request-database.js";
 import { getRequestStatus, markRequestDelivered, saveSetupRequest, type NewSetupRequest } from "./request-repository.js";
-import { authenticateWallet } from "./wallet-session.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 // Best-effort protection per warm function instance. Use a Vercel WAF rate rule
-// for a shared limit across instances. Submissions record the wallet proven by sign-in as owner.
+// for a shared limit across instances.
 const attempts = new Map<string, { count: number; until: number }>();
 
 async function readBody(request: IncomingMessage): Promise<unknown> {
@@ -42,11 +42,13 @@ export function allowAttempt(request: IncomingMessage): boolean {
   return true;
 }
 
+export class NotificationRequestError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
 export async function setupNotificationHandler(request: IncomingMessage, response: ServerResponse, options: {
   unavailable: string;
-  prepare: (body: unknown, owner?: string) => { text: string; submittedAt: string; record?: NewSetupRequest };
-  /** Require a signed-in wallet (session cookie or fresh proof) and pass it to prepare as the owner. */
-  requireOwner?: boolean;
+  prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest };
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
@@ -82,14 +84,8 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     reply(tooLarge ? 413 : 400, { error: tooLarge ? "Request is too large." : "Send valid JSON." });
     return;
   }
-  let owner: string | undefined;
-  if (options.requireOwner) {
-    try { owner = await authenticateWallet(request, response, body && typeof body === "object" && "proof" in body ? body.proof : undefined); }
-    catch { reply(503, { error: "Request storage is unavailable. Your details are kept here; please try again." }); return; }
-    if (!owner) { reply(401, { error: "Sign in with your wallet to submit this setup.", signIn: true }); return; }
-  }
   let notification: { text: string; submittedAt: string; record?: NewSetupRequest };
-  try { notification = options.prepare(body, owner); }
+  try { notification = options.prepare(body); }
   catch (cause) {
     reply(400, { error: cause instanceof Error ? cause.message : "Check your setup details." });
     return;
@@ -102,7 +98,12 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
   }
   if (options.authorize) {
     try { await options.authorize(body, request, response); }
-    catch { await options.finalize?.(); reply(403, { error: "Sign in with the owner wallet and check the request status." }); return; }
+    catch (error) {
+      await options.finalize?.();
+      if (error instanceof NotificationRequestError) reply(error.status, { error: error.message });
+      else reply(403, { error: "Sign in with the owner wallet and check the request status." });
+      return;
+    }
   }
   let transaction: PoolClient | undefined;
   if (notification.record) {
@@ -115,6 +116,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         await transaction.query("COMMIT");
         transaction.release();
         transaction = undefined;
+        setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
         reply(200, { delivered: true, submittedAt: notification.submittedAt });
         return;
       }
@@ -141,6 +143,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     if (notification.record && transaction) {
       await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken);
       await transaction.query("COMMIT");
+      setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
     }
     if (options.afterDelivery) await options.afterDelivery();
     // Never return Telegram's response, token, destination or error description.

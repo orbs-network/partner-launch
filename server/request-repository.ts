@@ -1,3 +1,4 @@
+import { FUNDING_AMOUNT, FUNDING_TOKEN_SYMBOL } from "../src/config/funding.js";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 type Database = Pool | PoolClient;
@@ -24,19 +25,20 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
     JSON.stringify(request.ownerWallets.map(value => value.toLowerCase())) !==
       JSON.stringify(request.details.ownerWallets.map(value => typeof value === "string" ? value.toLowerCase() : null))))
     throw new Error("The request owner wallets changed. Please start a new submission.");
+  const details = { ...request.details, deposit: { status: "assumed", amount: FUNDING_AMOUNT, token: FUNDING_TOKEN_SYMBOL } };
   const result = await database.query(
     `INSERT INTO portal_setup_requests (id, product, access_token_hash, details, owner_wallet, partner_id)
      VALUES ($1, $2, $3, $4::jsonb, $5, $6)
      ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
      WHERE portal_setup_requests.product = EXCLUDED.product
        AND portal_setup_requests.access_token_hash = EXCLUDED.access_token_hash
-       AND portal_setup_requests.details = EXCLUDED.details
+       AND (portal_setup_requests.details = EXCLUDED.details OR portal_setup_requests.details = $7::jsonb)
        AND (portal_setup_requests.owner_wallet = EXCLUDED.owner_wallet OR
          (portal_setup_requests.owner_wallet IS NULL AND EXCLUDED.owner_wallet IS NULL))
        AND (portal_setup_requests.partner_id = EXCLUDED.partner_id OR
          (portal_setup_requests.partner_id IS NULL AND EXCLUDED.partner_id IS NULL))
      RETURNING id`,
-    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(request.details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId],
+    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(request.details)],
   );
   if (!result.rowCount) throw new Error("The request changed. Please start a new submission.");
   const owners = [...new Set([...(request.ownerWallet ? [request.ownerWallet] : []), ...(request.ownerWallets ?? [])].map(address => address.toLowerCase()))];

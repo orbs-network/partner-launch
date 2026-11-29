@@ -19,7 +19,8 @@ export async function verifySpotCancelProof(value: unknown, request: IncomingMes
       (request.headers["sec-fetch-site"] && request.headers["sec-fetch-site"] !== "same-origin")) return;
   const address = proof.address as Address;
   try {
+    const fields = { address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce, requestId };
     return await verifyMessage({ address, signature: proof.signature as Hex,
-      message: spotCancelMessage({ address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce, requestId }) }) ? address : undefined;
+      message: spotCancelMessage(fields) }) ? address : undefined;
   } catch { return; }
 }

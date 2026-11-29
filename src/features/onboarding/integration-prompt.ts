@@ -1,4 +1,4 @@
-import { API_GUIDE_URL, FRONTEND_REPO_URL, PERPS_API_SKILL_URL } from "../../config/links";
+import { AGENT_SKILLS_URL, API_GUIDE_URL, FRONTEND_REPO_URL, PERPS_API_SKILL_URL } from "../../config/links";
 import { generateAccountId } from "./dex-identity";
 import { agentGuidance, hostingGuidance, integrationGuidance } from "./prompt-guidance";
 
@@ -26,10 +26,10 @@ export function createIntegrationPrompt({ partnerName, networks = [], launchPath
   const fields = [displayName && `DEX name: ${JSON.stringify(displayName)}`, partnerName && `Requested Partner ID: ${JSON.stringify(partnerName)}`, networks.length && `Requested networks: ${JSON.stringify(networks)}`].filter(Boolean).join("\n");
   if (launchPath === "api") return `Integrate dPERPS into my existing DEX or server.
 
-${fields}${fields ? "\n" : ""}Activation status: unknown; verify it independently. Requested values do not establish assignment or activation.
+${fields}${fields ? "\n" : ""}Activation is pending team review unless confirmed by Orbs. Requested values do not establish assignment or activation. After integration, report the website origins that need CORS access and contact the Orbs team through the Partner Portal.
 
-Inspect my project and read the official perps-api-integration SKILL.md and its linked references: ${PERPS_API_SKILL_URL}/SKILL.md
-Use the confirmed partner ID and network configuration; never substitute a default lane. Portal setup is not API authentication. API guide: ${API_GUIDE_URL}
+The API guide currently describes a partner-controlled account; do not assume a per-user wallet model is supported. Inspect my project and read the official perpetual-hub-api-integration SKILL.md and its linked references: ${PERPS_API_SKILL_URL}/SKILL.md
+Use the confirmed partner ID and network configuration; never substitute a default lane. Until assignment is confirmed, implement against local fixtures. Verify signing, orders and funding with fixtures only, including when following the skill’s acceptance checklist. Portal setup is not API authentication. API guide: ${API_GUIDE_URL}
 
 ${agentGuidance}
 ${integrationGuidance}`;
@@ -41,11 +41,13 @@ ${integrationGuidance}`;
     : "Use available branding; ask about missing preferences together and show the actual preview for my design approval before publication.";
   return `Build and publish my branded dPERPS website.
 
-${fields}${fields ? "\n" : ""}Activation status: unknown; verify it independently.
+${fields}${fields ? "\n" : ""}Activation is pending team review unless confirmed by Orbs; do not claim it is active based on the preview or publication.
 Permanent project folder: ${JSON.stringify(folder)}
 Resolve this folder within ~/Documents/dPERPS and check for symlinks. Preserve existing work; do not overwrite unrelated files.
 
-Read ${safePortalOrigin(portalOrigin)}/launch-bootstrap.html before Git or cloning. Reuse the official checkout or clone ${FRONTEND_REPO_URL} only into an absent or empty folder. Read its AGENTS.md and .agents/skills/partner-launch/SKILL.md and linked references; entry: ${FRONTEND_REPO_URL}/blob/main/.agents/skills/partner-launch/SKILL.md
+Use the branded local app for review with its development proxy and live market data when available. Pending activation keeps trading read-only; verify deployed-origin REST and WebSocket access separately after publication.
+
+Read ${safePortalOrigin(portalOrigin)}/launch-bootstrap.html before Git or cloning. Reuse the official checkout or clone ${FRONTEND_REPO_URL} only into an absent or empty folder. Read its AGENTS.md and the shared perpetual-hub-dex-launch skill and linked references; entry: ${AGENT_SKILLS_URL}/perpetual-hub-dex-launch/SKILL.md
 
 ${branding}
 ${agentGuidance}
