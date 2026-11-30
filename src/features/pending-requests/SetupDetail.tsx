@@ -10,6 +10,7 @@ import { WorkspaceEditDialog } from "./WorkspaceEditDialog";
 import { RequestCard } from "./RequestCard";
 import { SpotIntegrationPrompt } from "../onboarding/spot/SpotIntegrationPrompt";
 import { IntegrationPrompt } from "../onboarding/components/integration/IntegrationPrompt";
+import { SyncDexPrompt } from "./SyncDexPrompt";
 import type { PendingRequest } from "./request-record";
 
 type Note = { tone: "info" | "success" | "warning"; text: string };
@@ -59,6 +60,7 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
         <SpotIntegrationPrompt setup={{ ...request, integrationMode: "ui" }} trigger={buildTrigger} />
         <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={apiTrigger}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>
       </>}
+      <SyncDexPrompt request={request} disabled={cancelling} />
       <CancelPartnership request={request} onBusyChange={onCancelBusyChange} onCancelled={onCancelled} />
     </RequestCard>
 

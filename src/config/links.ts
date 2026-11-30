@@ -24,7 +24,7 @@ export const PARTNER_ACTIVATION_CONTACT_URL = httpsUrl(process.env.VITE_PARTNER_
 export const PARTNER_ACTIVATION_CONTACT = PARTNER_ACTIVATION_CONTACT_URL ?? "Confirm activation with the dPERPS team.";
 
 /** Canonical AI instructions for partner API integrations. */
-export const AGENT_SKILLS_URL = "https://github.com/orbs-network/agent-skills/blob/8e173a237c710efa196d12558743abc1748b1081/skills";
+export const AGENT_SKILLS_URL = "https://github.com/orbs-network/agent-skills/blob/master/skills";
 export const PERPS_API_SKILL_URL = `${AGENT_SKILLS_URL}/perpetual-hub-api-integration`;
 
 /** Official API docs; deployments may supply another HTTPS guide. */

@@ -7,7 +7,7 @@ import { PromptDialog } from "./PromptDialog";
 import { BuildDexDialog } from "./BuildDexDialog";
 
 /** Shared launch card and prompt dialog for Spot and Perps. */
-export function InlinePromptCard({ eyebrow, title, description, helper, children, prompt, onCopy, instructionsLabel = "Full launch instructions", docsUrl, disabled = false, compact = false, buildStep = false }: {
+export function InlinePromptCard({ eyebrow, title, description, helper, children, prompt, onCopy, instructionsLabel = "Full launch instructions", promptTitle, docsUrl, disabled = false, compact = false, buildStep = false }: {
   eyebrow: string;
   title: string;
   description: ReactNode;
@@ -16,6 +16,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
   prompt: string;
   onCopy: () => Promise<boolean>;
   instructionsLabel?: string;
+  promptTitle?: string;
   docsUrl?: string;
   disabled?: boolean;
   compact?: boolean;
@@ -32,8 +33,8 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
   const actions = <section aria-label="Setup prompt" className={compact ? "space-y-3" : "space-y-1"}>
     <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-5">
       <Button type="button" variant={launch && !compact && !buildStep ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
-      {!launch && <PromptDialog prompt={prompt} onCopy={onCopy} title="Your integration prompt" description="Copy this prompt for your developer or a coding assistant."
-        trigger={<Button type="button" variant="link" size="sm" disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />}
+      <PromptDialog prompt={prompt} onCopy={onCopy} title={promptTitle ?? (launch ? "Your launch prompt" : "Your integration prompt")} description="Copy this prompt for your developer or a coding assistant."
+        trigger={<Button type="button" variant="link" size="sm" disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />
     </div>
     {launch && manualPrompt === prompt && <textarea
       aria-label="Setup prompt for manual copying" readOnly value={prompt} rows={5}

@@ -24,6 +24,10 @@ export function SupportedNetworksDialog({ product, networks, label, compact = fa
       <DialogTitle className="pr-10 text-xl font-semibold">Supported {product} networks</DialogTitle>
       <DialogDescription className="sr-only">Available networks for {product} trading.</DialogDescription>
       <div className="mt-4"><NetworkList networks={networks} /></div>
+      <p className="mt-3 text-sm text-(--secondary-text)">
+        Need another chain?{" "}
+        <a className="inline-flex min-h-11 items-center text-(--link) hover:underline" href="https://t.me/shawnOD" target="_blank" rel="noreferrer">Contact us</a>
+      </p>
     </DialogContent>
   </Dialog>;
 }

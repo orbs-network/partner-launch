@@ -39,7 +39,7 @@ test("four prompts preserve setup data, intent and safe authorization boundaries
       [build, "perpetual-hub-dex-launch"], [perps, "perpetual-hub-api-integration"],
       [spot, "spot-dex-launch"], [existing, "spot-api-integration"],
     ]) {
-      const entries = [...prompt.matchAll(/https:\/\/github\.com\/orbs-network\/agent-skills\/blob\/[0-9a-f]{40}\/skills\/([^/]+)\/SKILL\.md/g)];
+      const entries = [...prompt.matchAll(/https:\/\/github\.com\/orbs-network\/agent-skills\/blob\/master\/skills\/([^/]+)\/SKILL\.md/g)];
       assert.deepEqual(entries.map(match => match[1]), [skill]);
       assert.doesNotMatch(prompt, /spot-ui\/blob|\.agents\/skills/);
     }

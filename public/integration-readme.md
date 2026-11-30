@@ -15,4 +15,4 @@ Wallet addresses, signatures and embedded logo data stay out of assistant launch
 
 The assistant’s final report gives your link, file/backup locations and remaining team work. It saves a ready-to-paste future-update prompt in `DEPLOYMENT.md` and redeploys to the same site and stable URL.
 
-The [launch guide](./launch-guide.md) explains the handoff. After cloning, the assistant explicitly follows the shared [perpetual-hub-dex-launch skill](https://github.com/orbs-network/agent-skills/blob/8e173a237c710efa196d12558743abc1748b1081/skills/perpetual-hub-dex-launch/SKILL.md). The shared agent-skills repository maintains the procedure; read its linked references as well.
+The [launch guide](./launch-guide.md) explains the handoff. After cloning, the assistant explicitly follows the shared [perpetual-hub-dex-launch skill](https://github.com/orbs-network/agent-skills/blob/master/skills/perpetual-hub-dex-launch/SKILL.md). The shared agent-skills repository maintains the procedure; read its linked references as well.

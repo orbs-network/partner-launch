@@ -41,12 +41,15 @@ export function AppLayout({ children, headerActions, notice, hideDisconnectedWal
       </header>
       {notice}
       {children}
-      <footer className="flex shrink-0 items-center justify-center gap-[25px] px-6 pt-5 pb-[25px] text-[13px] text-(--muted) max-[720px]:gap-5 max-[720px]:px-[18px] max-[720px]:pt-[14px] max-[767px]:pb-[max(18px,env(safe-area-inset-bottom))]">
+      <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-[25px] px-6 pt-5 pb-[25px] text-[13px] text-(--muted) max-[720px]:gap-x-5 max-[720px]:px-[18px] max-[720px]:pt-[14px] max-[767px]:pb-[max(18px,env(safe-area-inset-bottom))]">
         <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href="https://www.orbs.com/" target="_blank" rel="noreferrer">
           <img src="/orbs/orbs-mark.svg" alt="" width={17} height={17} className="size-4 opacity-70" />Powered by Orbs
         </a>
         <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href="https://perps.orbs.network/terms" target="_blank" rel="noreferrer">
           Terms of Use<ArrowUpRight size={12} aria-hidden="true" />
+        </a>
+        <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href="https://t.me/shawnOD" target="_blank" rel="noreferrer">
+          Contact us<ArrowUpRight size={12} aria-hidden="true" />
         </a>
       </footer>
     </div>
