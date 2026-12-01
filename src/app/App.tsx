@@ -40,8 +40,8 @@ function PortalApp() {
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
   const setupsView = usePathLocation() === "/setups";
   const openSetups = useCallback(() => {
-    if (window.location.pathname === "/setups") return;
-    window.history.pushState({ portalFromSetup: true }, "", "/setups");
+    if (window.location.pathname === "/setups" && !window.location.search) return;
+    window.history.pushState(window.location.pathname === "/setups" ? window.history.state : { portalFromSetup: true }, "", "/setups");
     window.dispatchEvent(new PopStateEvent("popstate"));
   }, []);
   const auth = useDemoLogin(() => { if (window.location.pathname !== "/setups") setView("manage"); });
@@ -99,7 +99,7 @@ function PortalApp() {
   const onRequestsConnectError = useCallback((message: string) => { toast.error(message); }, []);
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
-  const headerTrigger = <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} disabled={requestCancellationBusy || auth.busy || auth.walletConnecting} />;
+  const headerTrigger = <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={requestCancellationBusy || auth.busy || auth.walletConnecting} />;
   return <WalletRequestsProvider><WalletApprovalNotifications /><RegistryReadyNotifications paused={requestCancellationBusy} /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openRequests} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 

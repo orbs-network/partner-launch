@@ -25,7 +25,16 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
     JSON.stringify(request.ownerWallets.map(value => value.toLowerCase())) !==
       JSON.stringify(request.details.ownerWallets.map(value => typeof value === "string" ? value.toLowerCase() : null))))
     throw new Error("The request owner wallets changed. Please start a new submission.");
-  const details = { ...request.details, deposit: { status: "assumed", amount: FUNDING_AMOUNT, token: FUNDING_TOKEN_SYMBOL } };
+  const requestDetails = { ...request.details };
+  if (request.product === "spot" && "spotNetworks" in requestDetails) {
+    // A retry must reuse the snapshot from the original attempt, even after a catalog update.
+    const previous = await database.query<{ details: Record<string, unknown> }>("SELECT details FROM portal_setup_requests WHERE id = $1 AND access_token_hash = $2", [request.id, tokenHash(request.accessToken)]);
+    if (previous.rows[0]) {
+      if ("spotNetworks" in previous.rows[0].details) requestDetails.spotNetworks = previous.rows[0].details.spotNetworks;
+      else delete requestDetails.spotNetworks;
+    }
+  }
+  const details = { ...requestDetails, deposit: { status: "assumed", amount: FUNDING_AMOUNT, token: FUNDING_TOKEN_SYMBOL } };
   const result = await database.query(
     `INSERT INTO portal_setup_requests (id, product, access_token_hash, details, owner_wallet, partner_id)
      VALUES ($1, $2, $3, $4::jsonb, $5, $6)
@@ -38,14 +47,9 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
        AND (portal_setup_requests.partner_id = EXCLUDED.partner_id OR
          (portal_setup_requests.partner_id IS NULL AND EXCLUDED.partner_id IS NULL))
      RETURNING id`,
-    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(request.details)],
+    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(requestDetails)],
   );
   if (!result.rowCount) throw new Error("The request changed. Please start a new submission.");
-  const owners = [...new Set([...(request.ownerWallet ? [request.ownerWallet] : []), ...(request.ownerWallets ?? [])].map(address => address.toLowerCase()))];
-  if (owners.length) {
-    const values = owners.map((_, index) => `($1, $${index + 2})`).join(", ");
-    await database.query(`INSERT INTO portal_request_owners (request_id, wallet_address) VALUES ${values} ON CONFLICT (request_id, wallet_address) DO NOTHING`, [request.id, ...owners]);
-  }
 }
 
 /** IDs are unique within each product and remain reserved after cancellation. */
@@ -69,7 +73,7 @@ export async function listWalletRequests(database: Pool, address: string) {
       id: row.id, kind: row.product, status: row.status, appName: details.appName,
       savedAt: new Date(row.created_at).toISOString(), ...(typeof details.workspaceVersion === "number" ? { workspaceVersion: details.workspaceVersion } : {}), ...(typeof details.approvalRevision === "number" ? { approvalRevision: details.approvalRevision } : {}), ...(details.pendingEdit ? { pendingEdit: details.pendingEdit } : {}), ownerWallets: [...new Set([...(row.owner_wallet ? [row.owner_wallet] : []),
         ...(Array.isArray(details.ownerWallets) ? details.ownerWallets.filter((value): value is string => typeof value === "string") : [])].map(value => value.toLowerCase()))],
-      ...(row.product === "spot" ? { feesWallet: details.feesWallet, ...(details.integrationMode === "ui" || details.integrationMode === "existing" ? { integrationMode: details.integrationMode } : {}), ...(typeof details.tradingFeeTenthsBps === "number" ? { tradingFeeTenthsBps: details.tradingFeeTenthsBps } : {}), ...(row.partner_id ? { partnerId: row.partner_id } : {}), ...(details.dexUrl ? { dexUrl: details.dexUrl } : {}) } : {
+      ...(row.product === "spot" ? { feesWallet: details.feesWallet, ...(details.spotNetworks !== undefined ? { spotNetworks: details.spotNetworks } : {}), ...(details.integrationMode === "ui" || details.integrationMode === "existing" ? { integrationMode: details.integrationMode } : {}), ...(typeof details.tradingFeeTenthsBps === "number" ? { tradingFeeTenthsBps: details.tradingFeeTenthsBps } : {}), ...(row.partner_id ? { partnerId: row.partner_id } : {}), ...(details.dexUrl ? { dexUrl: details.dexUrl } : {}) } : {
         partnerId: details.partnerId, chainIds: details.chainIds, revenueWallet: details.revenueWallet,
         ...(typeof details.appUrl === "string" && details.appUrl ? { appUrl: details.appUrl } : {}),
         appUrlVersion: Number.isSafeInteger(details.appUrlVersion) && Number(details.appUrlVersion) >= 0 ? details.appUrlVersion : 0,

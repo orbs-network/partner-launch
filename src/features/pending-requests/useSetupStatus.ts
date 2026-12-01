@@ -9,5 +9,7 @@ export function useSetupStatus(request: PendingRequest | undefined, status: "pen
       ? "pending" as const
       : !registry.eligible ? "pending" as const : registry.isError ? "error" as const : registry.ready ? "ready" as const : registry.data ? "pending" as const : "checking" as const;
   const live = request?.kind === "perps" && registry.ready && !registry.isError;
-  return { registryStatus, live, tradingEnabled: request?.kind === "perps" && live };
+  return { registryStatus, live, tradingEnabled: request?.kind === "perps" && live,
+    configurationPending: registry.eligible && !registry.data && !registry.isError,
+    configurationError: registry.eligible && registry.isError };
 }

@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
+import { chainById, chainLogo } from "@/config/chains";
 import { useSearchLocation } from "@/hooks/useSearchLocation";
 import { cn } from "@/lib/utils";
 import { SetupDetail } from "./SetupDetail";
@@ -13,6 +13,10 @@ import { useSetupStatus } from "./useSetupStatus";
 import { useSetupCounts } from "./useSetupCounts";
 import { useWalletRequests } from "./wallet-requests-context";
 import { findWorkspace, workspacePartnerId } from "./workspace-location";
+import { WorkspacePreviewRow } from "./WorkspacePreviewRow";
+import { WorkspaceCardSkeleton } from "./WorkspaceCardSkeleton";
+import { WorkspaceStatusBadge } from "./WorkspaceStatusBadge";
+import { useSpotConfigStatus } from "./useSpotConfigStatus";
 
 /**
  * My workspaces dashboard (`/setups?id=…&section=overview|analytics`).
@@ -33,9 +37,13 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const [cancelling, setCancelling] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const requested = findWorkspace(requests, requestedId, params.get("product"));
-  const selected = requested ?? requests[0];
+  const selected = requestedId ? requested ?? requests[0] : undefined;
   const selectedReviewStatus = selected ? statusOf(selected) : "pending";
   const selectedStatus = useSetupStatus(selected, selectedReviewStatus);
+  const spotStatus = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
+  const configPending = selected?.kind === "spot" ? spotStatus.eligible && !spotStatus.data && !spotStatus.isError : selectedStatus.configurationPending;
+  const configError = selected?.kind === "spot" ? spotStatus.eligible && spotStatus.isError : selectedStatus.configurationError;
+  const badgeStatus = !selected || configPending ? null : configError ? "error" : (selected.kind === "spot" ? spotStatus.ready : selectedStatus.live) ? "ready" : selectedStatus.registryStatus;
   const section = params.get("section") === "analytics" ? "analytics" : "overview";
   const onCancelBusyChange = useCallback((busy: boolean) => { setCancelling(busy); onCancellationBusyChange?.(busy); }, [onCancellationBusyChange, setCancelling]);
   useEffect(() => {
@@ -64,14 +72,25 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
     window.history.replaceState(window.history.state, "", `?${next.toString()}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
+  const navigation = selected || (requestedId && loading) ? <div className="inline-flex max-w-full shrink-0 gap-2 border-b border-(--edge)" role="group" aria-label={selected ? `${selected.appName} sections` : "Workspace sections"}>
+    {([["overview", "Overview", LayoutDashboard], ["analytics", "Analytics", BarChart3]] as const).map(([id, label, Icon]) => (
+      <Button key={id} id={`workspace-section-${id}`} type="button" variant="ghost" size="sm" aria-pressed={section === id} disabled={cancelling} onClick={() => { update({ section: id === "overview" ? null : id }); requestAnimationFrame(() => document.getElementById(`workspace-section-${id}`)?.focus({ preventScroll: true })); }}
+        className={cn("-mb-px min-h-11 gap-2 rounded-none border-0 border-b-2 px-3 text-sm hover:bg-transparent", section === id ? "border-b-(--link) text-(--link)" : "border-b-transparent text-(--muted)")}>
+        <Icon size={16} aria-hidden="true" />{label}
+      </Button>
+    ))}
+  </div> : null;
+  const heading = <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold tracking-[-0.3px] wrap-anywhere focus:outline-none max-[767px]:text-base">
+    {address && !loading && !error && selected ? <><span>{selected.appName}</span><span aria-hidden="true" className="text-(--muted)">·</span>{selected.kind === "perps" ? <><span>Perps</span><span aria-hidden="true" className="text-(--muted)">·</span>{selected.chainIds.map(id => {
+      const chain = chainById(id);
+      return <span key={id} className="inline-flex items-center gap-1.5">{chain ? <img src={chainLogo(id)} width={20} height={20} alt="" className="size-5 shrink-0 rounded-full object-contain" /> : null}{chain?.name ?? `Network ${id}`}</span>;
+    })}</> : <span>Spot</span>}{badgeStatus ? <WorkspaceStatusBadge status={badgeStatus} /> : null}</> : "My workspaces"}
+  </h1>;
+  const workspaceLoading = <div className="mt-5"><div className="mb-5">{navigation}</div><WorkspaceCardSkeleton label={reconnecting ? "Connecting your wallet" : "Loading workspace"} /></div>;
   return (
     <main id="main" className="mx-auto mt-8 mb-10 w-[min(900px,calc(100%-40px))] flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={headingRef} tabIndex={-1} className="text-[28px] font-semibold tracking-[-0.8px] focus:outline-none max-[767px]:text-2xl">My workspaces</h1>
-        {address && !loading && !error && selected ? <Button type="button" variant="secondary" size="sm" disabled={cancelling} onClick={onCreateSetup} className="min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : null}
-      </div>
-      {address && !loading && !error && requests.length ? <p className="mt-1 text-sm text-(--muted)">{requests.length} {requests.length === 1 ? "workspace" : "workspaces"}</p> : null}
-      {reconnecting ? <div className="mt-6"><ContentSkeleton label="Connecting your wallet" /></div> : !address ? (
+      {!requestedId || (selected && !loading && !error) ? heading : <h1 ref={headingRef} tabIndex={-1} className="sr-only">Workspace</h1>}
+      {reconnecting ? requestedId ? workspaceLoading : <div className="mt-6"><ContentSkeleton label="Connecting your wallet" /></div> : !address ? (
         <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-12 text-center">
           <Wallet size={28} className="mx-auto text-(--muted)" aria-hidden="true" />
           <h2 className="mt-3 text-lg font-semibold text-(--text)">Connect the wallet you set up with</h2>
@@ -82,8 +101,12 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
       ) : <>
         {error ? <p role="alert" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">{error}</p> : null}
         {!error ? <>
-        {loading ? <div className="mt-5"><ContentSkeleton label="Loading your workspaces" /></div>
-          : !selected ? (
+        {loading ? requestedId ? workspaceLoading : <div className="mt-5"><ContentSkeleton label="Loading your workspaces" /></div>
+          : !requestedId && requests.length > 0 ? (
+            <ul className="mt-5 grid list-none gap-3 p-0 [&>li]:rounded-2xl [&>li]:border [&>li]:border-(--edge) [&>li]:bg-(--surface) [&>li>a]:rounded-2xl [&>li>a]:px-4 [&>li>a]:py-4" aria-label="Your workspaces">
+              {requests.map(request => <WorkspacePreviewRow key={request.id} request={request} disabled={cancelling} menu={false} visible onSelect={() => {}} />)}
+            </ul>
+          ) : !selected ? (
             <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-14 text-center">
               <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Inbox size={23} aria-hidden="true" /></span>
               <h2 className="mt-4 text-lg font-semibold text-(--text)">No workspaces yet</h2>
@@ -92,27 +115,10 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
             </div>
           ) : (
             <div className="mt-5">
-              <div className="mb-5 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="inline-flex max-w-full gap-2 border-b border-(--edge)" role="group" aria-label={`${selected.appName} sections`}>
-                  {([["overview", "Overview", LayoutDashboard], ["analytics", "Analytics", BarChart3]] as const).map(([id, label, Icon]) => (
-                    <Button key={id} type="button" variant="ghost" size="sm" aria-pressed={section === id} disabled={cancelling} onClick={() => update({ section: id === "overview" ? null : id })}
-                      className={cn("-mb-px min-h-11 gap-2 rounded-none border-0 border-b-2 px-3 text-sm hover:bg-transparent", section === id ? "border-b-(--link) text-(--link)" : "border-b-transparent text-(--muted)")}>
-                      <Icon size={16} aria-hidden="true" />{label}
-                    </Button>
-                  ))}
-                </div>
-                {requests.length > 1 ? <div className="w-full max-w-sm">
-                  <Select value={selected.id} onValueChange={select} disabled={cancelling}>
-                    <SelectTrigger id="setup-select" aria-label="Select setup" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent align="start">
-                      {requests.map(request => <SelectItem key={request.id} value={request.id}>{request.appName} · {request.kind === "spot" ? "Spot" : "Perps"}{statusOf(request) === "pending" ? " · Pending" : ""}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div> : null}
-              </div>
+              {section !== "analytics" ? <div className="mb-5">{navigation}</div> : null}
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {section === "analytics"
-                  ? <SetupAnalytics key={selected.id} request={selected} address={address} />
+                  ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />
                   : <SetupDetail key={selected.id} request={selected} status={selectedReviewStatus} live={selectedStatus} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} onCancelled={() => { select(requests.find(item => item.id !== selected.id)?.id ?? null); headingRef.current?.focus(); }} />}
               </section>
             </div>

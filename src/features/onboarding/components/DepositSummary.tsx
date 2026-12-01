@@ -21,7 +21,7 @@ export function DepositSummary({ chainId }: { chainId: number | null }) {
         </div>
         <DepositNetworkRow name={chain?.name ?? "Your chosen network"} logo={chain ? chainLogo(chain.id) : undefined} />
       </section>
-      <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">Submitting records an assumed deposit for this Partner ID across its trading networks. No funds are collected.</p>
+      <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">Submitting records an assumed deposit for this Partner ID across its trading networks.</p>
     </>
   );
 }

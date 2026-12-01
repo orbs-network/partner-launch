@@ -23,6 +23,7 @@ test("Perps analytics checks connected addresses against the selected partner gr
       assert.equal(url.pathname, "/api/v1/partner-admin/check");
       assert.equal(url.searchParams.get("address"), address);
       assert.equal(options.headers.get("X-Partner-ID"), "quickswap");
+      assert.equal(options.headers.get("Origin"), "https://www.qperps.exchange");
       return Response.json({ admin: true, partnerId: "quickswap", walletAddress: address });
     };
     const body = { address, workspace: { partnerId: "quickswap", chainIds: [137] } };
@@ -38,5 +39,12 @@ test("Perps analytics checks connected addresses against the selected partner gr
       : Response.json({ admin: false });
     const notAdmin = response(); await analyticsAccessHandler(request(body), notAdmin);
     assert.equal(notAdmin.status, 403);
+    let adminCalled = false;
+    globalThis.fetch = async input => {
+      if (new URL(input).pathname.includes("partner-registry")) return Response.json({ schemaVersion: 1, lanes: [{ partnerId: "unknown", chainId: "137", status: "enabled" }] });
+      adminCalled = true; throw new Error("unknown origin must not reach the grant check");
+    };
+    const unknown = response(); await analyticsAccessHandler(request({ address, workspace: { partnerId: "unknown", chainIds: [137], deployedOrigin: "https://attacker.example" } }), unknown);
+    assert.equal(unknown.status, 404); assert.equal(adminCalled, false);
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
 });

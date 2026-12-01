@@ -18,6 +18,6 @@ export function SpotDepositSummary() {
       </div>
       <DepositNetworkRow name="Arbitrum" logo="/chain-logos/42161.svg" />
     </section>
-    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">Submitting records the fee for this Partner ID. No funds are collected.</p>
+    <p className="mt-3 text-[13px] leading-[1.7] text-(--muted)">Submitting records the fee for this Partner ID.</p>
   </>;
 }

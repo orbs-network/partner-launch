@@ -2,6 +2,7 @@ import type { PartnerOperationalConfig } from "../vendor/partner-analytics/lib/p
 import { analyticsScope } from "../src/config/analytics.js";
 
 import { registryLanes } from "./partner-registry.js";
+import { analyticsOrigin } from "./analytics-origins.js";
 
 export class AnalyticsScopeError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -36,5 +37,9 @@ export async function resolveAnalyticsScope(value: unknown): Promise<{ partner: 
   if (matches.length !== 1) {
     throw new AnalyticsScopeError("Analytics is not connected for this workspace’s network. Team activation is required before live data is available.", 404);
   }
-  return { partner: { id: partnerId, chains: [{ chainId: chainIds[0] }] }, chainId };
+  const deployedOrigin = analyticsOrigin(partnerId);
+  if (!deployedOrigin) {
+    throw new AnalyticsScopeError("Analytics access is not configured for this workspace. Contact the team to enable it.", 404);
+  }
+  return { partner: { id: partnerId, deployedOrigin, chains: [{ chainId: chainIds[0] }] }, chainId };
 }

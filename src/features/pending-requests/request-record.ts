@@ -18,6 +18,7 @@ export interface SpotRequest extends RequestBase {
   integrationMode?: "ui" | "existing";
   partnerId?: string;
   feesWallet: string;
+  spotNetworks?: { id: number; name: string }[];
   tradingFeeTenthsBps?: number;
   dexUrl?: string;
   notification?: "telegram";
@@ -56,11 +57,13 @@ export function readRequest(value: unknown): PendingRequest | null {
     ...(Array.isArray(row.ownerWallets) ? { ownerWallets: row.ownerWallets as string[] } : {}),
     ...(typeof row.workspaceVersion === "number" ? { workspaceVersion: row.workspaceVersion } : {}), ...(typeof row.approvalRevision === "number" ? { approvalRevision: row.approvalRevision } : {}), ...(pendingEdit ? { pendingEdit } : {}) };
   if (row.kind === "spot" && wallet(row.feesWallet) &&
+    (row.spotNetworks === undefined || (Array.isArray(row.spotNetworks) && row.spotNetworks.length > 0 && row.spotNetworks.length <= 100 && row.spotNetworks.every(item => item && typeof item === "object" && Number.isSafeInteger(item.id) && item.id > 0 && text(item.name, 100)) && new Set(row.spotNetworks.map(item => item.id)).size === row.spotNetworks.length)) &&
     (row.integrationMode === undefined || row.integrationMode === "ui" || row.integrationMode === "existing") &&
     (row.partnerId === undefined || text(row.partnerId, 80)) &&
     (row.tradingFeeTenthsBps === undefined || isSpotFee(row.tradingFeeTenthsBps)) &&
     (row.dexUrl === undefined || (typeof row.dexUrl === "string" && !validateDexUrl(row.dexUrl)))) return { ...base, kind: "spot", feesWallet: row.feesWallet,
     ...(row.integrationMode === "ui" || row.integrationMode === "existing" ? { integrationMode: row.integrationMode } : {}),
+    ...(Array.isArray(row.spotNetworks) ? { spotNetworks: row.spotNetworks.map(item => ({ id: item.id as number, name: item.name as string })) } : {}),
     ...(isSpotFee(row.tradingFeeTenthsBps) ? { tradingFeeTenthsBps: row.tradingFeeTenthsBps } : {}),
     ...(typeof row.partnerId === "string" ? { partnerId: row.partnerId } : {}),
     ...(typeof row.dexUrl === "string" && row.dexUrl.trim() ? { dexUrl: row.dexUrl.trim() } : {}),

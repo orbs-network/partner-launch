@@ -1,22 +1,14 @@
-import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
 import { validateDexUrl } from "@/lib/dex-url";
 import { generateLocalTestPartnerId, isLocalTestPartner } from "../local-test-partner";
-import { spotStoryDetails } from "../story-details";
 import { safeStorage } from "../state/storage";
 import { emptySpotDraft, restoreSpotDraft, SPOT_DRAFT_KEY, spotStepError, spotStepsForMode } from "./spot-setup";
-import { SpotAppIdTakenError, submitSpot } from "./submit-spot";
 import { spotAppIdExists } from "./spot-app-id-availability";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
-import { useConfig } from "wagmi";
-import { getAccount } from "wagmi/actions";
-import { createRequestAttempt } from "../request-attempt";
-import { useQueryClient } from "@tanstack/react-query";
-import type { SpotDraft, SpotSetupSnapshot, SpotStep } from "./spot-setup";
+import { useSpotSubmission } from "./useSpotSubmission";
+import type { SpotDraft, SpotStep } from "./spot-setup";
 
 function readDraft(): SpotDraft {
   try {
@@ -26,15 +18,9 @@ function readDraft(): SpotDraft {
 }
 
 export function useSpotSetup(disabled: boolean) {
-  const config = useConfig();
-  const queryClient = useQueryClient();
-  const { openConnectModal } = useConnectModal();
   const [draft, setDraft] = useState(readDraft);
-  const requestAttempt = useRef(createRequestAttempt());
-  const [saved, setSaved] = useState<SpotSetupSnapshot | null>(null);
   const [tried, setTried] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [checkingAppId, setCheckingAppId] = useState(false);
   const [appIdCheck, setAppIdCheck] = useState<{ name: string; kind: "taken" | "unavailable" } | null>(null);
   // Set by Review's Edit links so Next returns straight to Review instead of walking every step.
@@ -42,9 +28,8 @@ export function useSpotSetup(disabled: boolean) {
   // Field to focus after an Edit link opens a step whose first field is a different one.
   const editFocus = useRef<string | null>(null);
   const inFlight = useRef(false);
-  const delivered = useRef<{ scope: string; snapshot: SpotSetupSnapshot } | null>(null);
   const mounted = useMountedRef();
-  const submissionToast = useRef<{ id: string | number; succeeded: boolean } | null>(null);
+  const { saved, submitting, submit, dismissSaveError, resetSubmission } = useSpotSubmission(inFlight, setDraft, setTried, setReturnToReview, setAppIdCheck);
   const busy = disabled || walletBusy || submitting || checkingAppId;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const spotSteps = spotStepsForMode(draft.integrationMode, draft.integrationMode === "existing" && (draft.step === "url" || !!validateDexUrl(draft.dexUrl)));
@@ -52,17 +37,6 @@ export function useSpotSetup(disabled: boolean) {
   const step = spotSteps[index];
   const error = tried ? spotStepError(draft.step, draft) ?? (draft.step === "app" && appIdCheck?.name === draft.appName && appIdCheck.kind === "taken"
     ? "A DEX with this name already exists. Choose another DEX name." : undefined) : undefined;
-  useEffect(() => () => {
-    const current = submissionToast.current;
-    if (current && !current.succeeded) toast.dismiss(current.id);
-  }, []);
-  function dismissSaveError() {
-    const current = submissionToast.current;
-    if (current && !current.succeeded) {
-      toast.dismiss(current.id);
-      submissionToast.current = null;
-    }
-  }
   useEffect(() => {
     if (saved) safeStorage.removeItem(SPOT_DRAFT_KEY);
     else safeStorage.setItem(SPOT_DRAFT_KEY, JSON.stringify(draft));
@@ -137,48 +111,9 @@ export function useSpotSetup(disabled: boolean) {
       }
       navigate(canReturn ? review : index + 1); return;
     }
-    const account = getAccount(config);
-    if (!account.isConnected || !account.address) {
-      if (openConnectModal) { toast.info("Connect your owner wallet, then submit your setup."); openConnectModal(); }
-      else toast.error("Connect your owner wallet to submit your setup.");
-      return;
-    }
-    inFlight.current = true;
-    setSubmitting(true);
-    dismissSaveError();
-    const ownerWallet = account.address;
-    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}`;
-    const attempt = { id: toast.loading("Submitting your Spot setup…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
-    submissionToast.current = attempt;
-    try {
-      // A storage-only retry in this mounted form must not send the message again.
-      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await trackSetupSubmission(
-        { product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet }, () => submitSpot(draft, ownerWallet, requestAttempt.current(scope)));
-      if (!mounted.current) return;
-      delivered.current = { scope, snapshot };
-      void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
-      setSaved(snapshot);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("setup");
-      window.history.replaceState(null, "", url);
-      attempt.succeeded = true;
-      toast.success("Spot setup submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
-    } catch (cause) {
-      if (mounted.current && cause instanceof SpotAppIdTakenError) {
-        toast.dismiss(attempt.id);
-        submissionToast.current = null;
-        setAppIdCheck({ name: draft.appName, kind: "taken" });
-        setTried(true);
-        setReturnToReview(true);
-        setDraft(current => ({ ...current, step: "app" }));
-        requestAnimationFrame(() => document.getElementById("spot-app")?.focus());
-      } else if (mounted.current) toast.error(cause instanceof Error ? cause.message : "We couldn’t submit your Spot setup. Please try again.",
-        { id: attempt.id, duration: 6000, dismissible: true, closeButton: true });
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setSubmitting(false);
-    }
+    await submit(draft);
   }
+
   function acceptPolicy(accepted: boolean) {
     if (busy || saved || inFlight.current) return;
     setDraft((current) => ({ ...current, policyAccepted: accepted }));
@@ -187,8 +122,7 @@ export function useSpotSetup(disabled: boolean) {
     if (busy || inFlight.current) return false;
     // Start over can unmount Spot before its persistence effect runs.
     safeStorage.removeItem(SPOT_DRAFT_KEY);
-    setSaved(null);
-    delivered.current = null;
+    resetSubmission();
     setDraft(emptySpotDraft());
     setTried(false);
     setReturnToReview(false);
@@ -201,8 +135,7 @@ export function useSpotSetup(disabled: boolean) {
   function resetSubmittedForHome() {
     if (!saved || busy || inFlight.current) return;
     safeStorage.removeItem(SPOT_DRAFT_KEY);
-    setSaved(null);
-    delivered.current = null;
+    resetSubmission();
     setDraft(emptySpotDraft());
     setTried(false);
     setReturnToReview(false);

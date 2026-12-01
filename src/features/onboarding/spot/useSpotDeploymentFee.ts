@@ -9,6 +9,7 @@ import { useMountedRef } from "@/hooks/useMountedRef";
 type Payment = { state: "unpaid" | "paid" | "pending"; id?: string; token?: string; recipient?: Address; hash?: Hex; started?: boolean };
 type Action = "status" | "start" | "check" | "release";
 
+// Dormant payment flow: currently not connected to Spot onboarding. Preserve recovery and transaction safeguards if reactivated.
 export function useSpotDeploymentFee(partnerId: string) {
   const config = useConfig();
   const { address } = useAccount();

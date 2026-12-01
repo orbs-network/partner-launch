@@ -29,6 +29,8 @@ test("Spot analytics scopes current and old adapters, merges both services, and 
     };
     const data = await fetchSpotAnalytics("testApp", 30, controller.signal);
     assert.equal(data.orders.length, 2);
+    const dayData = await fetchSpotAnalytics("testApp", 1, controller.signal);
+    assert.equal(dayData.orders.length, 2);
     assert.equal(data.orders.find(order => order.hash === "one").status, "completed");
     assert.equal(data.orders[0].orderValueUsd, 15.25);
     await assert.rejects(fetchSpotAnalytics("testApp,other", 30, controller.signal), SpotAnalyticsError);

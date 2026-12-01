@@ -5,8 +5,11 @@ export function workspacePartnerId(request: PendingRequest): string {
   return request.kind === "spot" ? request.partnerId ?? generateSpotAppId(request.appName) : request.partnerId;
 }
 
-export function workspaceHref(request: PendingRequest): string {
-  return `/setups?${new URLSearchParams({ id: workspacePartnerId(request), product: request.kind })}`;
+export function workspaceHref(request: PendingRequest, search?: string): string {
+  const params = new URLSearchParams(search);
+  params.set("id", workspacePartnerId(request));
+  params.set("product", request.kind);
+  return `/setups?${params}`;
 }
 
 /** Legacy UUID links remain readable; product distinguishes matching Spot and Perps IDs. */

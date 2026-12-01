@@ -4,6 +4,7 @@ import { validateCreatorShareBps } from "../creator-revenue";
 import { DEFAULT_FEE_CAP_BPS } from "../revenue-settings";
 import { retainDepositStepConfirmations } from "../deposit-step";
 import { getPendingDeposit } from "./draft";
+import { invalidateSetup } from "./invalidate-setup";
 import type { OnboardingActions, OnboardingState } from "./types";
 
 /** Creator preferences share the same identity and confirmation rules as setup. */
@@ -41,13 +42,7 @@ export function createDexActions(
         displayName,
         partnerName,
         ...(identityChanged ? { fundingConfirmation: null, fundingConfirmations: [] } : {}),
-        termsAcceptedVersion: null,
-        setupSubmission: undefined,
-        setupRequestReceipt: undefined,
-        depositStepConfirmations: retainDepositStepConfirmations(current),
-        termsSignatures: {},
-        completed: false,
-        revision: current.revision + 1,
+        ...invalidateSetup(current),
       });
     },
     setBranding(branding) {
@@ -60,13 +55,7 @@ export function createDexActions(
       set({
         brandColor,
         logoDataUrl,
-        termsAcceptedVersion: null,
-        setupSubmission: undefined,
-        setupRequestReceipt: undefined,
-        depositStepConfirmations: retainDepositStepConfirmations(current),
-        termsSignatures: {},
-        completed: false,
-        revision: current.revision + 1,
+        ...invalidateSetup(current),
       });
     },
     setRequestedCreatorShareBps(value) {
@@ -75,13 +64,7 @@ export function createDexActions(
       if (requestedCreatorShareBps === current.requestedCreatorShareBps) return;
       set({
         requestedCreatorShareBps,
-        termsAcceptedVersion: null,
-        setupSubmission: undefined,
-        setupRequestReceipt: undefined,
-        depositStepConfirmations: retainDepositStepConfirmations(current),
-        termsSignatures: {},
-        completed: false,
-        revision: current.revision + 1,
+        ...invalidateSetup(current),
       });
     },
   };

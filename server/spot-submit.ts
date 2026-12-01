@@ -9,6 +9,7 @@ import { normalizeOwnerWallets, validateOwnerWallets } from "../src/features/onb
 import { verifySpotCancelProof } from "./spot-cancel-proof.js";
 import { requestDatabase } from "./request-database.js";
 import { cancelOwnedSpotRequest, lockOwnedSpotRequest } from "./spot-owner-authorization.js";
+import { spotSupportedChains } from "../src/config/spot-chains.js";
 
 import { setupNotificationHandler } from "./setup-notification.js";
 
@@ -55,7 +56,7 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     ...(setup.dexUrl ? [`DEX URL: ${setup.dexUrl}`] : []), `Fees wallet: ${setup.feesWallet}`,
     ...(!cancelling ? [`Integration: ${setup.integrationMode === "ui" ? "Complete trading DEX" : "Existing DEX"}`, `Trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps!)}%`, `Owner wallet (unverified): ${body.ownerWallet}`, ...ownerWallets.map(wallet => `Additional owner wallet (unverified): ${wallet}`), `Contact: ${setup.contact ?? "Not provided"}`] : [])].join("\n"),
     ...(!cancelling ? { record: { id: body.requestId as string, accessToken: body.accessToken as string, product: "spot" as const,
-      ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets,
+      ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets, spotNetworks: spotSupportedChains.map(({ id, name }) => ({ id, name })),
         // Contact goes only to the team's Telegram message; it is never stored.
         ...(setup.dexUrl ? { dexUrl: setup.dexUrl } : {}) } } } : {}) };
 }

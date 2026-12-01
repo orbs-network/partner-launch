@@ -18,7 +18,7 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
     async authorize(body, incoming) {
       if (!isRecord(body) || typeof body.requestId !== "string" ||
         !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(body.requestId) ||
-        (body.product !== "spot" && body.product !== "perps")) throw new NotificationRequestError(400, "Refresh the workspace and try again.");
+        (body.product !== "spot" && body.product !== "perps") || typeof body.confirmationName !== "string" || !body.confirmationName || body.confirmationName.length > 80) throw new NotificationRequestError(400, "Enter the exact app name and try again.");
       if (typeof body.address !== "string" || !/^0x[0-9a-f]{40}$/i.test(body.address)) throw new NotificationRequestError(400, "Reconnect your owner wallet and try again.");
       try {
         const db = database ?? requestDatabase();
@@ -32,8 +32,8 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         const deleted = await transaction.query(
           `DELETE FROM portal_setup_requests WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
            AND ($4::boolean OR access_token_hash = $5)
-           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') RETURNING partner_id, details`,
-          [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null]);
+           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 RETURNING partner_id, details`,
+          [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;
         const row = deleted.rows[0];
         if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");

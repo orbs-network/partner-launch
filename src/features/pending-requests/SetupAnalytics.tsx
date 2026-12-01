@@ -1,15 +1,11 @@
-import { lazy, Suspense } from "react";
-import { ContentSkeleton } from "@/components/ContentSkeleton";
+import { lazy, Suspense, type ReactNode } from "react";
+import { AnalyticsSkeleton } from "@/components/AnalyticsSkeleton";
 import type { PendingRequest } from "./request-record";
 
 const SpotAnalytics = lazy(() => import("../spot-analytics/SpotAnalytics").then(module => ({ default: module.SpotAnalytics })));
-const AnalyticsPage = lazy(() => import("../analytics/AnalyticsPage").then(module => ({ default: module.AnalyticsPage })));
+const PerpsAnalytics = lazy(() => import("../perps-analytics/PerpsAnalytics").then(module => ({ default: module.PerpsAnalytics })));
 
-export function SetupAnalytics({ request, address }: {
-  request: PendingRequest;
-  address: string;
-}) {
-  if (request.kind === "spot") return <Suspense fallback={<ContentSkeleton label="Loading Spot analytics" />}><SpotAnalytics request={request} /></Suspense>;
-  const workspace = { key: request.id, revision: request.savedAt, name: request.appName, partnerId: request.partnerId, chainIds: request.chainIds };
-  return <Suspense fallback={<ContentSkeleton label="Loading analytics" />}><AnalyticsPage session={{ address }} workspace={workspace} embedded /></Suspense>;
+export function SetupAnalytics({ request, navigation }: { request: PendingRequest; navigation?: ReactNode }) {
+  if (request.kind === "spot") return <Suspense fallback={<div className="grid gap-5">{navigation}<AnalyticsSkeleton product="spot" /></div>}><SpotAnalytics request={request} navigation={navigation} /></Suspense>;
+  return <Suspense fallback={<div className="grid gap-5">{navigation}<AnalyticsSkeleton product="perps" /></div>}><PerpsAnalytics request={request} navigation={navigation} /></Suspense>;
 }

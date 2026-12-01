@@ -63,6 +63,7 @@ export function partnerAdminHeaders(
   const headers = new Headers({
     Accept: "application/json",
     "Content-Type": "application/json",
+    Origin: partner.deployedOrigin,
     "X-Partner-Chain-Key": `${partner.id}:${chain.chainId}`,
     "X-Partner-ID": partner.id,
     "X-Chain-ID": String(chain.chainId),

@@ -10,6 +10,7 @@ import { isSetupSubmission } from "../setup-submission";
 import { isSavedSetupRequestReceipt } from "../setup-request-receipt";
 import { isDepositStepConfirmation, retainDepositStepConfirmations } from "../deposit-step";
 import { createDexActions } from "./dex-actions";
+import { invalidateSetup } from "./invalidate-setup";
 import {
   getChainFunding,
   getPendingDeposit,
@@ -60,13 +61,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
         current.chainId !== null && chainIds.includes(current.chainId)
           ? current.chainId
           : (chainIds[0] ?? null),
-      termsAcceptedVersion: null,
-      setupSubmission: undefined,
-      setupRequestReceipt: undefined,
-      depositStepConfirmations: retainDepositStepConfirmations(current),
-      termsSignatures: {},
-      completed: false,
-      revision: current.revision + 1,
+      ...invalidateSetup(current),
     });
   },
   setActiveChainId(chainId) {
@@ -77,13 +72,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (displayName !== current.displayName)
       set({
         displayName,
-        termsAcceptedVersion: null,
-        setupSubmission: undefined,
-        setupRequestReceipt: undefined,
-        depositStepConfirmations: retainDepositStepConfirmations(current),
-        termsSignatures: {},
-        completed: false,
-        revision: current.revision + 1,
+        ...invalidateSetup(current),
       });
   },
   setAppUrl(appUrl) {
@@ -113,13 +102,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
       partnerName,
       fundingConfirmation: null,
       fundingConfirmations: [],
-      termsAcceptedVersion: null,
-      setupSubmission: undefined,
-      setupRequestReceipt: undefined,
-      depositStepConfirmations: retainDepositStepConfirmations(current),
-      termsSignatures: {},
-      completed: false,
-      revision: current.revision + 1,
+      ...invalidateSetup(current),
     });
   },
   setRevenueWallet(value) {
@@ -128,22 +111,14 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (revenueWallet === current.revenueWallet) return;
     set({
       revenueWallet,
-      termsAcceptedVersion: null,
-      setupSubmission: undefined,
-      setupRequestReceipt: undefined,
-      depositStepConfirmations: retainDepositStepConfirmations(current),
-      termsSignatures: {},
-      completed: false,
-      revision: current.revision + 1,
+      ...invalidateSetup(current),
     });
   },
   setBuilderFeeTenthsBps(value) {
     const builderFeeTenthsBps = validateBuilderFee(value) ? null : value;
     const current = get();
     if (builderFeeTenthsBps === current.builderFeeTenthsBps) return;
-    set({ builderFeeTenthsBps, termsAcceptedVersion: null, setupSubmission: undefined,
-      setupRequestReceipt: undefined, termsSignatures: {}, completed: false,
-      depositStepConfirmations: retainDepositStepConfirmations(current), revision: current.revision + 1 });
+    set({ builderFeeTenthsBps, ...invalidateSetup(current) });
   },
   setFeeCapBps(value) {
     const feeCapBps = validateFeeCapBps(value) ? null : value;
@@ -151,13 +126,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (feeCapBps === current.feeCapBps) return;
     set({
       feeCapBps,
-      termsAcceptedVersion: null,
-      setupSubmission: undefined,
-      setupRequestReceipt: undefined,
-      depositStepConfirmations: retainDepositStepConfirmations(current),
-      termsSignatures: {},
-      completed: false,
-      revision: current.revision + 1,
+      ...invalidateSetup(current),
     });
   },
   setDepositAmount(depositAmount, id) {
@@ -222,13 +191,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (integrationAcknowledged !== current.integrationAcknowledged)
       set({
         integrationAcknowledged,
-        termsAcceptedVersion: null,
-        setupSubmission: undefined,
-        setupRequestReceipt: undefined,
-        depositStepConfirmations: retainDepositStepConfirmations(current),
-        termsSignatures: {},
-        completed: false,
-        revision: current.revision + 1,
+        ...invalidateSetup(current),
       });
   },
   setTermsAccepted(accepted) {

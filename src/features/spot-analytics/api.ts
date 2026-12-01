@@ -6,7 +6,7 @@ export class SpotAnalyticsError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 export interface SpotOrder { hash: string; chainId: number; timestamp: string; status: string; displayStatus?: string; orderValueUsd: number | null }
-export interface SpotAnalyticsData { orders: SpotOrder[] }
+export interface SpotAnalyticsData { orders: SpotOrder[]; updatedAt: number }
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 function parseOrder(raw: unknown): SpotOrder | null {
@@ -22,11 +22,12 @@ function parseOrder(raw: unknown): SpotOrder | null {
 
 /** Load complete scoped history from both services, preferring v2 for duplicate orders. */
 export async function fetchSpotAnalytics(partnerId: string, days: number, signal: AbortSignal): Promise<SpotAnalyticsData> {
-  if (!/^[\p{L}\p{M}\p{N}_-]{1,80}$/u.test(partnerId) || ![7, 30, 90].includes(days)) throw new SpotAnalyticsError("Choose a valid partner and time range.", 400);
+  if (!/^[\p{L}\p{M}\p{N}_-]{1,80}$/u.test(partnerId) || ![1, 7, 30, 90].includes(days)) throw new SpotAnalyticsError("Choose a valid partner and time range.", 400);
   const adapters = await partnerAdapters(partnerId, signal);
   if (!adapters.size) throw new SpotAnalyticsError("This partner is not available in Spot order history yet.", 404);
   const addresses = [...new Set([...adapters.keys()].map(key => key.split(":")[1]))];
-  const start = Date.now() - days * 86_400_000;
+  const now = Date.now();
+  const start = now - days * 86_400_000;
   const fetchSource = async (source: string) => {
     const result: SpotOrder[] = [];
     // The original service accepts one adapter at a time. Limit upstream concurrency.
@@ -47,7 +48,7 @@ export async function fetchSpotAnalytics(partnerId: string, days: number, signal
           const time = Date.parse(order.timestamp);
           if (time > previous) ordered = false;
           previous = time;
-          if (time >= start && time <= Date.now() && adapters.has(`${order.chainId}:${adapter}`)) result.push(order);
+          if (time >= start && time <= now && adapters.has(`${order.chainId}:${adapter}`)) result.push(order);
         }
         if (value.orders.length < PAGE_SIZE || (ordered && previous < start)) break;
         if (page === MAX_PAGES) throw new SpotAnalyticsError("This time range has too many orders to load. Choose a shorter range.", 422);
@@ -61,5 +62,5 @@ export async function fetchSpotAnalytics(partnerId: string, days: number, signal
     const key = `${order.chainId}:${order.hash.toLowerCase()}`;
     if (!unique.has(key)) unique.set(key, order);
   }
-  return { orders: [...unique.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)) };
+  return { orders: [...unique.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)), updatedAt: now };
 }

@@ -41,7 +41,7 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
   const [openCount, setOpenCount] = useState(0);
   const busyRef = useRef(false);
   return <Dialog open={open} dismissible={!busy} onOpenChange={next => { if (!busyRef.current) { if (next) setOpenCount(count => count + 1); setOpen(next); } }}>
-    <DialogTrigger asChild><Button type="button" variant={bannerAction ? "default" : focusUrl ? "link" : "secondary"} size="sm" disabled={disabled} className={bannerAction ? "min-h-11 rounded-xl px-4 text-sm" : focusUrl ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-9 gap-1.5 rounded-lg px-3 text-xs max-[767px]:h-11"}>{focusUrl ? bannerAction ? "Add URL" : "+ Add URL" : <><Pencil size={14} aria-hidden="true" />Edit workspace</>}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button type="button" variant={bannerAction ? "default" : focusUrl ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl ? undefined : "Edit workspace"} className={bannerAction ? "min-h-11 rounded-xl px-4 text-sm" : focusUrl ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{focusUrl ? bannerAction ? "Add URL" : "+ Add URL" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button></DialogTrigger>
     {openCount ? <WorkspaceEditForm key={openCount} request={request} focusUrl={focusUrl} onClose={() => setOpen(false)} onBusyChange={value => { busyRef.current = value; setBusy(value); onBusyChange(value); }} /> : null}
   </Dialog>;
 }
@@ -71,11 +71,11 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   async function submit() {
     if (inFlight.current || !changed) return;
     setAttempted(true);
-    if (focusUrl && request.pendingEdit) { setSubmitError("Finish your pending workspace changes in Edit workspace before adding a URL."); return; }
+    if (focusUrl && request.pendingEdit) { setSubmitError("Finish your pending workspace changes in Edit before adding a URL."); return; }
     const fields: (keyof Draft)[] = ["appName", "contact", "url", "chainId", "wallet", "fee"];
     const firstError = fields.find(key => errors[key]);
     if (firstError) {
-      if (focusUrl && firstError !== "url") { setSubmitError("Open Edit workspace to complete the remaining workspace details before adding a URL."); return; }
+      if (focusUrl && firstError !== "url") { setSubmitError("Open Edit to complete the remaining workspace details before adding a URL."); return; }
       const id = firstError === "appName" ? "app-name" : firstError === "chainId" ? "network" : firstError;
       requestAnimationFrame(() => document.getElementById(`edit-${id}`)?.focus());
       return;

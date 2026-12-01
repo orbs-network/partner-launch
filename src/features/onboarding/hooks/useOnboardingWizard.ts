@@ -12,9 +12,7 @@ import { getSetupCompletionError } from "../completion-validation";
 import { launchProgress, launchStepOrder, needsUrlRecovery, nextLaunchStep, previousLaunchStep } from "../launch-flow";
 import { rememberCompletedSetup } from "../saved-setups";
 import { selectablePerpsChains } from "@/config/chains";
-import { generateLocalTestPartnerId, isLocalTestPartner } from "../local-test-partner";
-import { fetchPartnerRegistryStatus } from "../registry-status";
-import { useMountedRef } from "@/hooks/useMountedRef";
+import { usePartnerAvailability } from "./usePartnerAvailability";
 import { withUrlScheme } from "@/lib/dex-url";
 import {
   APP_URL_STEP,
@@ -40,11 +38,7 @@ export function useOnboardingWizard(externalBusy = false) {
   // Keep fields neutral until the user attempts to continue.
   const [submitted, setSubmitted] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
-  const [checkingPartner, setCheckingPartner] = useState(false);
-  const [partnerCheck, setPartnerCheck] = useState<{ id: string; kind: "taken" | "unavailable" } | null>(null);
-  const partnerCheckInFlight = useRef(false);
-  const checkedPartnerRef = useRef<{ id: string; revision: number } | null>(null);
-  const mounted = useMountedRef();
+  const { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue } = usePartnerAvailability(navigate, setSubmitted);
   const [showCompletion, setShowCompletion] = useState(draft.completed);
   // Set by Review's Edit links so Next (or a network choice) returns straight to Review.
   const [returnToReview, setReturnToReview] = useState(false);
@@ -187,41 +181,6 @@ export function useOnboardingWizard(externalBusy = false) {
     } else if (currentDraft.step === FUNDING_STEP) finish();
     else {
       navigate(reviewTarget() ?? nextLaunchStep(currentDraft.step, currentDraft.integrationMode, needsUrlRecovery(currentDraft)));
-    }
-  }
-  async function checkPartnerAndContinue(id: string, revision: number, contact: string, target: number) {
-    if (isLocalTestPartner(id) || (isLocalTestPartner("test") && /^test-[a-f0-9]{16}$/.test(id))) {
-      const current = useOnboardingStore.getState();
-      if (isLocalTestPartner(id)) current.setPartnerName(generateLocalTestPartnerId("perps"));
-      const updated = useOnboardingStore.getState();
-      checkedPartnerRef.current = { id: updated.partnerName, revision: updated.revision };
-      setPartnerCheck(null);
-      navigate(target);
-      return;
-    }
-    partnerCheckInFlight.current = true;
-    setCheckingPartner(true);
-    setPartnerCheck(null);
-    try {
-      const { exists } = await fetchPartnerRegistryStatus(id, AbortSignal.timeout(8000), true);
-      const current = useOnboardingStore.getState();
-      if (!mounted.current || current.step !== PARTNER_STEP || current.partnerName !== id || current.revision !== revision || (current.contact ?? "") !== contact) return;
-      if (exists) {
-        setSubmitted(true);
-        setPartnerCheck({ id, kind: "taken" });
-        requestAnimationFrame(() => document.getElementById(current.launchPath === "api" ? "app-id" : "partner-name")?.focus());
-      } else {
-        checkedPartnerRef.current = { id, revision };
-        partnerCheckInFlight.current = false;
-        navigate(target);
-      }
-    } catch {
-      const current = useOnboardingStore.getState();
-      if (mounted.current && current.step === PARTNER_STEP && current.partnerName === id && current.revision === revision)
-        setPartnerCheck({ id, kind: "unavailable" });
-    } finally {
-      partnerCheckInFlight.current = false;
-      if (mounted.current) setCheckingPartner(false);
     }
   }
   /** Review, when an Edit link opened this step and every detail before Review is valid. */

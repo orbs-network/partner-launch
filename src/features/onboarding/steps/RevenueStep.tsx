@@ -26,6 +26,7 @@ export function RevenueStep({ error = "", disabled = false, onBusyChange }: { er
   const [feeInput, setFeeInput] = useState(() => formatBuilderFeePercent(fee));
   const walletError = error ? validateRevenueWallet(revenueWallet) : undefined;
   const feeNeedsReset = !!error && fee === undefined && !!validateFeeCapBps(feeCapBps);
+  const showFeeExample = !!fee && !validateBuilderFee(fee);
   const feeError = error ? (feeNeedsReset ? "Restore the default trading fee to continue." : validateBuilderFee(fee)) : undefined;
   function restoreDefaultFee() {
     const current = useOnboardingStore.getState();
@@ -73,7 +74,7 @@ export function RevenueStep({ error = "", disabled = false, onBusyChange }: { er
             <div className="flex items-center gap-1"><Label id="builder-fee-label" htmlFor="builder-fee-percent" className="text-sm font-medium">Platform fee</Label><FieldHelp label="Platform fee">{PERPS_PLATFORM_FEE_HELP}</FieldHelp></div>
           </div>
           <div className="relative w-[124px] shrink-0">
-            <Input id="builder-fee-percent" name="builderFeePercent" inputMode="decimal" type="text" autoComplete="off" aria-label="Platform fee percentage" value={feeInput} maxLength={8} disabled={controlsDisabled} aria-invalid={!!feeError} aria-describedby={feeError ? "builder-fee-hint builder-fee-error" : "builder-fee-hint"} className="h-14 bg-(--surface) pl-3 pr-8 text-right text-[22px] font-semibold tracking-tight tabular-nums" onChange={event => { setFeeInput(event.target.value); setFee(parseBuilderFeePercent(event.target.value)); }} onBlur={() => { if (!validateBuilderFee(fee)) setFeeInput(formatBuilderFeePercent(fee)); }} />
+            <Input id="builder-fee-percent" name="builderFeePercent" inputMode="decimal" type="text" autoComplete="off" aria-label="Platform fee percentage" value={feeInput} maxLength={8} disabled={controlsDisabled} aria-invalid={!!feeError} aria-describedby={[showFeeExample && "builder-fee-hint", feeError && "builder-fee-error"].filter(Boolean).join(" ") || undefined} className="h-14 bg-(--surface) pl-3 pr-8 text-right text-[22px] font-semibold tracking-tight tabular-nums" onChange={event => { setFeeInput(event.target.value); setFee(parseBuilderFeePercent(event.target.value)); }} onBlur={() => { if (!validateBuilderFee(fee)) setFeeInput(formatBuilderFeePercent(fee)); }} />
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-(--muted)" aria-hidden="true">%</span>
           </div>
         </div>
@@ -82,7 +83,7 @@ export function RevenueStep({ error = "", disabled = false, onBusyChange }: { er
         <div className="flex justify-between text-[11px] text-(--muted)" aria-hidden="true"><span>0%</span><span>0.1%</span></div>
         <FieldError id="builder-fee-error" message={feeError} />
         {feeNeedsReset && <Button type="button" variant="ghost" className="mt-2" disabled={controlsDisabled} onClick={restoreDefaultFee}>Use default fee</Button>}
-        <p id="builder-fee-hint" className="mt-2 text-xs leading-relaxed text-(--muted)">{validateBuilderFee(fee) || !fee ? "Added on top of the protocol fee after activation." : `That’s $${(fee / 10).toFixed(2)} for every $10,000 traded, on top of the protocol fee, after activation.`}</p>
+        {showFeeExample && <p id="builder-fee-hint" className="mt-2 text-xs leading-relaxed text-(--muted)">{`That’s $${(fee! / 10).toFixed(2)} for every $10,000 traded, on top of the protocol fee, after activation.`}</p>}
       </section>
     </div>
   );
