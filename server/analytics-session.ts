@@ -1,6 +1,6 @@
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
-import { verifyMessage } from "viem";
+import { verifyWalletMessage } from "./verify-wallet-signature.js";
 import { createLoginMessage } from "../src/features/login/login-message.js";
 import { isCurrentLoginTime } from "../src/features/login/login-time.js";
 import type { LoginSession } from "../src/features/login/login-session";
@@ -52,11 +52,7 @@ export async function authenticateAnalyticsSession(
   const origin = request.headers.origin;
   if (!session || !isOrigin(origin) || session.origin !== origin || origin !== servingOrigin(request)) return undefined;
   try {
-    const verified = await verifyMessage({
-      address: session.address,
-      message: createLoginMessage(session),
-      signature: session.signature,
-    });
+    const verified = await verifyWalletMessage(session.address, createLoginMessage(session), session.signature);
     return verified ? session : undefined;
   } catch {
     return undefined;

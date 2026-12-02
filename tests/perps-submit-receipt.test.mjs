@@ -110,14 +110,17 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
       return { status, result };
     }
     assert.equal((await submit(body, async () => { throw new Error("should not fetch"); })).status, 400);
-    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => { throw new Error("missing"); })).status, 503);
+    const ownerOptions = { authenticate: async () => wallet, referralStatus: async () => ({ registered: true, creatorAddress: wallet }) };
+    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => { throw new Error("must not verify receipt"); }, { authenticate: async () => undefined })).status, 401);
+    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => { throw new Error("must not verify receipt"); }, { authenticate: async () => wallet, referralStatus: async () => ({ registered: true, creatorAddress: "0x2222222222222222222222222222222222222222" }) })).status, 403);
+    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => { throw new Error("missing"); }, ownerOptions)).status, 503);
     assert.equal(calls, 0);
     assert.equal((await database.query("SELECT count(*)::int AS count FROM portal_setup_requests")).rows[0].count, 0);
     const verified = { status: "success", transactionHash: hash, blockNumber: "12345", gasUsed: "50000", logs: [{ logIndex: 1 }] };
-    const result = await submit({ ...body, depositTxHash: hash }, async (chain, owner, received) => { assert.equal(chain, 42161); assert.equal(owner, wallet); assert.equal(received, hash); return JSON.stringify(verified); });
+    const result = await submit({ ...body, depositTxHash: hash }, async (chain, owner, received) => { assert.equal(chain, 42161); assert.equal(owner, wallet); assert.equal(received, hash); return JSON.stringify(verified); }, ownerOptions);
     assert.equal(result.status, 200);
     assert.equal(calls, 1);
-    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => JSON.stringify(verified))).status, 200);
+    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => JSON.stringify(verified), ownerOptions)).status, 200);
     assert.equal(calls, 1, "Retrying the same setup must not send another notification");
     assert.match(form.get("caption"), /Deposit status: success/);
     assert.match(form.get("caption"), /Deposit block: 12345/);
@@ -154,6 +157,18 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
     const signed = { ...reuse, requestId: crypto.randomUUID(), accessToken: "c".repeat(64), affiliateId: "signed", ownerWallet: signer.address, revenueWallet: signer.address, submissionProof: { kind: "affiliate", timestamp, signature } };
     const proofOptions = { resolveTarget: async () => ({ rollup }), referralStatus: async () => ({ registered: true, creatorAddress: signer.address }), checkBalance: async () => true, authenticate: async () => { throw new Error("Login must not be requested"); } };
     assert.equal((await submit(signed, undefined, proofOptions)).status, 200);
+    const { preparePerpsRequest } = await vite.ssrLoadModule("/src/features/onboarding/perps-request.ts");
+    const { setupConfirmationMessage } = await vite.ssrLoadModule("/src/features/onboarding/affiliate-authorization.ts");
+    const depositSigner = privateKeyToAccount(`0x${"3".repeat(64)}`);
+    const depositBody = { ...body, requestId: crypto.randomUUID(), accessToken: "d".repeat(64), affiliateId: "depositproof", ownerWallet: depositSigner.address, revenueWallet: depositSigner.address, depositTxHash: `0x${"b".repeat(64)}` };
+    const setup = preparePerpsRequest(depositBody), signedAt = Date.now();
+    const depositSignature = await depositSigner.signMessage({ message: setupConfirmationMessage(setup, depositBody.requestId, depositBody.accessToken, signedAt) });
+    const depositProof = { kind: "setup", timestamp: signedAt, signature: depositSignature };
+    const depositOptions = { referralStatus: async () => ({ registered: true, creatorAddress: depositSigner.address }) };
+    assert.equal((await submit({ ...depositBody, revenueWallet: wallet, submissionProof: depositProof }, async () => { throw new Error("must not verify"); }, depositOptions)).status, 403);
+    globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 125 } });
+    assert.equal((await submit({ ...depositBody, submissionProof: depositProof }, async () => JSON.stringify(verified), depositOptions)).status, 200);
+
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.SPOT_TELEGRAM_BOT_TOKEN; else process.env.SPOT_TELEGRAM_BOT_TOKEN = originalToken;

@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isIP } from "node:net";
 import { chainById } from "../src/config/supported-chains.js";
 import { servingOrigin } from "./request-origin.js";
 import { rpcUrl } from "./rpc-config.js";
 
-const methods = new Set(["eth_chainId", "net_version", "eth_blockNumber", "eth_call", "eth_estimateGas", "eth_gasPrice", "eth_maxPriorityFeePerGas", "eth_feeHistory", "eth_getBalance", "eth_getCode", "eth_getStorageAt", "eth_getTransactionCount", "eth_getLogs", "eth_getBlockByNumber", "eth_getBlockByHash", "eth_getTransactionByHash", "eth_getTransactionReceipt", "eth_getProof"]);
+const methods = new Set(["eth_chainId", "net_version", "eth_blockNumber", "eth_call", "eth_estimateGas", "eth_gasPrice", "eth_maxPriorityFeePerGas", "eth_feeHistory", "eth_getBalance", "eth_getCode", "eth_getTransactionCount", "eth_getLogs", "eth_getBlockByNumber", "eth_getBlockByHash", "eth_getTransactionByHash", "eth_getTransactionReceipt"]);
 const checks = new Map<string, { expires: number; promise: Promise<void> }>();
-let windowStart = 0, count = 0;
+const attempts = new Map<string, { until: number; count: number }>();
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 async function assertNetwork(chainId: number, endpoint: string): Promise<void> {
@@ -28,8 +29,14 @@ export async function rpcProxyHandler(req: IncomingMessage, res: ServerResponse)
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); reply(405, { error: "Use POST." }); return; }
   const origin = servingOrigin(req);
   if (!origin || req.headers.origin !== origin || (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") || req.headers["content-type"]?.split(";")[0].trim() !== "application/json") { reply(403, { error: "Use the partner portal." }); return; }
-  const now = Date.now(); if (now - windowStart >= 60_000 || now < windowStart) { windowStart = now; count = 0; }
-  if (++count > 600) { res.setHeader("Retry-After", "60"); reply(429, { error: "RPC request limit reached. Try again shortly." }); return; }
+  const now = Date.now();
+  for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
+  const forwarded = req.headers["x-vercel-forwarded-for"];
+  const rawIp = process.env.VERCEL && typeof forwarded === "string" ? forwarded.split(",")[0].trim() : req.socket.remoteAddress;
+  const ip = rawIp && isIP(rawIp) ? rawIp : "unknown";
+  let entry = attempts.get(ip);
+  if (!entry) { if (attempts.size >= 10_000) attempts.delete(attempts.keys().next().value!); entry = { until: now + 60_000, count: 0 }; attempts.set(ip, entry); }
+  if (++entry.count > 600) { res.setHeader("Retry-After", "60"); reply(429, { error: "RPC request limit reached. Try again shortly." }); return; }
   const params = new URL(req.url ?? "/", "http://localhost").searchParams.getAll("chainId");
   const chainId = params.length === 1 && /^[1-9]\d*$/.test(params[0]) ? Number(params[0]) : 0;
   if (!Number.isSafeInteger(chainId) || (!chainById(chainId) && chainId !== 1 && chainId !== 10)) { reply(400, { error: "Unsupported network." }); return; }
@@ -44,6 +51,16 @@ export async function rpcProxyHandler(req: IncomingMessage, res: ServerResponse)
   } catch { reply(400, { error: "Invalid RPC request." }); return; }
   const calls = Array.isArray(body) ? body : [body];
   if (!calls.length || calls.length > 50 || calls.some(call => !record(call) || call.jsonrpc !== "2.0" || typeof call.method !== "string" || !methods.has(call.method) || !(call.id === null || typeof call.id === "string" || typeof call.id === "number") || (call.params !== undefined && !Array.isArray(call.params)))) { reply(400, { error: "Unsupported RPC request." }); return; }
+  const validLogFilter = (call: unknown) => {
+    if (!record(call) || call.method !== "eth_getLogs") return true;
+    const filter = Array.isArray(call.params) ? call.params[0] : undefined;
+    if (!record(filter)) return false;
+    if (typeof filter.blockHash === "string" && /^0x[\da-f]{64}$/i.test(filter.blockHash)) return filter.fromBlock === undefined && filter.toBlock === undefined;
+    if (typeof filter.fromBlock !== "string" || typeof filter.toBlock !== "string" || !/^0x[\da-f]{1,16}$/i.test(filter.fromBlock) || !/^0x[\da-f]{1,16}$/i.test(filter.toBlock)) return false;
+    const from = BigInt(filter.fromBlock), to = BigInt(filter.toBlock);
+    return to >= from && to - from <= 5000n;
+  };
+  if (!calls.every(validLogFilter)) { reply(400, { error: "Choose a bounded log block range." }); return; }
   try {
     const endpoint = rpcUrl(chainId);
     await assertNetwork(chainId, endpoint);

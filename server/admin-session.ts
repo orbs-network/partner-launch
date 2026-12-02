@@ -1,6 +1,7 @@
+import { verifyWalletMessage } from "./verify-wallet-signature.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
-import { isAddress, verifyMessage, type Address, type Hex } from "viem";
+import { isAddress, type Address, type Hex } from "viem";
 import { adminSignInMessage } from "../src/features/admin/admin-proof.js";
 export { adminSignInMessage } from "../src/features/admin/admin-proof.js";
 
@@ -28,6 +29,6 @@ export async function verifyAdminProof(value: unknown, request: IncomingMessage,
   if (!isAdminWallet(proof.address)) return;
   const address = proof.address as Address;
   try {
-    return await verifyMessage({ address, message: adminSignInMessage({ address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce }), signature: proof.signature as Hex }) ? address : undefined;
+    return await verifyWalletMessage(address, adminSignInMessage({ address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce }), proof.signature as Hex) ? address : undefined;
   } catch { return; }
 }

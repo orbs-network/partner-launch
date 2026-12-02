@@ -7,6 +7,11 @@ const API = "https://perps-api.orbs.network";
 const addressPattern = /^0x[0-9a-f]{40}$/i;
 const signaturePattern = /^0x[0-9a-f]{130}$/i;
 const codePattern = /^[A-Z0-9_-]{1,30}$/;
+async function boundedJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (text.length > 16_384) throw new Error("Response too large");
+  return JSON.parse(text);
+}
 const attempts = new Map<string, { count: number; until: number }>();
 
 function allowReferralAttempt(req: IncomingMessage): boolean {
@@ -50,11 +55,11 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       const code = typeof data.code === "string" ? data.code.toUpperCase() : "";
       if (code && !codePattern.test(code)) { reply(400, { error: "Invalid affiliate ID." }); return; }
       const [codeResponse, userResponse] = await Promise.all([
-        code ? fetch(`${API}/api/v1/referrals/check/${encodeURIComponent(code)}?partnerId=global`, { headers, signal: AbortSignal.timeout(8000) }) : Promise.resolve(undefined),
-        fetch(`${API}/api/v1/referrals/user/${address}?partnerId=global`, { headers, signal: AbortSignal.timeout(8000) }),
+        code ? fetch(`${API}/api/v1/referrals/check/${encodeURIComponent(code)}?partnerId=global`, { headers, redirect: "error", signal: AbortSignal.timeout(8000) }) : Promise.resolve(undefined),
+        fetch(`${API}/api/v1/referrals/user/${address}?partnerId=global`, { headers, redirect: "error", signal: AbortSignal.timeout(8000) }),
       ]);
       if ((codeResponse && !codeResponse.ok) || !userResponse.ok) throw new Error("Unavailable");
-      const codeInfo: unknown = codeResponse ? await codeResponse.json() : undefined, userInfo: unknown = await userResponse.json();
+      const codeInfo: unknown = codeResponse ? await boundedJson(codeResponse) : undefined, userInfo: unknown = await boundedJson(userResponse);
       if ((codeResponse && (!codeInfo || typeof codeInfo !== "object" || !("valid" in codeInfo) || typeof codeInfo.valid !== "boolean" || !("code" in codeInfo) || codeInfo.code !== code || !("partnerId" in codeInfo) || codeInfo.partnerId !== "global")) || !userInfo || typeof userInfo !== "object" || Array.isArray(userInfo)) throw new Error("Invalid response");
       const creator = codeInfo && typeof codeInfo === "object" && "creatorAddress" in codeInfo && typeof codeInfo.creatorAddress === "string" ? codeInfo.creatorAddress : undefined;
       if (codeInfo && typeof codeInfo === "object" && "valid" in codeInfo && codeInfo.valid && (!creator || !addressPattern.test(creator))) throw new Error("Invalid creator");
@@ -75,7 +80,7 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       body = { user: address, partnerId: "global", code: data.code, timestamp: data.timestamp, signature: data.signature };
     }
     const upstream = await fetch(`${API}${action === "login" ? "/api/v1/auth/login" : "/api/v1/referrals/code"}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(20_000) });
-    const result: unknown = await upstream.json();
+    const result: unknown = await boundedJson(upstream);
     if (!upstream.ok) {
       const code = result && typeof result === "object" && "code" in result && typeof result.code === "string" ? result.code : "";
       reply(upstream.status === 403 && code === "TRADING_NOT_ENABLED" ? 403 : upstream.status === 409 ? 409 : 503, { error: code === "TRADING_NOT_ENABLED" ? "Register a session before creating your affiliate ID." : "The Perps server could not complete this request. Please try again.", ...(code === "TRADING_NOT_ENABLED" ? { code } : {}) });

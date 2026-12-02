@@ -31,6 +31,19 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
       const chain = chainById(setup.chainIds[0])!;
       if (body.depositTxHash !== undefined && (typeof body.depositTxHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(body.depositTxHash))) throw new NotificationRequestError(400, "Enter a valid deposit transaction.");
       const depositTxHash = typeof body.depositTxHash === "string" && /^0x[0-9a-f]{64}$/i.test(body.depositTxHash) ? body.depositTxHash.toLowerCase() as Hash : undefined;
+      if (!depositTxHash && body.reuseBalance !== true) throw new NotificationRequestError(400, "A confirmed deposit or verified Perps balance is required before submitting your setup.");
+      let owner: string | undefined;
+      try {
+        if (body.submissionProof !== undefined) {
+          if (await verifyPerpsSubmissionProof(body.submissionProof, setup, { requestId: body.requestId, accessToken: body.accessToken }, options.database ?? requestDatabase(), options.resolveTarget)) owner = setup.ownerWallet;
+        } else owner = await (options.authenticate ?? authenticateWallet)(request, response, body.proof, "wallet", options.database);
+      } catch { throw new NotificationRequestError(503, "Wallet verification is temporarily unavailable."); }
+      if (!owner) throw new NotificationRequestError(body.submissionProof ? 403 : 401, "Confirm this setup with the wallet that owns it.");
+      if (owner.toLowerCase() !== setup.ownerWallet.toLowerCase()) throw new NotificationRequestError(body.proof ? 403 : 401, "Sign in with the wallet used for this setup.");
+      let affiliate: Awaited<ReturnType<typeof referralCodeStatus>>;
+      try { affiliate = await (options.referralStatus ?? referralCodeStatus)(setup.affiliateId); }
+      catch { throw new NotificationRequestError(503, "Your affiliate ID could not be verified. Try again."); }
+      if (!affiliate.registered || affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the affiliate ID.");
       let receiptDetails: Record<string, unknown> | undefined;
       if (depositTxHash) {
         try {
@@ -39,23 +52,12 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
           if (!isRecord(parsed)) throw new Error("Invalid receipt");
           receiptDetails = parsed;
         } catch { throw new NotificationRequestError(503, "The deposit receipt could not be verified. Check your transaction and try again."); }
-      } else if (body.reuseBalance === true) {
-        let owner: string | undefined;
-        try {
-          if (body.submissionProof !== undefined) {
-            if (await verifyPerpsSubmissionProof(body.submissionProof, setup, { requestId: body.requestId, accessToken: body.accessToken }, options.database ?? requestDatabase(), options.resolveTarget)) owner = setup.ownerWallet;
-          } else owner = await (options.authenticate ?? authenticateWallet)(request, response, body.proof, "wallet", options.database);
-        }
-        catch { throw new NotificationRequestError(503, "Wallet verification is temporarily unavailable."); }
-        if (!owner) throw new NotificationRequestError(body.submissionProof ? 403 : 401, "Confirm this setup with the wallet that owns it.");
-        if (owner.toLowerCase() !== setup.ownerWallet.toLowerCase()) throw new NotificationRequestError(body.proof ? 403 : 401, "Sign in with the wallet used for this setup.");
-        let affiliate: Awaited<ReturnType<typeof referralCodeStatus>>;
+      } else {
         let funded: boolean;
-        try { [affiliate, funded] = await Promise.all([(options.referralStatus ?? referralCodeStatus)(setup.affiliateId), (options.checkBalance ?? hasPerpsTradingBalance)(chain.id, setup.ownerWallet as Address)]); }
-        catch { throw new NotificationRequestError(503, "Your affiliate ID or Perps balance could not be verified. Try again."); }
-        if (!affiliate.registered || affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the affiliate ID.");
+        try { funded = await (options.checkBalance ?? hasPerpsTradingBalance)(chain.id, setup.ownerWallet as Address); }
+        catch { throw new NotificationRequestError(503, "Your Perps balance could not be verified. Try again."); }
         if (!funded) throw new NotificationRequestError(409, "Your Perps balance is below the required amount. Return to the deposit step.");
-      } else throw new NotificationRequestError(400, "A confirmed deposit or verified Perps balance is required before submitting your setup.");
+      }
       const text = [
         "New Perps setup request",
         ...(depositTxHash ? [

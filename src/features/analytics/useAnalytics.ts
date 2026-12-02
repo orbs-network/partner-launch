@@ -10,7 +10,7 @@ export const analyticsQueryKey = ["portal-analytics"] as const;
 export function useAnalytics(identity: AnalyticsIdentity, range: AnalyticsRange, workspace?: WorkspaceContext) {
   const partnerId = workspace === undefined ? analyticsScope.partnerId : workspace.partnerId;
   const chainIds = workspace === undefined ? [analyticsScope.chainId] : workspace.chainIds.map(String);
-  const walletKey = [...analyticsQueryKey, identity.address.toLowerCase(), "nonce" in identity ? identity.nonce : "connected", workspace?.key ?? "preview", workspace?.revision ?? "preview", partnerId, chainIds];
+  const walletKey = [...analyticsQueryKey, identity.address.toLowerCase(), identity.nonce, workspace?.key ?? "preview", workspace?.revision ?? "preview", partnerId, chainIds];
   const retry = (attempt: number, error: Error) =>
     !(error instanceof AnalyticsRequestError && error.status < 500) && attempt < 1;
   // The stats endpoint independently checks access for every request.

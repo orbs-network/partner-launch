@@ -48,7 +48,7 @@ export async function fetchSpotAnalytics(partnerId: string, days: number, signal
           for (const raw of value.orders) {
             if (!record(raw) || typeof raw.exchangeAdapter !== "string" || raw.exchangeAdapter.toLowerCase() !== adapter) throw new SpotAnalyticsError("Spot analytics returned orders outside this partner scope.", 502);
             const order = parseOrder(raw);
-            if (!order) { ordered = false; continue; }
+            if (!order) continue;
             const time = Date.parse(order.timestamp);
             if (time > previous) ordered = false;
             previous = time;

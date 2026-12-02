@@ -1,6 +1,6 @@
 import { withTimeout } from "@/lib/abort-signal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getAccount, signMessage } from "wagmi/actions";
+import { getAccount, signMessage, watchAccount } from "wagmi/actions";
 import { useAccount, useConfig } from "wagmi";
 import { readRequest, type PendingRequest } from "../pending-requests/request-record";
 import { formatBuilderFeePercent } from "../onboarding/builder-fee";
@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { adminSignInMessage, type AdminProof } from "./admin-proof";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
+import { revokeServerSessions } from "../login/revoke-session";
 
 interface ReviewRow { request: PendingRequest; previous?: PendingRequest; approvedAt?: string; ownerWallet?: string; contact?: string; partnerId?: string }
 
@@ -46,6 +47,9 @@ export function useAdminRequests() {
   const inFlight = useRef(false);
   const loadingToast = useRef<string | number | null>(null);
   useEffect(() => () => { if (loadingToast.current !== null) toast.dismiss(loadingToast.current); }, []);
+  useEffect(() => watchAccount(config, { onChange(next, prior) {
+    if ((prior.address && prior.address.toLowerCase() !== next.address?.toLowerCase()) || (prior.isConnected && !next.isConnected)) revokeServerSessions();
+  } }), [config]);
   const address = account.isConnected ? account.address : undefined;
   const queryKey = ["admin-requests", address?.toLowerCase()] as const;
   const query = useQuery({ queryKey, enabled: !!address, retry: false,

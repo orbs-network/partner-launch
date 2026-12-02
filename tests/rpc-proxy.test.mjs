@@ -27,6 +27,10 @@ test("RPC proxy keeps credentials on the server and limits requests to supported
     assert.equal(new URL(calls[0].url).searchParams.get("chainId"), "42161");
     assert.equal(new URL(calls[0].url).searchParams.get("appId"), "partner-portal");
     assert.equal((await invoke({ ...request, method: "eth_sendRawTransaction" })).status, 400);
+    assert.equal((await invoke({ ...request, method: "eth_getProof" })).status, 400);
+    assert.equal((await invoke({ ...request, method: "eth_getStorageAt" })).status, 400);
+    assert.equal((await invoke({ ...request, method: "eth_getLogs", params: [{ fromBlock: "earliest", toBlock: "latest" }] })).status, 400);
+    assert.equal((await invoke({ ...request, method: "eth_getLogs", params: [{ fromBlock: "0x1", toBlock: "0x138b" }] })).status, 400);
     assert.equal((await invoke(request, "/api/rpc?chainId=123456")).status, 400);
     assert.equal((await invoke(request, undefined, "https://untrusted.example")).status, 403);
     assert.equal(calls.length, 2);

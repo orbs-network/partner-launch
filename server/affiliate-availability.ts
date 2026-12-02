@@ -15,7 +15,7 @@ export async function referralCodeStatus(id: string, fetcher: typeof fetch = fet
   if (!/^[a-z0-9_-]{1,30}$/.test(id)) throw new Error("Invalid affiliate ID.");
   const url = new URL(`${REFERRAL_API}${encodeURIComponent(id.toUpperCase())}`);
   url.searchParams.set("partnerId", "global");
-  const response = await fetcher(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(5000) });
+  const response = await fetcher(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("Affiliate ID availability is temporarily unavailable.");
   const text = await response.text();
   if (text.length > 16_384) throw new Error("Invalid referral service response.");

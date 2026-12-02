@@ -9,6 +9,8 @@ const loginTypes = { Login: [
   { name: "partnerChainKeyHash", type: "bytes32" }, { name: "user", type: "address" },
   { name: "sessionPublicKey", type: "string" }, { name: "sessionExpiresAt", type: "uint256" }, { name: "timestamp", type: "uint256" },
 ] } as const;
+export class AffiliateIdError extends Error {}
+
 type AffiliateStep = "affiliate-sign" | "affiliate-submit" | "trading-sign" | "trading-submit";
 interface AffiliateOptions { config: Config; chainId: number; payer: Address; affiliateId: string; rollup: Address; assertCurrent: () => void; onProgress: (step: AffiliateStep) => void; tradingEnabled?: boolean; onTradingEnabled?: () => void }
 
@@ -23,9 +25,9 @@ export async function checkAffiliateAvailability(chainId: number, payer: Address
   if (!response.ok || !value || typeof value !== "object" || !("registered" in value) || typeof value.registered !== "boolean") throw new Error("Could not check your affiliate ID. Please try again.");
   const creator = "creatorAddress" in value && typeof value.creatorAddress === "string" ? value.creatorAddress.toLowerCase() : "";
   const created = "createdCode" in value && typeof value.createdCode === "string" ? value.createdCode.toUpperCase() : "";
-  if (created && created !== affiliateId.toUpperCase()) throw new Error(`This wallet already has affiliate ID ${created.toLowerCase()}. Go back to Affiliate ID and use it for this workspace.`);
-  if (created && !value.registered) throw new Error("Your existing affiliate ID could not be verified. Please try again.");
-  if (value.registered && creator !== payer.toLowerCase()) throw new Error("This affiliate ID is no longer available. Contact the team before retrying this setup.");
+  if (created && created !== affiliateId.toUpperCase()) throw new AffiliateIdError(`This wallet already has affiliate ID ${created.toLowerCase()}. Go back to Affiliate ID and use it for this workspace.`);
+  if (created && !value.registered) throw new AffiliateIdError("Your existing affiliate ID could not be verified. Please try again.");
+  if (value.registered && creator !== payer.toLowerCase()) throw new AffiliateIdError("This affiliate ID is no longer available. Contact the team before retrying this setup.");
   return value.registered;
 }
 
@@ -61,7 +63,8 @@ export async function createWorkspaceAffiliate({ config, chainId, payer, affilia
   assertCurrent();
   onProgress("affiliate-submit");
   const result = await sendAuthorization({ action: "create", ...base, code, timestamp, signature });
-  if (result.status !== 200) throw new Error(result.status === 409 ? "This affiliate ID or wallet already has a code. Check your workspace before retrying." : result.error ?? "Could not create your affiliate ID. Please try again.");
+  if (result.status === 409) throw new AffiliateIdError("This affiliate ID or wallet already has a code. Check your workspace before retrying.");
+  if (result.status !== 200) throw new Error(result.error ?? "Could not create your affiliate ID. Please try again.");
   assertCurrent();
   return { kind: "affiliate", timestamp, signature };
 }

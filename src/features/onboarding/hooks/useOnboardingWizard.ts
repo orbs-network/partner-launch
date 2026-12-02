@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount, useConfig } from "wagmi";
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { getAccount } from "wagmi/actions";
@@ -41,7 +40,6 @@ export function useOnboardingWizard(externalBusy = false) {
   const mounted = useMountedRef();
   const balance = usePerpsAccountBalance(draft.chainIds.length === 1 ? draft.chainIds[0] : undefined, draft.step !== PARTNER_STEP);
   const skipAttempt = useRef(false);
-  const { openConnectModal } = useConnectModal();
   let canSkip = false;
   try { canSkip = !!wallet.isConnected && !!wallet.address && draft.chainIds.length === 1 && balance.data === true && !balance.isError && canUseExistingPerpsBalance(draft, draft.chainIds[0], wallet.address); } catch { /* Keep the deposit step when recovery storage is unavailable. */ }
   const [actionError, setActionError] = useState<{ message: string; revision: number } | null>(null);
@@ -105,13 +103,15 @@ export function useOnboardingWizard(externalBusy = false) {
     connection.clearReady();
     const current = useOnboardingStore.getState();
     const account = getAccount(config);
-    if (current.step === INTEGRATION_CHOICE_STEP && current.revision === ready.revision && current.integrationMode === ready.integrationMode && account.isConnected && account.address?.toLowerCase() === ready.address.toLowerCase()) navigate(ready.target);
+    if (current.step !== ready.source || current.revision !== ready.revision || current.integrationMode !== ready.integrationMode || !account.isConnected || account.address?.toLowerCase() !== ready.address.toLowerCase()) return;
+    if (ready.source === TERMS_STEP) void continueWithBalance(TERMS_STEP);
+    else if (ready.source === INTEGRATION_CHOICE_STEP) navigate(ready.target);
   });
   async function continueWithBalance(from: number) {
     if (skipAttempt.current) return;
     const initial = useOnboardingStore.getState(), account = getAccount(config);
     if (!account.isConnected || !account.address || initial.chainIds.length !== 1) {
-      if (from === TERMS_STEP) { if (openConnectModal) openConnectModal(); else showActionError("Wallet connection isn’t ready. Please try again."); }
+      if (from === TERMS_STEP) connection.connect(TERMS_STEP, initial.revision);
       return;
     }
     const address = account.address, chainId = initial.chainIds[0], revision = initial.revision;

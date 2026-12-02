@@ -1,13 +1,13 @@
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useConfig, useSignMessage } from "wagmi";
-import { getAccount, watchAccount } from "wagmi/actions";
-import { verifyMessage } from "viem";
+import { getAccount, watchAccount, verifyMessage } from "wagmi/actions";
 import { useMountedRef } from "../../../hooks/useMountedRef";
 import { createLoginMessage } from "../login-message";
 import { clearLoginSession, hasLoginSession, readLoginSession, saveLoginSession, verifyLoginSession } from "../login-session";
 import type { LoginSession } from "../login-session";
 import { useLoginConnection } from "./useLoginConnection";
+import { revokeServerSessions } from "../revoke-session";
 
 export const LOGIN_TOAST_ID = "login";
 
@@ -24,6 +24,7 @@ export function useDemoLogin(onSuccess: () => void) {
   const [error, setError] = useState("");
   const mountedRef = useMountedRef();
   const operationInFlightRef = useRef(false);
+  const signingRef = useRef(false);
   const generationRef = useRef(0);
 
   useEffect(() => () => { toast.dismiss(LOGIN_TOAST_ID); }, []);
@@ -53,7 +54,7 @@ export function useDemoLogin(onSuccess: () => void) {
       operationInFlightRef.current = true;
       setRestoring(true);
       try {
-        const verified = await verifyLoginSession(proof);
+        const verified = await verifyLoginSession(proof, config);
         const live = getAccount(config);
         if (!active || generation !== generationRef.current || live.status !== "connected" || live.address?.toLowerCase() !== proof.address.toLowerCase()) return;
         if (!verified) { clearLoginSession(); return; }
@@ -72,13 +73,15 @@ export function useDemoLogin(onSuccess: () => void) {
         (prior.address && prior.address.toLowerCase() !== next.address?.toLowerCase()) ||
         (prior.isConnected && !next.isConnected)
       ) {
-        const wasPending = operationInFlightRef.current;
+        const wasPending = signingRef.current;
+        signingRef.current = false;
         generationRef.current += 1;
         operationInFlightRef.current = false;
         setSigning(false);
         setRestoring(false);
         setSession(null);
         clearLoginSession();
+        revokeServerSessions();
         if (wasPending)
           setError("Your wallet changed. Please log in again.");
       }
@@ -112,6 +115,7 @@ export function useDemoLogin(onSuccess: () => void) {
         live.address?.toLowerCase() !== signer.toLowerCase()
       ) throw new Error("Your wallet changed. Please log in again.");
     };
+    signingRef.current = true;
     setSigning(true);
     setPhase("signature");
     setError("");
@@ -127,7 +131,7 @@ export function useDemoLogin(onSuccess: () => void) {
       const signature = await signMessageAsync({ account: signer, message });
       assertCurrent();
       setPhase("verification");
-      const verified = await verifyMessage({ address: signer, message, signature });
+      const verified = await verifyMessage(config, { address: signer, message, signature });
       assertCurrent();
       if (!verified) throw new Error("We couldn’t verify your signature. Please try again.");
       const proof: LoginSession = { ...details, version: 1, signature };
@@ -148,6 +152,7 @@ export function useDemoLogin(onSuccess: () => void) {
     } finally {
       if (generationRef.current === generation) {
         operationInFlightRef.current = false;
+        signingRef.current = false;
         if (mountedRef.current) setSigning(false);
       }
     }
@@ -174,10 +179,12 @@ export function useDemoLogin(onSuccess: () => void) {
   function logout() {
     generationRef.current += 1;
     cancelLogin();
+    signingRef.current = false;
     setSigning(false);
     setRestoring(false);
     setSession(null);
     clearLoginSession();
+    revokeServerSessions();
     setError("");
     toast.dismiss(LOGIN_TOAST_ID);
   }

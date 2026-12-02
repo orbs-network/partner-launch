@@ -1,4 +1,6 @@
-import { verifyMessage } from "viem";
+import { verifyMessage as verifyEoaMessage } from "viem";
+import type { Config } from "wagmi";
+import { verifyMessage } from "wagmi/actions";
 import { createLoginMessage } from "./login-message";
 import { isCurrentLoginTime } from "./login-time";
 
@@ -71,10 +73,11 @@ export function readLoginSession(
 }
 
 /** Restoring access always verifies the exact message that the wallet signed. */
-export async function verifyLoginSession(session: LoginSession): Promise<boolean> {
+export async function verifyLoginSession(session: LoginSession, config: Config): Promise<boolean> {
   if (!isCurrentLoginTime(session.signedAt)) return false;
+  try { if (await verifyEoaMessage({ address: session.address, message: createLoginMessage(session), signature: session.signature })) return true; } catch { /* Try contract wallets. */ }
   try {
-    return await verifyMessage({
+    return await verifyMessage(config, {
       address: session.address,
       message: createLoginMessage(session),
       signature: session.signature,

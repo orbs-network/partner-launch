@@ -477,3 +477,27 @@ test("cancelling a partnership retains tombstones using a submission cookie or e
     await database.end(); await vite.close();
   }
 });
+
+test("session logout revokes both cookies only for same-origin requests", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const memory = newDb();
+  memory.public.none("CREATE TABLE portal_sessions (token_hash text, wallet_address text, kind text, expires_at timestamptz)");
+  const { Pool } = memory.adapters.createPg();
+  const database = new Pool();
+  try {
+    const { createHash } = await import("node:crypto");
+    const { sessionLogoutHandler } = await vite.ssrLoadModule("/server/session-logout.ts");
+    const tokens = ["a".repeat(64), "b".repeat(64)];
+    for (const [index, kind] of ["wallet", "admin"].entries()) await database.query("INSERT INTO portal_sessions VALUES ($1,$2,$3,$4)", [createHash("sha256").update(tokens[index]).digest("hex"), "0x0000000000000000000000000000000000000001", kind, new Date(Date.now() + 60000)]);
+    const request = { method: "POST", socket: {}, headers: { host: "localhost:5173", origin: "http://localhost:5173", cookie: `portal_wallet_session=${tokens[0]}; portal_admin_session=${tokens[1]}` } };
+    const response = () => ({ headers: {}, setHeader(key, value) { this.headers[key] = value; }, getHeader(key) { return this.headers[key]; }, writeHead(status) { this.status = status; return this; }, end() {} });
+    const denied = response(); await sessionLogoutHandler({ ...request, headers: { ...request.headers, origin: "https://other.example" } }, denied, database);
+    assert.equal(denied.status, 403);
+    assert.equal((await database.query("SELECT * FROM portal_sessions")).rows.length, 2);
+    const ok = response(); await sessionLogoutHandler(request, ok, database);
+    assert.equal(ok.status, 200);
+    assert.equal((await database.query("SELECT * FROM portal_sessions")).rows.length, 0);
+    assert.equal(ok.headers["Set-Cookie"].length, 2);
+    assert.ok(ok.headers["Set-Cookie"].every(value => value.includes("Max-Age=0")));
+  } finally { await database.end(); await vite.close(); }
+});

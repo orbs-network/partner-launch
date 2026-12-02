@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig } from "wagmi";
 import { getAccount, signMessage } from "wagmi/actions";
+import { BaseError, UserRejectedRequestError } from "viem";
 import { toast } from "sonner";
 import { chainById } from "@/config/chains";
 import { perpsStoryDetails } from "../story-details";
@@ -19,7 +20,7 @@ import { useMountedRef } from "./useMountedRef";
 import { useStepBusy } from "./useStepBusy";
 import { fundingError } from "../funding";
 import { hasExactDepositRecovery, targetFor, PERPS_DEPOSIT_AMOUNT } from "../perps-deposit";
-import { checkAffiliateAvailability, createWorkspaceAffiliate } from "../perps-affiliate";
+import { AffiliateIdError, checkAffiliateAvailability, createWorkspaceAffiliate } from "../perps-affiliate";
 import { walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
 import { useDepositProgress } from "./useDepositProgress";
 import type { PerpsSubmissionProof } from "../affiliate-authorization";
@@ -46,8 +47,8 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
     if (!mounted.current) return;
     depositProgress.setProgress(null);
     const message = fundingError(cause);
-    if (/affiliate id/i.test(message)) { if (attempt.current.id) toast.dismiss(attempt.current.id); setAffiliateError({ id: useOnboardingStore.getState().partnerName, message }); return; }
-    if (/reject|denied|cancelled|canceled/i.test(message)) {
+    if (cause instanceof AffiliateIdError) { if (attempt.current.id) toast.dismiss(attempt.current.id); setAffiliateError({ id: useOnboardingStore.getState().partnerName, message }); return; }
+    if (cause instanceof UserRejectedRequestError || cause instanceof BaseError && cause.walk(error => error instanceof UserRejectedRequestError)) {
       toast.error("Wallet request was cancelled", { id: attempt.current.id, description: "Please try again when you’re ready." });
       return;
     }

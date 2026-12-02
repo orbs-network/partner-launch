@@ -4,7 +4,7 @@ import type { WorkspaceContext } from "@/types/workspace";
 import type { AnalyticsRange } from "../../../vendor/partner-analytics/lib/analytics-range";
 import type { PartnerAnalyticsStats } from "../../../vendor/partner-analytics/src/types";
 
-export type AnalyticsIdentity = LoginSession | { address: string };
+export type AnalyticsIdentity = LoginSession;
 
 export class AnalyticsRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -28,7 +28,7 @@ async function request<T>(path: string, body: object, signal: AbortSignal): Prom
 }
 
 function identityBody(identity: AnalyticsIdentity) {
-  return "signature" in identity ? { session: identity } : { address: identity.address };
+  return { session: identity };
 }
 
 function workspaceBody(workspace: WorkspaceContext | undefined) {

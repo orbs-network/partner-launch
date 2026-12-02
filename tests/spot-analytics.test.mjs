@@ -99,3 +99,24 @@ test("Spot configuration coalesces requests and does not cache failures", async 
     assert.equal(count, 2);
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
 });
+
+test("invalid timestamps do not prevent an otherwise ordered history from stopping", async () => {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { fetchSpotAnalytics } = await vite.ssrLoadModule("/src/features/spot-analytics/api.ts");
+    let pages = 0;
+    globalThis.fetch = async input => {
+      const url = new URL(input);
+      if (url.hostname === "raw.githubusercontent.com") return Response.json({ "*": {}, "137": { dex: { pagingTest: { adapter } } } });
+      if (url.pathname === "/status") return Response.json({ chains: [] });
+      pages++;
+      assert.equal(url.searchParams.get("page"), "1");
+      const old = new Date(Date.now() - 10 * 86_400_000).toISOString();
+      return Response.json({ orders: Array.from({ length: 100 }, (_, i) => ({ ...entry(String(i), 137), timestamp: i === 0 ? "invalid" : old })) });
+    };
+    const data = await fetchSpotAnalytics("pagingTest", 1, new AbortController().signal);
+    assert.equal(data.orders.length, 0);
+    assert.equal(pages, 2);
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});

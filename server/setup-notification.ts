@@ -30,16 +30,17 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export function allowAttempt(request: IncomingMessage): boolean {
+export function allowAttempt(request: IncomingMessage, scope = new URL(request.url ?? "/", "http://localhost").pathname): boolean {
   const now = Date.now();
   for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
   const forwarded = request.headers["x-vercel-forwarded-for"];
   const ip = process.env.VERCEL && typeof forwarded === "string"
     ? forwarded.split(",")[0].trim() : request.socket.remoteAddress ?? "unknown";
-  const entry = attempts.get(ip);
+  const key = `${scope}:${ip}`;
+  const entry = attempts.get(key);
   if (entry) return ++entry.count <= 5;
-  if (attempts.size >= 10_000) return false;
-  attempts.set(ip, { count: 1, until: now + 60_000 });
+  if (attempts.size >= 10_000) attempts.delete(attempts.keys().next().value!);
+  attempts.set(key, { count: 1, until: now + 60_000 });
   return true;
 }
 
@@ -73,7 +74,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     reply(415, { error: "Send JSON." });
     return;
   }
-  if (!allowAttempt(request)) {
+  if (!allowAttempt(request, options.unavailable)) {
     response.setHeader("Retry-After", "60");
     reply(429, { error: "Too many attempts. Wait a minute and try again." });
     return;
@@ -154,7 +155,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     }
     const upstream = await fetch(`https://api.telegram.org/bot${token}/${attachment ? "sendDocument" : "sendMessage"}`, {
       method: "POST", ...(form ? {} : { headers: { "Content-Type": "application/json" } }),
-      signal: AbortSignal.timeout(10_000), redirect: "error",
+      signal: AbortSignal.timeout(5_000), redirect: "error",
       body: form ?? JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
     const result: unknown = await upstream.json();
