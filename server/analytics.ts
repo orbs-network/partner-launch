@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Pool } from "pg";
 import { isIP } from "node:net";
 import { isAddress } from "viem";
 import { servingOrigin } from "./request-origin.js";
@@ -8,7 +9,7 @@ import {
   partnerPayload,
   PartnerAdminProxyError,
 } from "../vendor/partner-analytics/lib/auth.js";
-import { authenticateAnalyticsSession } from "./analytics-session.js";
+import { authenticateWallet } from "./wallet-session.js";
 import { AnalyticsScopeError, resolveAnalyticsScope } from "./analytics-scope.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -61,7 +62,7 @@ function errorResponse(response: ServerResponse, status: number, error: string) 
   response.writeHead(status).end(JSON.stringify({ error }));
 }
 
-async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage, response: ServerResponse) {
+async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage, response: ServerResponse, database?: Pool) {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "private, no-store");
   if (request.method !== "POST") {
@@ -81,17 +82,19 @@ async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage,
     return;
   }
   const item = body as Record<string, unknown>;
-  const session = item.session === undefined ? undefined : await authenticateAnalyticsSession(item.session, request);
   const origin = servingOrigin(request);
-  const address = session?.address ?? (item.session === undefined && typeof item.address === "string" && isAddress(item.address) ? item.address : undefined);
   if (!origin || request.headers.origin !== origin ||
       (request.headers["sec-fetch-site"] && request.headers["sec-fetch-site"] !== "same-origin")) {
     errorResponse(response, 403, "Use the partner portal to view analytics.");
     return;
   }
-  // A connected address is a client claim; the backend grant check does not prove ownership.
-  if (!address) {
-    errorResponse(response, 401, "Connect a wallet to view analytics.");
+  const claim = item.session && typeof item.session === "object" && "address" in item.session ? item.session.address : item.address;
+  if (typeof claim !== "string" || !isAddress(claim)) { errorResponse(response, 401, "Sign in to view analytics."); return; }
+  let address: string | undefined;
+  try { address = await authenticateWallet(request, response, item.session, "wallet", database); }
+  catch { errorResponse(response, 503, "Wallet verification is temporarily unavailable."); return; }
+  if (!address || address.toLowerCase() !== claim.toLowerCase()) {
+    errorResponse(response, 401, "Sign in to view analytics.");
     return;
   }
   if (item.range !== undefined && (typeof item.range !== "string" || item.range.length > 16)) {
@@ -122,10 +125,10 @@ async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage,
   }
 }
 
-export function analyticsAccessHandler(request: IncomingMessage, response: ServerResponse) {
-  return analyticsHandler("access", request, response);
+export function analyticsAccessHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
+  return analyticsHandler("access", request, response, database);
 }
 
-export function analyticsStatsHandler(request: IncomingMessage, response: ServerResponse) {
-  return analyticsHandler("stats", request, response);
+export function analyticsStatsHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
+  return analyticsHandler("stats", request, response, database);
 }

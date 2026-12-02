@@ -23,7 +23,7 @@ export function spotConfigDexKeys(data: unknown): string[] {
   return [...keys];
 }
 
-export async function fetchSpotConfigDexKeys(): Promise<string[]> {
+async function loadSpotConfigDexKeys(): Promise<string[]> {
     const upstream = await fetch(SOURCE, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (!upstream.ok || !upstream.body) throw new Error("Config unavailable");
     const reader = upstream.body.getReader();
@@ -37,6 +37,20 @@ export async function fetchSpotConfigDexKeys(): Promise<string[]> {
       chunks.push(value);
     }
     return spotConfigDexKeys(JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown);
+}
+
+// Share successful public configuration briefly; failed fetches are never cached.
+let cached: { keys: string[]; expires: number } | undefined;
+let pending: Promise<string[]> | undefined;
+export async function fetchSpotConfigDexKeys(): Promise<string[]> {
+  if (cached && cached.expires > Date.now()) return [...cached.keys];
+  if (!pending) {
+    pending = loadSpotConfigDexKeys().then(keys => {
+      cached = { keys, expires: Date.now() + 10_000 };
+      return keys;
+    }).finally(() => { pending = undefined; });
+  }
+  return [...await pending];
 }
 
 export async function spotConfigStatusHandler(request: IncomingMessage, response: ServerResponse) {

@@ -36,13 +36,13 @@ export function SpotAnalytics({ request, navigation }: { request: SpotRequest; n
     void query.refetch().finally(() => setRefreshing(false));
   }
   const data = query.data;
-  const controls = data ? <div className="flex flex-wrap items-center gap-2">
+  const controls = <div className="flex flex-wrap items-center gap-2">
     <Select value={range} onValueChange={value => replaceSearchParam("range", parseSpotAnalyticsRange(value))}>
       <SelectTrigger aria-label="Order activity period" data-focus-style="outline" className="min-w-[170px] rounded-full px-4"><SelectValue /></SelectTrigger>
       <SelectContent onPointerDownCapture={() => { pointerSelection.current = true; }} onCloseAutoFocus={event => { if (pointerSelection.current) event.preventDefault(); pointerSelection.current = false; }}>{(Object.keys(spotAnalyticsRanges) as SpotAnalyticsRange[]).map(value => <SelectItem key={value} value={value}>{spotAnalyticsRanges[value].label}</SelectItem>)}</SelectContent>
     </Select>
     <Button type="button" variant="outline" size="icon" data-focus-style="outline" aria-label="Refresh analytics" title="Refresh analytics" aria-busy={refreshing} className="size-11 min-h-11 rounded-full border border-(--edge) bg-(--control-bg) p-0 text-(--muted) hover:border-(--selected-border) hover:bg-(--control-hover) hover:text-(--link) max-[720px]:size-11" disabled={refreshing} onClick={refresh}><span className={cn("inline-flex items-center justify-center leading-none", refreshing && "animate-spin motion-reduce:animate-none")}><RefreshCw size={17} aria-hidden="true" /></span></Button>
-  </div> : null;
+  </div>;
   const orders = data?.orders ?? [];
   const statusCounts = countSpotStatuses(orders);
   const priced = orders.filter(order => order.orderValueUsd !== null);

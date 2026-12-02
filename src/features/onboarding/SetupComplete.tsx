@@ -38,7 +38,7 @@ export function SetupComplete({ onSend, onCreateNew, onOpenSetups, createNewButt
       <BuildApp launchPath={draft.launchPath} draft={draft} />
       <ExpandableSection title="Setup details" id="completion-details" headingId="setup-details-title" contentId="completion-summary" disabled={busy}>
         <CompletionSummary
-          appUrl={draft.appUrl} displayName={draft.displayName} partnerName={draft.partnerName} chainIds={draft.chainIds} revenueWallet={draft.revenueWallet} requestedCreatorShareBps={draft.requestedCreatorShareBps} builderFeeTenthsBps={draft.builderFeeTenthsBps} launchPath={draft.launchPath}
+          appUrl={draft.appUrl} integrationMode={draft.integrationMode} displayName={draft.displayName} partnerName={draft.partnerName} chainIds={draft.chainIds} revenueWallet={draft.revenueWallet} requestedCreatorShareBps={draft.requestedCreatorShareBps} builderFeeTenthsBps={draft.builderFeeTenthsBps} launchPath={draft.launchPath}
         />
       </ExpandableSection>
       <SetupActions onCreateNew={onCreateNew} onOpenSetups={onOpenSetups} createNewButtonRef={createNewButtonRef} busy={busy}>

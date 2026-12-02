@@ -29,32 +29,40 @@ export async function fetchSpotAnalytics(partnerId: string, days: number, signal
   const now = Date.now();
   const start = now - days * 86_400_000;
   const fetchSource = async (source: string) => {
-    const result: SpotOrder[] = [];
-    // The original service accepts one adapter at a time. Limit upstream concurrency.
-    for (const adapter of addresses) {
-      let previous = Infinity;
-      let ordered = true;
-      for (let page = 1; page <= MAX_PAGES; page++) {
-        const url = new URL(`${source}/orders`);
-        url.search = new URLSearchParams({ exchange: adapter, view: "list", limit: String(PAGE_SIZE), page: String(page) }).toString();
-        const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
-        if (!response.ok) throw new SpotAnalyticsError("Spot order history is temporarily unavailable.", response.status);
-        const value: unknown = await response.json();
-        if (!record(value) || !Array.isArray(value.orders) || value.orders.length > PAGE_SIZE) throw new SpotAnalyticsError("Spot analytics returned an invalid response.", 502);
-        for (const raw of value.orders) {
-          if (!record(raw) || typeof raw.exchangeAdapter !== "string" || raw.exchangeAdapter.toLowerCase() !== adapter) throw new SpotAnalyticsError("Spot analytics returned orders outside this partner scope.", 502);
-          const order = parseOrder(raw);
-          if (!order) { ordered = false; continue; }
-          const time = Date.parse(order.timestamp);
-          if (time > previous) ordered = false;
-          previous = time;
-          if (time >= start && time <= now && adapters.has(`${order.chainId}:${adapter}`)) result.push(order);
+    const byAdapter: SpotOrder[][] = new Array(addresses.length);
+    let nextAdapter = 0;
+    async function worker() {
+      while (nextAdapter < addresses.length) {
+        const index = nextAdapter++;
+        const adapter = addresses[index];
+        const result: SpotOrder[] = [];
+        let previous = Infinity;
+        let ordered = true;
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const url = new URL(`${source}/orders`);
+          url.search = new URLSearchParams({ exchange: adapter, view: "list", limit: String(PAGE_SIZE), page: String(page) }).toString();
+          const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+          if (!response.ok) throw new SpotAnalyticsError("Spot order history is temporarily unavailable.", response.status);
+          const value: unknown = await response.json();
+          if (!record(value) || !Array.isArray(value.orders) || value.orders.length > PAGE_SIZE) throw new SpotAnalyticsError("Spot analytics returned an invalid response.", 502);
+          for (const raw of value.orders) {
+            if (!record(raw) || typeof raw.exchangeAdapter !== "string" || raw.exchangeAdapter.toLowerCase() !== adapter) throw new SpotAnalyticsError("Spot analytics returned orders outside this partner scope.", 502);
+            const order = parseOrder(raw);
+            if (!order) continue;
+            const time = Date.parse(order.timestamp);
+            if (time > previous) ordered = false;
+            previous = time;
+            if (time >= start && time <= now && adapters.has(`${order.chainId}:${adapter}`)) result.push(order);
+          }
+          if (value.orders.length < PAGE_SIZE || (ordered && previous < start)) break;
+          if (page === MAX_PAGES) throw new SpotAnalyticsError("This time range has too many orders to load. Choose a shorter range.", 422);
         }
-        if (value.orders.length < PAGE_SIZE || (ordered && previous < start)) break;
-        if (page === MAX_PAGES) throw new SpotAnalyticsError("This time range has too many orders to load. Choose a shorter range.", 422);
+        byAdapter[index] = result;
       }
     }
-    return result;
+    // Two workers per source keep concurrency bounded while avoiding an adapter waterfall.
+    await Promise.all(Array.from({ length: Math.min(2, addresses.length) }, () => worker()));
+    return byAdapter.flat();
   };
   const pages = await Promise.all(SOURCES.map(fetchSource));
   const unique = new Map<string, SpotOrder>();

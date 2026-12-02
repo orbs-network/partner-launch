@@ -1,7 +1,8 @@
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
-import { verifyMessage } from "viem";
+import { verifyWalletMessage } from "./verify-wallet-signature.js";
 import { createLoginMessage } from "../src/features/login/login-message.js";
+import { isCurrentLoginTime } from "../src/features/login/login-time.js";
 import type { LoginSession } from "../src/features/login/login-session";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -28,6 +29,7 @@ function parseSession(value: unknown): LoginSession | undefined {
     !isOrigin(origin) ||
     typeof signedAt !== "string" || !Number.isFinite(Date.parse(signedAt)) ||
     new Date(signedAt).toISOString() !== signedAt ||
+    !isCurrentLoginTime(signedAt) ||
     typeof nonce !== "string" || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(nonce) ||
     typeof signature !== "string" || !/^0x(?:[\da-f]{2})+$/i.test(signature)
   ) return undefined;
@@ -50,11 +52,7 @@ export async function authenticateAnalyticsSession(
   const origin = request.headers.origin;
   if (!session || !isOrigin(origin) || session.origin !== origin || origin !== servingOrigin(request)) return undefined;
   try {
-    const verified = await verifyMessage({
-      address: session.address,
-      message: createLoginMessage(session),
-      signature: session.signature,
-    });
+    const verified = await verifyWalletMessage(session.address, createLoginMessage(session), session.signature);
     return verified ? session : undefined;
   } catch {
     return undefined;

@@ -10,9 +10,9 @@ type SignMessage = (args: { account: Address; message: string }) => Promise<Hex>
  * exchanges for a session so later changes need no further signature.
  */
 export async function postAsWallet(url: string, body: Record<string, unknown>, address: Address, signMessage: SignMessage,
-  assertCurrent: () => void): Promise<Response> {
+  assertCurrent: () => void, timeout = 15_000): Promise<Response> {
   const send = (proof: LoginSession | null) => fetch(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
+    method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(timeout),
     body: JSON.stringify({ ...body, address, ...(proof ? { proof } : {}) }),
   });
   assertCurrent();

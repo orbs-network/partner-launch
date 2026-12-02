@@ -18,7 +18,7 @@ export function useSpotConfigStatus(request: SpotRequest | undefined) {
     },
     refetchInterval: 60_000,
     retry: 1,
-    staleTime: 0,
+    staleTime: 20_000,
   });
   return { ...query, eligible, ready: eligible && !!query.data?.includes(request!.partnerId ?? generateSpotAppId(request!.appName)) };
 }

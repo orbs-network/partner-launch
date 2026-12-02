@@ -39,7 +39,7 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
     // A setup stays mounted behind the dashboard or welcome view without rewriting their history.
     if (window.location.pathname === "/setups" || window.history.state?.portalWelcome) return;
     if (step === null) {
-      if (urlForStepRef.current) completionEntry.current = { url: window.location.href, state: window.history.state };
+      completionEntry.current = { url: window.location.href, state: window.history.state };
       return;
     }
     completionEntry.current = null;

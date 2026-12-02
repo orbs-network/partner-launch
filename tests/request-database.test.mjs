@@ -4,6 +4,24 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { newDb, DataType } from "pg-mem";
 import { privateKeyToAccount } from "viem/accounts";
+import { createHash } from "node:crypto";
+
+test("session authentication continues after removing its unused creation timestamp", async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const memory = newDb();
+  const { Pool } = memory.adapters.createPg();
+  const database = new Pool();
+  try {
+    memory.public.none("CREATE TABLE portal_sessions (token_hash text PRIMARY KEY, wallet_address text NOT NULL, kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL)");
+    const account = privateKeyToAccount(`0x${"3".repeat(64)}`), token = "a".repeat(64);
+    await database.query("INSERT INTO portal_sessions (token_hash, wallet_address, kind, expires_at) VALUES ($1, $2, 'wallet', $3)", [createHash("sha256").update(token).digest("hex"), account.address.toLowerCase(), new Date(Date.now() + 60_000)]);
+    await database.query(await readFile("migrations/016_remove_unused_session_created_at.sql", "utf8"));
+    const { authenticateWallet } = await server.ssrLoadModule("/server/wallet-session.ts");
+    const request = { headers: { cookie: `portal_wallet_session=${token}` }, socket: {} };
+    assert.equal(await authenticateWallet(request, {}, undefined, "wallet", database), account.address);
+    assert.equal((await database.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'portal_sessions' AND column_name = 'created_at'")).rowCount, 0);
+  } finally { await database.end(); await server.close(); }
+});
 
 test("owner wallets validate, retain partial drafts, and reject duplicate addresses", async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
@@ -400,7 +418,7 @@ test("Spot fee verification checks the emitting token, transfer parties, exact u
   } finally { await server.close(); }
 });
 
-test("cancelling a partnership deletes only the selected workspace with a submission cookie or existing owner session", async () => {
+test("cancelling a partnership retains tombstones using a submission cookie or existing owner session", async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
   const memory = newDb();
   const { Pool } = memory.adapters.createPg();
@@ -441,15 +459,16 @@ test("cancelling a partnership deletes only the selected workspace with a submis
     assert.equal((await database.query("SELECT id FROM portal_setup_requests")).rows.length, 2);
     assert.equal(notifications, 0);
     assert.equal(await cancel("spot", ids.spot, owner), 200);
-    assert.deepEqual((await database.query("SELECT id FROM portal_setup_requests")).rows, [{ id: ids.perps }]);
+    assert.equal((await database.query("SELECT status FROM portal_setup_requests WHERE id = $1", [ids.spot])).rows[0].status, "cancelled");
+    assert.equal((await database.query("SELECT status FROM portal_setup_requests WHERE id = $1", [ids.perps])).rows[0].status, "approved");
     assert.equal(await cancel("perps", ids.perps, owner, "portal_wallet_session=" + session), 200);
-    assert.deepEqual((await database.query("SELECT id FROM portal_setup_requests")).rows, []);
+    assert.equal((await database.query("SELECT status FROM portal_setup_requests WHERE id = $1", [ids.perps])).rows[0].status, "cancelled");
     const legacyId = crypto.randomUUID();
     await database.query("INSERT INTO portal_setup_requests (id,product,partner_id,owner_wallet,status,delivered_at,details,access_token_hash) VALUES ($1,'spot','legacyPartner',$2,'approved',now(),$3,$4)", [legacyId, owner.address, { appName: "Legacy" }, hash(secret)]);
     const fields = { address: owner.address, origin: "http://localhost:5173", signedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
     const proof = { ...fields, version: 1, signature: await owner.signMessage({ message: createLoginMessage(fields) }) };
     assert.equal(await cancel("spot", legacyId, owner, "", proof, "Legacy"), 200);
-    assert.equal((await database.query("SELECT id FROM portal_setup_requests")).rows.length, 0);
+    assert.equal((await database.query("SELECT status FROM portal_setup_requests WHERE id = $1", [legacyId])).rows[0].status, "cancelled");
     assert.equal(notifications, 3);
   } finally {
     globalThis.fetch = originalFetch;
@@ -457,4 +476,28 @@ test("cancelling a partnership deletes only the selected workspace with a submis
     if (chat === undefined) delete process.env.SPOT_TELEGRAM_CHAT_ID; else process.env.SPOT_TELEGRAM_CHAT_ID = chat;
     await database.end(); await vite.close();
   }
+});
+
+test("session logout revokes both cookies only for same-origin requests", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const memory = newDb();
+  memory.public.none("CREATE TABLE portal_sessions (token_hash text, wallet_address text, kind text, expires_at timestamptz)");
+  const { Pool } = memory.adapters.createPg();
+  const database = new Pool();
+  try {
+    const { createHash } = await import("node:crypto");
+    const { sessionLogoutHandler } = await vite.ssrLoadModule("/server/session-logout.ts");
+    const tokens = ["a".repeat(64), "b".repeat(64)];
+    for (const [index, kind] of ["wallet", "admin"].entries()) await database.query("INSERT INTO portal_sessions VALUES ($1,$2,$3,$4)", [createHash("sha256").update(tokens[index]).digest("hex"), "0x0000000000000000000000000000000000000001", kind, new Date(Date.now() + 60000)]);
+    const request = { method: "POST", socket: {}, headers: { host: "localhost:5173", origin: "http://localhost:5173", cookie: `portal_wallet_session=${tokens[0]}; portal_admin_session=${tokens[1]}` } };
+    const response = () => ({ headers: {}, setHeader(key, value) { this.headers[key] = value; }, getHeader(key) { return this.headers[key]; }, writeHead(status) { this.status = status; return this; }, end() {} });
+    const denied = response(); await sessionLogoutHandler({ ...request, headers: { ...request.headers, origin: "https://other.example" } }, denied, database);
+    assert.equal(denied.status, 403);
+    assert.equal((await database.query("SELECT * FROM portal_sessions")).rows.length, 2);
+    const ok = response(); await sessionLogoutHandler(request, ok, database);
+    assert.equal(ok.status, 200);
+    assert.equal((await database.query("SELECT * FROM portal_sessions")).rows.length, 0);
+    assert.equal(ok.headers["Set-Cookie"].length, 2);
+    assert.ok(ok.headers["Set-Cookie"].every(value => value.includes("Max-Age=0")));
+  } finally { await database.end(); await vite.close(); }
 });

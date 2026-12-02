@@ -5,6 +5,7 @@ import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { requestDatabase } from "./request-database.js";
 import { getRequestStatus, markRequestDelivered, saveSetupRequest, type NewSetupRequest } from "./request-repository.js";
+import { lockPerpsWorkspace, PerpsWorkspaceExistsError } from "./perps-workspace-lock.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 // Best-effort protection per warm function instance. Use a Vercel WAF rate rule
@@ -29,16 +30,17 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export function allowAttempt(request: IncomingMessage): boolean {
+export function allowAttempt(request: IncomingMessage, scope = new URL(request.url ?? "/", "http://localhost").pathname): boolean {
   const now = Date.now();
   for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
   const forwarded = request.headers["x-vercel-forwarded-for"];
   const ip = process.env.VERCEL && typeof forwarded === "string"
     ? forwarded.split(",")[0].trim() : request.socket.remoteAddress ?? "unknown";
-  const entry = attempts.get(ip);
+  const key = `${scope}:${ip}`;
+  const entry = attempts.get(key);
   if (entry) return ++entry.count <= 5;
-  if (attempts.size >= 10_000) return false;
-  attempts.set(ip, { count: 1, until: now + 60_000 });
+  if (attempts.size >= 10_000) attempts.delete(attempts.keys().next().value!);
+  attempts.set(key, { count: 1, until: now + 60_000 });
   return true;
 }
 
@@ -72,7 +74,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     reply(415, { error: "Send JSON." });
     return;
   }
-  if (!allowAttempt(request)) {
+  if (!allowAttempt(request, options.unavailable)) {
     response.setHeader("Retry-After", "60");
     reply(429, { error: "Too many attempts. Wait a minute and try again." });
     return;
@@ -110,6 +112,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     try {
       transaction = await (options.database ?? requestDatabase()).connect();
       await transaction.query("BEGIN");
+      await lockPerpsWorkspace(transaction, notification.record);
       // The upsert locks the ID until delivery is recorded, serializing retries.
       await saveSetupRequest(transaction, notification.record);
       if (await getRequestStatus(transaction, notification.record.id, notification.record.accessToken)) {
@@ -122,12 +125,16 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       }
     } catch (cause) {
       if (transaction) { await transaction.query("ROLLBACK").catch(() => {}); transaction.release(); }
+      if (cause instanceof PerpsWorkspaceExistsError) {
+        reply(409, { code: "perps_workspace_exists", error: cause.message });
+        return;
+      }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_partner_id_unique") {
         reply(409, { code: notification.record.product === "spot" ? "spot_app_id_taken" : "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
-        reply(409, { code: "affiliate_id_taken", error: "This affiliate ID was just claimed. Go back to the DEX name step to choose the next available ID." });
+        reply(409, { code: "affiliate_id_taken", error: "This affiliate ID was just claimed. Go back and choose another affiliate ID." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {
@@ -148,7 +155,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     }
     const upstream = await fetch(`https://api.telegram.org/bot${token}/${attachment ? "sendDocument" : "sendMessage"}`, {
       method: "POST", ...(form ? {} : { headers: { "Content-Type": "application/json" } }),
-      signal: AbortSignal.timeout(10_000), redirect: "error",
+      signal: AbortSignal.timeout(5_000), redirect: "error",
       body: form ?? JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
     const result: unknown = await upstream.json();

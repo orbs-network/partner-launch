@@ -53,6 +53,8 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   const [submitError, setSubmitError] = useState("");
   const { signMessageAsync } = useSignMessage();
   const [initialDraft] = useState(() => draftFor(request));
+  const [baseVersion] = useState(() => request.workspaceVersion ?? 0);
+  const showUrl = request.kind !== "perps" || request.integrationMode !== "api";
   const inFlight = useRef(false); const mounted = useMountedRef(); const config = useConfig();
   const account = useAccount(); const { refresh } = useWalletRequests();
   const set = (key: keyof Draft, value: string) => setDraft(current => ({ ...current, [key]: value }));
@@ -63,7 +65,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     normalizeContact(draft.contact) !== normalizeContact(initialDraft.contact) ||
     (fee === null || initialFee === null ? draft.fee !== initialDraft.fee : fee !== initialFee);
   const errors: Partial<Record<keyof Draft, string>> = {
-    appName: validateDexName(draft.appName), contact: validateContact(draft.contact),
+    appName: request.kind === "perps" && draft.appName === draft.partnerId && !validateAffiliateId(draft.partnerId) ? undefined : validateDexName(draft.appName), contact: validateContact(draft.contact),
     partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid ${request.kind === "spot" ? "Partner" : "Affiliate"} ID.` : undefined,
     url: draft.url !== draft.url.trim() ? "Remove spaces around the URL." : validateDexUrl(draft.url),
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
@@ -91,11 +93,10 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your workspace."); };
     inFlight.current = true; setBusy(true); onBusyChange(true); setSubmitError("");
     try {
-      const response = await postAsWallet("/api/workspace-edit", { requestId: request.id, version: request.workspaceVersion ?? 0, edit }, address, signMessageAsync, assertCurrent);
+      const response = await postAsWallet("/api/workspace-edit", { requestId: request.id, version: baseVersion, edit }, address, signMessageAsync, assertCurrent);
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "Couldn’t submit your changes. Try again.");
-      assertCurrent();
-      refresh(); onClose(); toast.success("Workspace updated", { description: "The team has your changes." });
+      refresh(); if (mounted.current) onClose(); toast.success("Workspace updated", { description: "The team has your changes." });
     } catch (cause) {
       if (mounted.current) setSubmitError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "Signature cancelled. Your workspace was not changed.");
     }
@@ -114,7 +115,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
             <Field label="DEX name" id="edit-app-name" error={attempted ? errors.appName : undefined} value={draft.appName} onChange={value => set("appName", value)} disabled={busy} maxLength={80} placeholder="Your DEX name" />
             <Field label="Contact (optional)" id="edit-contact" error={attempted ? errors.contact : undefined} value={draft.contact} onChange={value => set("contact", value)} disabled={busy} maxLength={MAX_CONTACT_LENGTH} placeholder="you@example.com or @telegram" />
             </> : null}
-            <Field label="Website URL" id="edit-url" error={attempted ? errors.url : undefined} value={draft.url} onChange={value => set("url", value)} disabled={busy} placeholder="https://your-dex.com" maxLength={2048} />
+            {showUrl ? <Field label="Website URL" id="edit-url" error={attempted ? errors.url : undefined} value={draft.url} onChange={value => set("url", value)} disabled={busy} placeholder="https://your-dex.com" maxLength={2048} /> : null}
             {!focusUrl ? <>
             {request.kind === "perps" ? <fieldset aria-describedby={attempted && errors.chainId ? "edit-network-error" : undefined} className="m-0 grid grid-cols-2 gap-2.5 border-0 p-0 max-[370px]:grid-cols-1"><legend className="sr-only">Choose your network</legend>{chains.map(chain => <Label key={chain.id} className={`relative flex min-h-[72px] cursor-pointer items-center gap-[11px] rounded-[20px] border px-[15px] py-3.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-(--focus-ring) ${draft.chainId === String(chain.id) ? "border-(--selected-border) bg-(--selected-bg)" : "border-(--panel-border) bg-(--surface) hover:bg-(--control-hover)"}`}><img className="size-[34px] rounded-full bg-(--soft) object-contain p-1" src={chainLogo(chain.id)} width={34} height={34} alt="" /><span className="text-sm font-medium">{chain.name}</span><input id={chain.id === chains[0]?.id ? "edit-network" : undefined} type="radio" name="edit-network" aria-invalid={attempted && !!errors.chainId} value={chain.id} checked={draft.chainId === String(chain.id)} disabled={busy} onChange={() => set("chainId", String(chain.id))} className="sr-only" /></Label>)}<FieldError id="edit-network-error" message={attempted ? errors.chainId : undefined} /></fieldset> : null}
             <div><div className="mb-2.5 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><Label htmlFor="edit-wallet">Revenue wallet</Label><FieldHelp label="Revenue wallet">{request.kind === "spot" ? SPOT_PLATFORM_FEE_HELP : "The wallet where your platform fees will be paid."}</FieldHelp></div><UseMyWalletButton value={draft.wallet} busy={false} disabled={busy || !account.address} onClick={() => { if (account.address) set("wallet", account.address); }} /></div><div className="relative">{request.kind === "perps" ? <Wallet className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-(--icon-muted)" size={17} aria-hidden="true" /> : null}<Input id="edit-wallet" value={draft.wallet} onChange={event => set("wallet", event.target.value)} disabled={busy} maxLength={100} placeholder="0x…" className={request.kind === "perps" ? "pl-[43px] font-mono text-base" : "font-mono text-sm"} aria-invalid={attempted && !!errors.wallet} aria-describedby={attempted && errors.wallet ? "edit-wallet-error" : undefined} /></div><FieldError id="edit-wallet-error" message={attempted ? errors.wallet : undefined} /></div>

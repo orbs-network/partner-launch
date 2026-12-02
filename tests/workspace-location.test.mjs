@@ -14,6 +14,7 @@ test("workspace links use the partner ID and product while preserving old UUID l
     assert.equal(workspaceHref(spot, "?id=old&product=perps&section=analytics&range=7d"), "/setups?id=sharedPartner&product=spot&section=analytics&range=7d");
     assert.equal(findWorkspace(requests, "SHAREDPARTNER", "perps"), perps);
     assert.equal(findWorkspace(requests, "sharedPartner", "spot"), spot);
+    assert.equal(findWorkspace(requests, "SHAREDPARTNER", "spot"), undefined);
     assert.equal(findWorkspace(requests, "perps-uuid", null), perps);
     assert.equal(findWorkspace(requests, "missing", "spot"), undefined);
     const affiliate = { ...perps, partnerId: "global", affiliateId: "shared_partner_1" };

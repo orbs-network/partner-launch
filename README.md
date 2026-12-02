@@ -30,7 +30,7 @@ Confirming **Start over** in an unfinished Spot setup clears that Spot draft and
 
 Both submit endpoints accept an unsigned POST with the connected wallet address. Perps setup records store the verified deposit transaction hash and network, but not the receipt; broader deposit tracking remains an external server responsibility. The portal's dormant Spot payment endpoint is unavailable in the meantime.
 
-New Perps workspaces use the `global` Perps lane and a generated affiliate ID. The portal checks the global referral service and existing portal workspaces for the app-name-derived ID, adding `_1`, `_2`, and so on when needed. This check is advisory: the referral code must still be registered using the supported wallet-signed flow. Spot retains its existing Partner ID and configuration behavior. Apply `migrations/011_perps_affiliate_id.sql` after removing legacy Perps rows and before deploying the new submission code. The wallet-session and proof tables remain in use until an external authentication store is supplied.
+New Perps workspaces use the `global` Perps lane. After the integration, network and fee choices, users enter optional contact details and, for UI integrations, a DEX URL, then review and accept the terms, deposit or continue with an eligible existing Perps balance, choose an affiliate ID and submit. API integrations do not request a website or require CORS approval; their live status requires both a registered affiliate and the selected global network to be enabled. The portal checks the selected ID after the deposit; a confirmed deposit is recoverable independently of that ID and remains bound to its wallet and network. A new referral requires a session-registration signature before the referral signature; registering may replace an existing trading session. That affiliate signature can authorize the same setup attempt without a separate workspace login. An existing affiliate without a retained signature requires a setup-specific confirmation. The portal checks for an existing workspace after wallet connection, and the server rejects a second non-cancelled workspace. Apply `migrations/011_perps_affiliate_id.sql` after removing legacy Perps rows and `migrations/015_perps_affiliate_proofs.sql` before deploying the submission code. The wallet-session and proof tables remain in use until an external authentication store is supplied.
 
 **My workspaces** is available at `/setups` and shows a dashboard of pending and approved Spot and Perps requests for the connected submitting wallet without a signature. Its analytics section displays Spot order history or Perps data for the selected setup. Perps analytics uses the connected address without requesting a signature. Wallet connection does not authenticate the caller to the server: anyone who knows an address can request that wallet's displayed setup summaries. Previously saved additional app owner wallets remain request details and do not associate those wallets with the request; the setup form no longer collects them. Spot cancellation requires a separate, request-bound wallet signature; administration and workspace access retain their own authentication. Workspace edits use the connected wallet address without a signature, update the portal record directly, and notify the team in Telegram. Address ownership is not verified: anyone who knows a submitting address can impersonate it and edit that wallet’s requests. Existing approval status is unchanged. Partner IDs cannot be changed through workspace edits. Approval changes the portal record; trading configuration must be updated separately. Approval does not establish trading activation. Previously saved browser-local summaries remain untouched and are not automatically assigned to a wallet.
 
@@ -60,7 +60,7 @@ Spot pending requests offer **Cancel request**. The server verifies a cancellati
 
 ## Spot Telegram delivery
 
-Perps submissions use the same bot and group through `POST /api/perps-submit`. The server retrieves and verifies the on-chain receipt before storing the hash and sending the complete receipt as a JSON document to Telegram. A missing, failed or mismatched receipt prevents submission and notification. Telegram acceptance and pending-summary storage are required before completion. If submission fails, the browser retains the transaction hash so a retry checks the existing deposit. Telegram delivery does not itself establish affiliate registration or CORS activation. Apply `migrations/014_unique_perps_deposit_tx.sql` before deploying this change.
+Perps submissions use the same bot and group through `POST /api/perps-submit`. For new deposits, the server retrieves and verifies the on-chain receipt before storing the hash and sending the complete receipt as a JSON document to Telegram. A missing, failed or mismatched receipt prevents submission unless a wallet session, the new affiliate signature, or a setup-specific confirmation verifies the owner, and the existing Perps balance and affiliate ownership are verified on the server. Telegram acceptance and pending-summary storage are required before completion. If submission fails, the browser retains the transaction hash so a retry checks the existing deposit. Telegram delivery does not itself establish affiliate registration or CORS activation. Apply `migrations/014_unique_perps_deposit_tx.sql` before deploying this change.
 
 
 Create a bot using [@BotFather](https://t.me/BotFather), add it to the destination group/channel and allow it to post. Configure these **server-only** environment variables in the Partner Portal Vercel project (Production, and Preview if needed), then deploy the updated source:
@@ -89,7 +89,7 @@ npm run dev
 
 All required source is in this checkout. `vendor/README.md` records the extracted analytics modules; no sibling repository or npm workspace is required.
 
-Open the local URL printed by Next.js, normally `http://127.0.0.1:3000`. Use `npm run dev -- --port 3001` to choose another port. The Perps deposit step approves up to 100 USDC when required, then deposits 100 USDC into the connected wallet's trading account on the selected network. After confirmation, `/api/perps-submit` must confirm Telegram acceptance and save the pending summary before advancing.
+Open the local URL printed by Next.js, normally `http://127.0.0.1:3000`. Use `npm run dev -- --port 3001` to choose another port. The Perps deposit step approves up to 0.1 USDC when required, then deposits 0.1 USDC into the connected wallet's trading account on the selected network. After confirmation, `/api/perps-submit` must confirm Telegram acceptance and save the pending summary before advancing.
 
 ```sh
 npm run typecheck
@@ -219,7 +219,7 @@ Requested rates, revenue routing and payouts remain pending activation; the Earn
 
 ## Confirmation and wallet safeguards
 
-The final Perps step resolves the enabled global trading lane and verifies the selected network's USDC token and contract on chain. It checks the balance and allowance, requests an exact approval when needed, and calls `depositForAccount` for the connected wallet. The deposit is trading collateral, not a fee paid to the team. Networks whose global lane uses a token other than USDC cannot use this 100 USDC flow.
+The final Perps step resolves the enabled global trading lane and verifies the selected network's USDC token and contract on chain. It checks the balance and allowance, requests an exact approval when needed, and calls `depositForAccount` for the connected wallet. The deposit is trading collateral, not a fee paid to the team. Networks whose global lane uses a token other than USDC cannot use this 0.1 USDC flow.
 
 The browser keeps a transaction hash for retry and verifies the confirmed transaction's sender, account, contract and amount before submitting. It locks concurrent attempts across tabs and blocks an uncertain submission rather than automatically sending a second transaction. The server independently checks the receipt, saves the transaction hash and network on the setup, and sends the receipt only to Telegram. Historical proof formats remain unchanged.
 
@@ -301,7 +301,7 @@ The signed login proof remains in session storage and is reverified for the same
 
 ## Environment configuration
 
-Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes from `VITE_WALLETCONNECT_PROJECT_ID` without a code fallback. Create the local env file directly with that setting. Public links keep their code defaults and RPC/network definitions remain in code. All `VITE_` values are public browser configuration; restart or rebuild after changes. Set the WalletConnect ID in Vercel for production; the deployment runner excludes local env files.
+Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes from `VITE_WALLETCONNECT_PROJECT_ID` without a code fallback. Create the local env file directly with that setting. Public links and network definitions remain in code. Set the server-only `RPC_URL` to the RPCman gateway in `.env.local` and in Vercel; never use a public environment prefix. All `VITE_` values are public browser configuration; restart or rebuild after changes. Set the WalletConnect ID in Vercel for production; the deployment runner excludes local env files.
 
 | Variable | Purpose |
 | --- | --- |
@@ -321,7 +321,7 @@ Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes 
 
 Run `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` after changes. Test hosted wallet connections, Telegram and activation separately; mocked database tests do not establish those production integrations.
 
-RPC URLs/assets follow `perpetual-hub/frontend`; requests use a five-second timeout, fallbacks and two full-list retries. Keep that inventory aligned when providers change.
+Browser RPC reads go through the same-origin `/api/rpc` proxy. Server-side verification uses the server-only `RPC_URL` gateway with the selected chain ID; wallet providers may use their own RPC connections.
 
 ### Mobile drawers
 

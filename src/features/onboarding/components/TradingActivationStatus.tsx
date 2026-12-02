@@ -5,15 +5,16 @@ import { useSetupRequestStatus } from "../hooks/useSetupRequestStatus";
 import type { SavedSetupRequestReceipt } from "../setup-request-receipt";
 import { ActivationStatusCard } from "./ActivationStatusCard";
 
-export function TradingActivationStatus({ receipt, chainIds, appUrl, titleId, descriptionId, pendingDescription }: {
+export function TradingActivationStatus({ receipt, chainIds, appUrl, integrationMode, titleId, descriptionId, pendingDescription }: {
   receipt: SavedSetupRequestReceipt;
   chainIds: number[];
   appUrl?: string;
+  integrationMode?: "ui" | "api" | null;
   titleId?: string;
   descriptionId?: string;
   pendingDescription?: string;
 }) {
-  const { status, refresh, isRefreshing } = useSetupRequestStatus(receipt, chainIds, appUrl);
+  const { status, refresh, isRefreshing } = useSetupRequestStatus(receipt, chainIds, appUrl, integrationMode);
   const generatedDescriptionId = useId();
   const statusDescriptionId = descriptionId ?? generatedDescriptionId;
   const pending = status.data !== "active";
@@ -43,7 +44,7 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, titleId, de
           <RefreshCw size={18} className={isRefreshing ? "animate-spin motion-reduce:animate-none" : undefined} aria-hidden="true" />
         </Button>}
     >
-      {pending ? status.isError ? "We couldn’t check your workspace status. Try again." : status.data === "approved" ? "Your affiliate ID is registered. Your website origin must be allowed before the workspace is active." : pendingDescription ?? "The dPERPS team will review your setup before activating trading." : null}
+      {pending ? status.isError ? "We couldn’t check your workspace status. Try again." : status.data === "approved" ? integrationMode === "api" ? "Your affiliate ID is registered. Waiting for the selected network to become available." : "Your affiliate ID is registered. Your website origin must be allowed before the workspace is active." : pendingDescription ?? "The dPERPS team will review your setup before activating trading." : null}
     </ActivationStatusCard>
   );
 }

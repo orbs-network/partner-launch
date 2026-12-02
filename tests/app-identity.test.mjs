@@ -21,6 +21,12 @@ test("display names support brands while IDs remain safe and compatible", async 
     const request = preparePerpsRequest({ appName: "1inch", affiliateId: generateAccountId("1inch"), ownerWallet: wallet,
       revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION });
     assert.equal(request.affiliateId, "1inch");
+    assert.equal(preparePerpsRequest({ appName: "Brand Name", affiliateId: "my_chosen_id", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "my_chosen_id");
+    assert.equal(preparePerpsRequest({ appName: "abc", affiliateId: "abc", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "abc");
+    assert.equal(preparePerpsRequest({ appName: "x", affiliateId: "x", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "x");
   } finally {
     await server.close();
   }
@@ -91,7 +97,7 @@ test("optional Perps app URL survives drafts and does not rewrite signed data", 
     const { setupHash } = await server.ssrLoadModule("/src/features/onboarding/setup-submission.ts");
     const { preparePerpsRequest } = await server.ssrLoadModule("/src/features/onboarding/perps-request.ts");
     const { TERMS_VERSION } = await server.ssrLoadModule("/src/features/onboarding/terms-policy.ts");
-    assert.ok(onboardingStepOrder.indexOf(PARTNER_STEP) < onboardingStepOrder.indexOf(APP_URL_STEP));
+    assert.ok(onboardingStepOrder.indexOf(APP_URL_STEP) < onboardingStepOrder.indexOf(PARTNER_STEP));
     assert.ok(onboardingStepOrder.indexOf(NETWORKS_STEP) < onboardingStepOrder.indexOf(APP_URL_STEP));
     const draft = { ...initialDraft, appUrl: "https://example.org" };
     assert.equal(getStepError(APP_URL_STEP, { ...draft, appUrl: "" }), undefined);
@@ -155,26 +161,41 @@ test("Spot UI includes the DEX URL step and existing integrations retain saved U
   } finally { await server.close(); }
 });
 
-test("Perps prompts follow fees and only UI includes the DEX URL step", async () => {
+test("Perps deposits before affiliate selection and combines contact with URL", async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
   try {
     const { INTEGRATION_CHOICE_STEP, PARTNER_STEP, NETWORKS_STEP, REVENUE_STEP, BUILD_UI_STEP, APP_URL_STEP, TERMS_STEP, FUNDING_STEP } = await server.ssrLoadModule("/src/features/onboarding/onboarding-steps.ts");
     const { launchStepOrder, nextLaunchStep, previousLaunchStep, needsUrlRecovery } = await server.ssrLoadModule("/src/features/onboarding/launch-flow.ts");
     const { restoreStep, getStepId } = await server.ssrLoadModule("/src/features/onboarding/state/step-position.ts");
     const ui = launchStepOrder("ui");
-    assert.deepEqual(ui.slice(1), [INTEGRATION_CHOICE_STEP, PARTNER_STEP, NETWORKS_STEP, REVENUE_STEP, BUILD_UI_STEP, APP_URL_STEP, TERMS_STEP, FUNDING_STEP]);
-    assert.equal(nextLaunchStep(REVENUE_STEP, "ui"), BUILD_UI_STEP);
-    assert.equal(nextLaunchStep(BUILD_UI_STEP, "ui"), APP_URL_STEP);
-    assert.equal(nextLaunchStep(REVENUE_STEP, "api"), BUILD_UI_STEP);
-    assert.equal(nextLaunchStep(BUILD_UI_STEP, "api"), TERMS_STEP);
-    assert.equal(previousLaunchStep(TERMS_STEP, "api"), BUILD_UI_STEP);
-    assert.equal(launchStepOrder("api").includes(APP_URL_STEP), false);
-    assert.equal(needsUrlRecovery({ integrationMode: "api", step: TERMS_STEP, appUrl: "bad URL" }), true);
+    assert.deepEqual(ui.slice(1), [INTEGRATION_CHOICE_STEP, NETWORKS_STEP, REVENUE_STEP, APP_URL_STEP, TERMS_STEP, FUNDING_STEP, PARTNER_STEP]);
+    assert.equal(nextLaunchStep(REVENUE_STEP, "ui"), APP_URL_STEP);
+    assert.equal(nextLaunchStep(APP_URL_STEP, "ui"), TERMS_STEP);
+    assert.equal(nextLaunchStep(TERMS_STEP, "ui"), FUNDING_STEP);
+    assert.equal(nextLaunchStep(FUNDING_STEP, "ui"), PARTNER_STEP);
+    assert.equal(previousLaunchStep(TERMS_STEP, "api"), APP_URL_STEP);
+    assert.equal(launchStepOrder("api").includes(APP_URL_STEP), true);
+    assert.equal(needsUrlRecovery({ integrationMode: "api", step: TERMS_STEP, appUrl: "bad URL" }), false);
     assert.equal(needsUrlRecovery({ integrationMode: "api", step: TERMS_STEP, appUrl: "https://example.org" }), false);
-    assert.equal(launchStepOrder("api", true).includes(APP_URL_STEP), true);
-    assert.equal(launchStepOrder("api").includes(BUILD_UI_STEP), true);
     assert.equal(restoreStep({ stepId: "app-url" }), APP_URL_STEP);
-    assert.equal(restoreStep({ stepId: "build-ui" }), BUILD_UI_STEP);
+    assert.equal(restoreStep({ stepId: "build-ui" }), TERMS_STEP);
     assert.equal(getStepId(BUILD_UI_STEP), "build-ui");
+  } finally { await server.close(); }
+});
+
+test("Perps API contact ignores retained website URLs without discarding them", async () => {
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  try {
+    const { initialDraft } = await server.ssrLoadModule("/src/features/onboarding/state/draft.ts");
+    const { getStepError } = await server.ssrLoadModule("/src/features/onboarding/validation.ts");
+    const { APP_URL_STEP } = await server.ssrLoadModule("/src/features/onboarding/onboarding-steps.ts");
+    const { launchProgress } = await server.ssrLoadModule("/src/features/onboarding/launch-flow.ts");
+    const { selectDraft, sanitizeDraft } = await server.ssrLoadModule("/src/features/onboarding/state/hydration.ts");
+    const draft = { ...initialDraft, integrationMode: "api", launchPath: "creator", appUrl: "bad URL", contact: "" };
+    assert.equal(getStepError(APP_URL_STEP, draft), undefined);
+    assert.ok(getStepError(APP_URL_STEP, { ...draft, contact: "bad contact" }));
+    assert.equal(getStepError(APP_URL_STEP, { ...draft, integrationMode: "ui" }) !== undefined, true);
+    assert.equal(launchProgress(draft, false).find(step => step.target === APP_URL_STEP).name, "Contact");
+    assert.equal(sanitizeDraft(selectDraft(draft)).appUrl, "bad URL");
   } finally { await server.close(); }
 });

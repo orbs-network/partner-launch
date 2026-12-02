@@ -3,20 +3,20 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { fetchEnabledChainIds, mockActivationStatus, type PartnerActivationStatus } from "../registry-status";
 import type { SavedSetupRequestReceipt } from "../setup-request-receipt";
 import { useMountedRef } from "./useMountedRef";
-import { fetchAffiliateStatus, type AffiliateStatus } from "../affiliate-status";
+import { fetchAffiliateStatus, fetchApiAffiliateStatus, type AffiliateStatus } from "../affiliate-status";
 
 interface RefreshAttempt {
   partnerId: string;
 }
 
 /** Callers supply only a receipt verified against its saved setup. */
-export function useSetupRequestStatus(receipt?: SavedSetupRequestReceipt, chainIds: number[] = [], appUrl?: string) {
+export function useSetupRequestStatus(receipt?: SavedSetupRequestReceipt, chainIds: number[] = [], appUrl?: string, integrationMode?: "ui" | "api" | null) {
   const partnerId = receipt?.partnerId ?? null;
   const mounted = useMountedRef();
   const attemptRef = useRef<RefreshAttempt | null>(null);
   const status = useQuery<number[] | AffiliateStatus | PartnerActivationStatus, Error, PartnerActivationStatus>({
-    queryKey: receipt?.notification === "telegram" ? receipt.affiliateId ? ["affiliate-activation", receipt.affiliateId, appUrl] : ["pending-request-registry", partnerId] : ["partner-activation-local-mock", partnerId],
-    queryFn: receipt ? receipt.notification === "telegram" ? ({ signal }) => receipt.affiliateId ? fetchAffiliateStatus(receipt.affiliateId, appUrl, signal) : fetchEnabledChainIds(receipt.partnerId, signal) : () => mockActivationStatus(receipt.partnerId) : skipToken,
+    queryKey: receipt?.notification === "telegram" ? receipt.affiliateId ? ["affiliate-activation", receipt.affiliateId, integrationMode, chainIds, integrationMode === "api" ? undefined : appUrl] : ["pending-request-registry", partnerId] : ["partner-activation-local-mock", partnerId],
+    queryFn: receipt ? receipt.notification === "telegram" ? ({ signal }) => receipt.affiliateId ? integrationMode === "api" ? fetchApiAffiliateStatus(receipt.affiliateId, chainIds, signal) : fetchAffiliateStatus(receipt.affiliateId, appUrl, signal) : fetchEnabledChainIds(receipt.partnerId, signal) : () => mockActivationStatus(receipt.partnerId) : skipToken,
     select: data => Array.isArray(data) ? chainIds.length > 0 && chainIds.every(id => data.includes(id)) ? "active" : "unconfirmed" : typeof data === "object" ? data.active ? "active" : data.approved ? "approved" : "pending" : data,
     refetchInterval: receipt?.notification === "telegram" ? 60_000 : false,
     retry: 1,

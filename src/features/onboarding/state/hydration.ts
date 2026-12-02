@@ -1,7 +1,7 @@
 import { normalizeOrigin } from "../../../lib/website-origin";
 import { MAX_CONTACT_LENGTH } from "../../../lib/contact";
 import { restoreOwnerWallets } from "../owner-wallets";
-import { APP_URL_STEP, FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
+import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
 import { FUNDING_AMOUNT, FUNDING_CHAIN_ID } from "../../../config/funding";
 import { launchStepOrder, needsUrlRecovery } from "../launch-flow";
 import { getStepId, restoreStep, type OnboardingStepId } from "./step-position";
@@ -183,6 +183,9 @@ export function sanitizeDraft(value: unknown): SavedDraft {
     integrationAcknowledged: value.integrationAcknowledged === true,
     completed: false,
   };
+  if (isRecord(value.perpsBalanceSkip) && isAddress(value.perpsBalanceSkip.payer) && typeof value.perpsBalanceSkip.chainId === "number" && isSupported(value.perpsBalanceSkip.chainId)) draft.perpsBalanceSkip = { payer: value.perpsBalanceSkip.payer, chainId: value.perpsBalanceSkip.chainId };
+  if (typeof value.perpsDepositScope === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value.perpsDepositScope)) draft.perpsDepositScope = value.perpsDepositScope;
+  if (isRecord(value.perpsDeposit) && typeof value.perpsDeposit.hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.perpsDeposit.hash) && isAddress(value.perpsDeposit.payer) && typeof value.perpsDeposit.chainId === "number" && isSupported(value.perpsDeposit.chainId) && draft.perpsDepositScope) draft.perpsDeposit = { hash: value.perpsDeposit.hash as `0x${string}`, payer: value.perpsDeposit.payer, chainId: value.perpsDeposit.chainId };
   draft.fundingConfirmations = getFundingConfirmations({
     partnerName: draft.partnerName,
     fundingConfirmation: value.fundingConfirmation,
@@ -192,7 +195,6 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   if (isSetupSubmission(value.setupSubmission, draft)) draft.setupSubmission = value.setupSubmission;
   const depositStepConfirmations = sanitizeDepositStepConfirmations(value.depositStepConfirmations);
   if (depositStepConfirmations) draft.depositStepConfirmations = depositStepConfirmations;
-  if (draft.integrationMode === "api" && (draft.step === APP_URL_STEP && !getStepError(APP_URL_STEP, draft))) draft.step = TERMS_STEP;
   const order = launchStepOrder(draft.integrationMode, needsUrlRecovery(draft));
   for (const step of order.slice(0, order.indexOf(draft.step))) {
     if (getStepError(step, draft)) {
@@ -228,6 +230,9 @@ export function selectDraft(state: OnboardingDraft): SavedDraft {
     ...(state.setupSubmission ? { setupSubmission: state.setupSubmission } : {}),
     ...(state.setupRequestReceipt ? { setupRequestReceipt: state.setupRequestReceipt } : {}),
     ...(depositStepConfirmations ? { depositStepConfirmations } : {}),
+    ...(state.perpsBalanceSkip ? { perpsBalanceSkip: state.perpsBalanceSkip } : {}),
+    ...(state.perpsDepositScope ? { perpsDepositScope: state.perpsDepositScope } : {}),
+    ...(state.perpsDeposit ? { perpsDeposit: state.perpsDeposit } : {}),
     step: state.step,
     stepId: getStepId(state.step),
     launchPath: state.launchPath,

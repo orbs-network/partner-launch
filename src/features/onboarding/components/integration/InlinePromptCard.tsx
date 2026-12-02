@@ -30,18 +30,18 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
     if (launch) setManualPrompt(copied ? null : prompt);
   }
   const label = launch ? "Build your DEX" : "Integrate Spot";
-  const actions = <section aria-label="Setup prompt" className={compact ? "space-y-3" : "space-y-1"}>
+  const actions = <section aria-label="Setup prompt" className={compact ? "space-y-5" : "space-y-1"}>
     <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-5">
-      <Button type="button" variant={launch && !compact && !buildStep ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
+      <Button type="button" variant={compact || (launch && !buildStep) ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
       <PromptDialog prompt={prompt} onCopy={onCopy} title={promptTitle ?? (launch ? "Your launch prompt" : "Your integration prompt")} description="Copy this prompt for your developer or a coding assistant."
-        trigger={<Button type="button" variant="link" size="sm" disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />
+        trigger={<Button type="button" variant={compact ? "secondary" : "link"} size={compact ? "default" : "sm"} disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />
     </div>
     {launch && manualPrompt === prompt && <textarea
       aria-label="Setup prompt for manual copying" readOnly value={prompt} rows={5}
       ref={field => { field?.select(); }}
       className="block w-full resize-y rounded-xl border border-(--edge) bg-(--surface) p-3 text-sm"
     />}
-    <div className={`flex flex-wrap items-center gap-x-5 ${compact ? "border-b border-(--edge) pb-3" : ""} [&_a]:text-[13px] ${launch ? "" : "[&_a]:text-(--muted) [&_a:hover]:text-(--link)"}`}>
+    <div className={`flex flex-wrap items-center gap-x-5 ${compact ? "border-t border-(--edge) pt-1" : ""} [&_a]:text-[13px] ${launch ? "" : "[&_a]:text-(--muted) [&_a:hover]:text-(--link)"}`}>
       <PromptDocsLink href="https://chatgpt.com/features/codex-get-started/">{launch ? "New to AI coding agents? Get started" : "Coding agent guide"}</PromptDocsLink>
       {docsUrl ? <PromptDocsLink href={docsUrl}>Spot integration docs</PromptDocsLink> : null}
       {children}

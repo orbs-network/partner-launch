@@ -11,6 +11,7 @@ import { WizardNavigation } from "./components/WizardNavigation";
 import { WizardStep } from "./components/WizardStep";
 import { WizardIntro } from "./components/WizardIntro";
 import { StartOverButton } from "./components/StartOverButton";
+import { PerpsWorkspaceGate } from "./components/PerpsWorkspaceGate";
 import { BUILD_UI_STEP, FUNDING_STEP, TERMS_STEP, WELCOME_STEP } from "./onboarding-steps";
 
 // The completion screen (share image, launch brief) is only needed at the end of setup.
@@ -31,7 +32,9 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     progress,
     headingRef,
     activeStep,
+    hasExistingAffiliate,
     launchPath,
+    integrationMode,
     choosePath,
     selectNetwork,
     back,
@@ -43,6 +46,8 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     canContinue,
     continueLabel,
     checkingPartner,
+    connectingWallet,
+    walletRestoring,
     stepError,
     actionError,
     partnerCheckUnavailable,
@@ -78,7 +83,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
             <SetupComplete onSend={() => navigate(TERMS_STEP)} onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
           </Suspense>
         ) : (
-          <>
+          <PerpsWorkspaceGate enabled={step !== WELCOME_STEP && (!busy || walletRestoring)}>
             <Card
               role="region"
               className="block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl"
@@ -90,7 +95,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                 onNavigate={navigate}
               /> : null}
               <div key={step}>
-                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} title={launchPath === "api" && activeStep.id === "partner" ? "Partner ID" : activeStep.title} intro={launchPath === "api" && activeStep.id === "partner" ? "Enter the Partner ID your integration will use." : activeStep.intro} headingRef={headingRef} /> : null}
+                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} title={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Partner ID" : activeStep.title} intro={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Enter the Partner ID your integration will use." : activeStep.intro} headingRef={headingRef} contactOnly={integrationMode === "api"} /> : null}
                 <form
                   id="onboarding-step"
                   className={`px-8 max-[720px]:px-[21px] max-[370px]:px-[17px] ${step === BUILD_UI_STEP ? "pt-4 pb-3 max-[720px]:pt-3 max-[720px]:pb-2" : "pt-[27px] pb-6 max-[720px]:pt-[23px] max-[720px]:pb-[18px]"}`}
@@ -124,6 +129,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   canContinue={canContinue}
                   continueLabel={continueLabel}
                   checkingPartner={checkingPartner}
+                  connectingWallet={connectingWallet}
                   onBack={back}
                 /> : null}
               </div>
@@ -141,7 +147,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                 disabled={busy}
               />
             </div> : null}
-          </>
+          </PerpsWorkspaceGate>
         )}
       </main>
       <ConfirmDialog
