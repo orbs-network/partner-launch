@@ -4,6 +4,59 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { newDb, DataType } from "pg-mem";
 import { encodeFunctionData, padHex, parseUnits } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+
+test("affiliate and setup confirmations authenticate only the intended wallet and attempt", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const memory = newDb();
+  const { Pool } = memory.adapters.createPg();
+  const database = new Pool();
+  try {
+    memory.public.none(await readFile("migrations/015_perps_affiliate_proofs.sql", "utf8"));
+    const { verifyPerpsSubmissionProof } = await vite.ssrLoadModule("/server/perps-submission-proof.ts");
+    const { referralTypedData, setupConfirmationMessage } = await vite.ssrLoadModule("/src/features/onboarding/affiliate-authorization.ts");
+    const account = privateKeyToAccount(`0x${"1".repeat(64)}`);
+    const rollup = "0x2222222222222222222222222222222222222222";
+    const setup = { ownerWallet: account.address, affiliateId: "example", chainIds: [42161], revenueWallet: account.address };
+    const attempt = { requestId: crypto.randomUUID(), accessToken: "a".repeat(64) };
+    const timestamp = Date.now();
+    const resolve = async () => ({ rollup });
+    const signature = await account.signTypedData(referralTypedData(42161, rollup, account.address, "EXAMPLE", timestamp));
+    const proof = { kind: "affiliate", timestamp, signature };
+    assert.equal(await verifyPerpsSubmissionProof(proof, { ...setup, affiliateId: "other" }, attempt, database, resolve), false);
+    assert.equal(await verifyPerpsSubmissionProof({ ...proof, timestamp: timestamp - 600_000 }, setup, attempt, database, resolve), false);
+    assert.equal(await verifyPerpsSubmissionProof(proof, setup, attempt, database, resolve), true);
+    assert.equal(await verifyPerpsSubmissionProof(proof, setup, attempt, database, resolve), true, "The same attempt can be retried");
+    assert.equal(await verifyPerpsSubmissionProof(proof, setup, { ...attempt, requestId: crypto.randomUUID() }, database, resolve), false, "A signature cannot authorize a different request");
+    assert.equal(await verifyPerpsSubmissionProof(proof, { ...setup, revenueWallet: rollup }, attempt, database, resolve), false, "A signature cannot authorize changed details");
+    const confirmSignature = await account.signMessage({ message: setupConfirmationMessage(setup, attempt.requestId, attempt.accessToken, timestamp) });
+    const confirmation = { kind: "setup", timestamp, signature: confirmSignature };
+    assert.equal(await verifyPerpsSubmissionProof(confirmation, setup, attempt, database, resolve), true);
+    assert.equal(await verifyPerpsSubmissionProof(confirmation, { ...setup, revenueWallet: rollup }, attempt, database, resolve), false);
+    assert.equal(await verifyPerpsSubmissionProof(confirmation, setup, { ...attempt, accessToken: "b".repeat(64) }, database, resolve), false);
+  } finally { await database.end(); await vite.close(); }
+});
+
+test("a new affiliate signature submits an existing-balance setup without a login prompt", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { submitPerps } = await vite.ssrLoadModule("/src/features/onboarding/submit-perps.ts");
+    const { TERMS_VERSION } = await vite.ssrLoadModule("/src/features/onboarding/terms-policy.ts");
+    const account = privateKeyToAccount(`0x${"1".repeat(64)}`);
+    const draft = { displayName: "Example", partnerName: "example", chainIds: [42161], revenueWallet: account.address, builderFeeTenthsBps: 0, launchPath: "creator", termsAcceptedVersion: TERMS_VERSION };
+    const attempt = { requestId: crypto.randomUUID(), accessToken: "a".repeat(64) };
+    const proof = { kind: "affiliate", timestamp: Date.now(), signature: `0x${"a".repeat(130)}` };
+    let sent;
+    globalThis.fetch = async (url, options) => { assert.equal(url, "/api/perps-submit"); sent = JSON.parse(options.body); return Response.json({ delivered: true, submittedAt: new Date().toISOString() }); };
+    await submitPerps(draft, account.address, undefined, () => {}, attempt, async () => { throw new Error("Unexpected wallet prompt"); }, proof);
+    assert.deepEqual(sent.submissionProof, proof);
+    assert.equal(sent.reuseBalance, true);
+    await submitPerps({ ...draft, integrationMode: "api", appUrl: "bad URL", contact: "person@example.com" }, account.address, undefined, () => {}, attempt, async () => { throw new Error("Unexpected wallet prompt"); }, proof);
+    assert.equal("appUrl" in sent, false);
+    assert.equal(sent.contact, "person@example.com");
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
 
 test("server rejects failed or unrelated deposit receipts", async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
@@ -37,6 +90,7 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
   try {
     memory.public.none(await readFile("migrations/001_setup_requests.sql", "utf8"));
     memory.public.none(await readFile("migrations/002_request_wallet.sql", "utf8"));
+    memory.public.none(await readFile("migrations/015_perps_affiliate_proofs.sql", "utf8"));
     memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN partner_id text");
     memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN affiliate_id text");
     const { perpsSubmitHandler } = await vite.ssrLoadModule("/server/perps-submit.ts");
@@ -80,6 +134,26 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
     const existing = { ...body, requestId: crypto.randomUUID(), affiliateId: "existing", reuseAffiliate: true };
     assert.equal((await submit(existing)).status, 400, "Existing balance cannot bypass the deposit receipt");
     assert.equal(calls, 1);
+    const otherWallet = "0x2222222222222222222222222222222222222222";
+    const reuse = { ...body, requestId: crypto.randomUUID(), accessToken: "b".repeat(64), affiliateId: "existing", ownerWallet: otherWallet, revenueWallet: otherWallet, reuseBalance: true };
+    const verifiedOwner = async () => otherWallet;
+    const verifiedAffiliate = async () => ({ registered: true, creatorAddress: otherWallet });
+    assert.equal((await submit(reuse, undefined, { authenticate: async () => undefined })).status, 401);
+    assert.equal((await submit(reuse, undefined, { authenticate: async () => wallet })).status, 401);
+    assert.equal((await submit({ ...reuse, proof: { address: wallet } }, undefined, { authenticate: async () => wallet })).status, 403);
+    assert.equal((await submit(reuse, undefined, { authenticate: verifiedOwner, referralStatus: verifiedAffiliate, checkBalance: async () => false })).status, 409);
+    assert.equal((await submit(reuse, undefined, { authenticate: verifiedOwner, referralStatus: async () => ({ registered: true, creatorAddress: wallet }), checkBalance: async () => true })).status, 403);
+    assert.equal((await submit(reuse, undefined, { authenticate: verifiedOwner, referralStatus: verifiedAffiliate, checkBalance: async () => { throw new Error("offline"); } })).status, 503);
+    globalThis.fetch = async (url, options) => { calls++; assert.match(String(url), /sendMessage$/); assert.match(JSON.parse(options.body).text, /Existing Perps account balance verified; no new deposit or receipt/); return Response.json({ ok: true, result: { message_id: 124 } }); };
+    assert.equal((await submit(reuse, undefined, { authenticate: verifiedOwner, referralStatus: verifiedAffiliate, checkBalance: async (id, payer) => id === 42161 && payer === otherWallet })).status, 200);
+    const reused = (await database.query("SELECT details FROM portal_setup_requests WHERE id = $1", [reuse.requestId])).rows[0].details;
+    assert.equal("depositTxHash" in reused, false);
+    const { referralTypedData } = await vite.ssrLoadModule("/src/features/onboarding/affiliate-authorization.ts");
+    const signer = privateKeyToAccount(`0x${"2".repeat(64)}`), rollup = "0x3333333333333333333333333333333333333333", timestamp = Date.now();
+    const signature = await signer.signTypedData(referralTypedData(42161, rollup, signer.address, "SIGNED", timestamp));
+    const signed = { ...reuse, requestId: crypto.randomUUID(), accessToken: "c".repeat(64), affiliateId: "signed", ownerWallet: signer.address, revenueWallet: signer.address, submissionProof: { kind: "affiliate", timestamp, signature } };
+    const proofOptions = { resolveTarget: async () => ({ rollup }), referralStatus: async () => ({ registered: true, creatorAddress: signer.address }), checkBalance: async () => true, authenticate: async () => { throw new Error("Login must not be requested"); } };
+    assert.equal((await submit(signed, undefined, proofOptions)).status, 200);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.SPOT_TELEGRAM_BOT_TOKEN; else process.env.SPOT_TELEGRAM_BOT_TOKEN = originalToken;

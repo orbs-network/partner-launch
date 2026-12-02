@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { FieldHelp } from "@/components/FieldHelp";
 import { useOnboardingStore } from "../store";
 import { REVENUE_STEP } from "../onboarding-steps";
-import { formatBuilderFeePercent, parseBuilderFeePercent, validateBuilderFee } from "../builder-fee";
+import { DEFAULT_BUILDER_FEE_TENTHS_BPS, formatBuilderFeePercent, parseBuilderFeePercent, validateBuilderFee } from "../builder-fee";
 import { DEFAULT_FEE_CAP_BPS, validateFeeCapBps, validateRevenueWallet } from "../revenue-settings";
 import { useRevenueWallet } from "../hooks/useRevenueWallet";
 import { UseMyWalletButton } from "../components/UseMyWalletButton";
@@ -30,7 +30,11 @@ export function RevenueStep({ error = "", disabled = false, onBusyChange }: { er
   const feeError = error ? (feeNeedsReset ? "Restore the default trading fee to continue." : validateBuilderFee(fee)) : undefined;
   function restoreDefaultFee() {
     const current = useOnboardingStore.getState();
-    if (!controlsDisabled && current.step === REVENUE_STEP && current.revision === revision) current.setFeeCapBps(DEFAULT_FEE_CAP_BPS);
+    if (!controlsDisabled && current.step === REVENUE_STEP && current.revision === revision) {
+      current.setFeeCapBps(DEFAULT_FEE_CAP_BPS);
+      current.setBuilderFeeTenthsBps(DEFAULT_BUILDER_FEE_TENTHS_BPS);
+      setFeeInput(formatBuilderFeePercent(DEFAULT_BUILDER_FEE_TENTHS_BPS));
+    }
   }
   function chooseFee(value: number) {
     setFee(value);

@@ -1,4 +1,4 @@
-import { analyticsRanges, type PerpsAnalyticsRange } from "./range";
+import { analyticsRanges, type PerpsAnalyticsRange } from "./range.js";
 
 const term = (field: string, value: string) => ({ term: { [`${field}.keyword`]: value } });
 const success = { terms: { "status.keyword": ["tee_success", "rolled_up"] } };

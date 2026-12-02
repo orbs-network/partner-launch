@@ -9,9 +9,6 @@ import { fundingFingerprint, parseFundingTargets } from "./funding";
 import { hasAcceptedTerms } from "./terms-review";
 import { validateContact } from "../../lib/contact";
 export { getTermsConfirmationError } from "./terms-review";
-import { isFundingStepComplete } from "./placeholder-funding";
-import { isSetupSubmission } from "./setup-submission";
-import { hasSetupRequestReceipt } from "./setup-request-receipt";
 import { validateFeeCapBps, validateRevenueWallet } from "./revenue-settings";
 import { validateAffiliateId } from "./affiliate-id";
 import { validateCreatorShareBps } from "./creator-revenue";
@@ -84,7 +81,7 @@ export function getStepError(
     case BUILD_UI_STEP:
       break;
     case APP_URL_STEP:
-      return validateDexUrl(draft.appUrl ?? "");
+      return (draft.integrationMode === "api" ? undefined : validateDexUrl(draft.appUrl ?? "")) ?? validateContact(draft.contact ?? "");
     case NETWORKS_STEP:
       if (
         !draft.chainIds.length ||
@@ -95,7 +92,7 @@ export function getStepError(
         return "Choose at least one network to continue.";
       break;
     case PARTNER_STEP: {
-      return validateAffiliateId(draft.partnerName) ?? validateContact(draft.contact ?? "");
+      return validateAffiliateId(draft.partnerName);
     }
     case WEBSITES_STEP: // Reserved historical position; no current input or validation.
       break;
@@ -107,13 +104,10 @@ export function getStepError(
     case TERMS_STEP:
       if (!hasAcceptedTerms(draft)) return "Accept the terms before continuing.";
       break;
-    case FUNDING_STEP: {
-      if (!draft.chainIds.length) return "Choose your networks first.";
-      if (!hasAcceptedTerms(draft)) return "Accept the terms before continuing.";
-      if (!hasSetupRequestReceipt(draft) && !isSetupSubmission(draft.setupSubmission, draft) && !isFundingStepComplete(draft))
-        return "Confirm your setup with your wallet to finish.";
+    case FUNDING_STEP:
+      if (!draft.chainIds.length) return "Choose your network first.";
+      if ((!draft.perpsDeposit || !draft.perpsDepositScope || draft.perpsDeposit.chainId !== draft.chainIds[0]) && draft.perpsBalanceSkip?.chainId !== draft.chainIds[0]) return "Complete your deposit to continue.";
       break;
-    }
     default:
       return "This step is unavailable. Go back to the start.";
   }

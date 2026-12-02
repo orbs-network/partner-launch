@@ -27,6 +27,9 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
   ...initialDraft,
   revision: 0,
   ...createDexActions(set, get),
+  setPerpsBalanceSkip(perpsBalanceSkip) { set({ perpsBalanceSkip }); },
+  setPerpsDepositScope(perpsDepositScope) { set({ perpsDepositScope }); },
+  setPerpsDeposit(perpsDeposit) { set({ perpsDeposit }); },
   setIntegrationMode(integrationMode) {
     if ((integrationMode === "ui" || integrationMode === "api") && get().integrationMode !== integrationMode) set({ integrationMode });
   },
@@ -226,6 +229,9 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
   reset() {
     set({
       ...initialDraft,
+      perpsBalanceSkip: undefined,
+      perpsDepositScope: undefined,
+      perpsDeposit: undefined,
       chainIds: [],
       fundingByChain: {},
       fundingConfirmations: [],

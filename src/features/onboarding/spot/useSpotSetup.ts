@@ -42,6 +42,7 @@ export function useSpotSetup(disabled: boolean) {
     else safeStorage.setItem(SPOT_DRAFT_KEY, JSON.stringify(draft));
   }, [draft, saved]);
   useEffect(() => {
+    if (window.location.pathname === "/setups") return;
     const field = editFocus.current ?? `spot-${draft.step}`;
     editFocus.current = null;
     focusStepStart(saved || draft.step === "review" ? null : document.getElementById(field), headingRef.current);
@@ -129,7 +130,7 @@ export function useSpotSetup(disabled: boolean) {
     dismissSaveError();
     const url = new URL(window.location.href);
     url.searchParams.set("setup", "spot");
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
     return true;
   }
   function resetSubmittedForHome() {

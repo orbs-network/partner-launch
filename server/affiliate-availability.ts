@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import { requestDatabase } from "./request-database.js";
 import { allowAttempt } from "./setup-notification.js";
 import { validateDexUrl } from "../src/lib/dex-url.js";
+import { registryPartnerStatus } from "./partner-registry-status.js";
 
 const REFERRAL_API = "https://perps-api.orbs.network/api/v1/referrals/check/";
 const MAX_CANDIDATES = 1000;
@@ -83,9 +84,16 @@ export async function affiliateStatusHandler(request: IncomingMessage, response:
   if (request.method !== "GET") { response.setHeader("Allow", "GET"); response.writeHead(405).end(); return; }
   const ids = new URL(request.url ?? "/", "http://localhost").searchParams.getAll("id");
   const websites = new URL(request.url ?? "/", "http://localhost").searchParams.getAll("website");
+  const modes = new URL(request.url ?? "/", "http://localhost").searchParams.getAll("integration");
   if (ids.length !== 1 || !/^[a-z0-9][a-z0-9_-]{0,29}$/.test(ids[0])) { response.writeHead(400).end(JSON.stringify({ error: "Invalid affiliate ID." })); return; }
   if (websites.length > 1 || (websites.length && (!websites[0] || validateDexUrl(websites[0])))) { response.writeHead(400).end(JSON.stringify({ error: "Invalid website URL." })); return; }
+  if (modes.length > 1 || (modes.length && (modes[0] !== "api" || websites.length))) { response.writeHead(400).end(JSON.stringify({ error: "Invalid integration." })); return; }
   try {
+    if (modes[0] === "api") {
+      const [result, registry] = await Promise.all([referralCodeStatus(ids[0]), registryPartnerStatus("global")]);
+      response.writeHead(200).end(JSON.stringify({ ...result, enabledChainIds: registry.enabledChainIds }));
+      return;
+    }
     // The origin probe and referral lookup are independent. Only require the probe
     // result for a registered affiliate, preserving the unregistered response.
     const corsCheck = websites[0] ? isCorsOriginAllowed(websites[0]).then(

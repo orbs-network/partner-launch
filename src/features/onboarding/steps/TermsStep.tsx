@@ -2,15 +2,17 @@ import { FieldError } from "@/components/ui/field-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useOnboardingStore } from "../store";
 import { hasAcceptedTerms } from "../terms-review";
 
-export function TermsStep({ error: submittedError, disabled, actionLabel = "Next", onFinish, onBack, actionRef, children }: {
+export function TermsStep({ error: submittedError, disabled, actionLabel = "Next", actionLoading = false, actionDisabled = false, onFinish, onBack, actionRef, children }: {
   error?: string;
   disabled: boolean;
   actionLabel?: ReactNode;
+  actionLoading?: boolean;
+  actionDisabled?: boolean;
   onFinish: () => void;
   /** Back sits beside confirmation, in the same place as on every other step. */
   onBack?: () => void;
@@ -23,7 +25,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
   const [tried, setTried] = useState(false);
   const error = (tried || submittedError) && !accepted ? "Accept the terms before continuing." : undefined;
   function continueToDeposit() {
-    if (disabled) return;
+    if (disabled || actionDisabled || actionLoading) return;
     if (!accepted) {
       setTried(true);
       acceptance.current?.focus();
@@ -88,10 +90,10 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
           type="button"
           className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
           onClick={continueToDeposit}
-          disabled={disabled}
-          aria-busy={disabled}
+          disabled={disabled || actionDisabled || actionLoading}
+          aria-busy={actionLoading}
         >
-          {actionLabel}
+          {actionLabel}{actionLoading ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
         </Button>
       </div>
     </div>

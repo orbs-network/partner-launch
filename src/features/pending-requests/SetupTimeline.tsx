@@ -12,6 +12,7 @@ function liveDetail(request: PendingRequest, status: WorkspaceStatus) {
   if (status === "error") return "Status unavailable";
   if (status !== "approved") return "After approval";
   if (request.kind === "spot") return "Being configured";
+  if (request.integrationMode === "api") return "Waiting for network";
   return request.appUrl ? "Website origin pending" : "Add your website URL";
 }
 

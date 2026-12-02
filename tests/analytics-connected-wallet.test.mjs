@@ -15,7 +15,7 @@ test("Perps analytics checks connected addresses against the selected partner gr
   const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
   const originalFetch = globalThis.fetch;
   try {
-    const { analyticsAccessHandler } = await vite.ssrLoadModule("/server/analytics.ts");
+    const { analyticsAccessHandler, analyticsStatsHandler } = await vite.ssrLoadModule("/server/analytics.ts");
     const calls = [];
     globalThis.fetch = async (input, options) => {
       const url = new URL(input); calls.push(url.pathname);
@@ -39,6 +39,9 @@ test("Perps analytics checks connected addresses against the selected partner gr
       : Response.json({ admin: false });
     const notAdmin = response(); await analyticsAccessHandler(request(body), notAdmin);
     assert.equal(notAdmin.status, 403);
+    const statsDenied = response();
+    await analyticsStatsHandler(request(body), statsDenied);
+    assert.equal(statsDenied.status, 401, "statistics must independently reject an unauthorized wallet");
     let adminCalled = false;
     globalThis.fetch = async input => {
       if (new URL(input).pathname.includes("partner-registry")) return Response.json({ schemaVersion: 1, lanes: [{ partnerId: "unknown", chainId: "137", status: "enabled" }] });
@@ -47,4 +50,26 @@ test("Perps analytics checks connected addresses against the selected partner gr
     const unknown = response(); await analyticsAccessHandler(request({ address, workspace: { partnerId: "unknown", chainIds: [137], deployedOrigin: "https://attacker.example" } }), unknown);
     assert.equal(unknown.status, 404); assert.equal(adminCalled, false);
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test("signed login proofs expire on the client and server", async () => {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  try {
+    const { privateKeyToAccount } = await import("viem/accounts");
+    const { createLoginMessage } = await vite.ssrLoadModule("/src/features/login/login-message.ts");
+    const { verifyLoginSession } = await vite.ssrLoadModule("/src/features/login/login-session.ts");
+    const { authenticateAnalyticsSession } = await vite.ssrLoadModule("/server/analytics-session.ts");
+    const account = privateKeyToAccount(`0x${"3".repeat(64)}`);
+    async function proof(age) {
+      const fields = { address: account.address, origin, signedAt: new Date(Date.now() - age).toISOString(), nonce: crypto.randomUUID() };
+      return { ...fields, version: 1, signature: await account.signMessage({ message: createLoginMessage(fields) }) };
+    }
+    const fresh = await proof(60_000), expired = await proof(13 * 60 * 60_000), future = await proof(-60_000);
+    assert.equal(await verifyLoginSession(fresh), true);
+    assert.ok(await authenticateAnalyticsSession(fresh, request({})));
+    for (const value of [expired, future]) {
+      assert.equal(await verifyLoginSession(value), false);
+      assert.equal(await authenticateAnalyticsSession(value, request({})), undefined);
+    }
+  } finally { await vite.close(); }
 });

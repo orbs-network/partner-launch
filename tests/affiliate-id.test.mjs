@@ -116,6 +116,52 @@ test("affiliate status distinguishes pending, approved and active", async () => 
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
 });
 
+test("API affiliate status requires a registered ID and enabled network without a website", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { fetchApiAffiliateStatus } = await vite.ssrLoadModule("/src/features/onboarding/affiliate-status.ts");
+    let response = { registered: true, enabledChainIds: [42161] };
+    globalThis.fetch = async url => {
+      const parsed = new URL(String(url), "http://localhost");
+      assert.equal(parsed.searchParams.get("integration"), "api");
+      assert.equal(parsed.searchParams.has("website"), false);
+      return Response.json(response);
+    };
+    assert.deepEqual(await fetchApiAffiliateStatus("example", [42161]), { approved: true, active: true });
+    assert.deepEqual(await fetchApiAffiliateStatus("example", [8453]), { approved: true, active: false });
+    assert.deepEqual(await fetchApiAffiliateStatus("example", []), { approved: true, active: false });
+    response = { registered: false, enabledChainIds: [42161] };
+    assert.deepEqual(await fetchApiAffiliateStatus("example", [42161]), { approved: false, active: false });
+    response = { registered: true, enabledChainIds: ["42161"] };
+    await assert.rejects(fetchApiAffiliateStatus("example", [42161]));
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test("API status checks the global network without probing a CORS origin", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { affiliateStatusHandler } = await vite.ssrLoadModule("/server/affiliate-availability.ts");
+    const urls = [];
+    globalThis.fetch = async url => {
+      urls.push(String(url));
+      if (String(url).includes("/referrals/check/")) return Response.json({ valid: true, code: "EXAMPLE", partnerId: "global", creatorAddress: "0x1111111111111111111111111111111111111111" });
+      if (String(url).includes("/partner-registry")) return Response.json({ schemaVersion: 1, lanes: [{ partnerId: "global", chainId: "42161", status: "enabled" }, { partnerId: "global", chainId: "8453", status: "disabled" }] });
+      throw new Error("Unexpected CORS probe");
+    };
+    let status, body;
+    const response = { setHeader() {}, writeHead(value) { status = value; return this; }, end(value) { body = JSON.parse(value); } };
+    await affiliateStatusHandler({ method: "GET", url: "/api/affiliate-status?id=example&integration=api" }, response);
+    assert.equal(status, 200);
+    assert.equal(body.registered, true);
+    assert.deepEqual(body.enabledChainIds, [42161]);
+    assert.equal(urls.length, 2);
+    await affiliateStatusHandler({ method: "GET", url: "/api/affiliate-status?id=example&integration=api&website=https%3A%2F%2Fdex.example" }, response);
+    assert.equal(status, 400);
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
 test("affiliate and CORS checks run concurrently and only registered affiliates depend on CORS", async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
   const originalFetch = globalThis.fetch;

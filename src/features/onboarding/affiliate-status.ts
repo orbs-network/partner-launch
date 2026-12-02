@@ -11,3 +11,12 @@ export async function fetchAffiliateStatus(affiliateId: string, website?: string
   const approved = result.registered;
   return { approved, active: approved && result.corsAllowed };
 }
+/** Server-side API integrations need a registered affiliate and an enabled global network. */
+export async function fetchApiAffiliateStatus(affiliateId: string, chainIds: number[], signal?: AbortSignal): Promise<AffiliateStatus> {
+  const response = await fetch(`/api/affiliate-status?${new URLSearchParams({ id: affiliateId, integration: "api" })}`, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("Affiliate status unavailable");
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || !("registered" in result) || typeof result.registered !== "boolean" ||
+    !("enabledChainIds" in result) || !Array.isArray(result.enabledChainIds) || !result.enabledChainIds.every(id => Number.isSafeInteger(id) && id > 0)) throw new Error("Invalid affiliate status");
+  return { approved: result.registered, active: result.registered && chainIds.length > 0 && chainIds.every(id => (result.enabledChainIds as number[]).includes(id)) };
+}

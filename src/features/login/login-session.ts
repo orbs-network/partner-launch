@@ -1,5 +1,6 @@
 import { verifyMessage } from "viem";
 import { createLoginMessage } from "./login-message";
+import { isCurrentLoginTime } from "./login-time";
 
 export interface LoginSession {
   version: 1;
@@ -50,6 +51,7 @@ export function readLoginSession(
       typeof item.signedAt !== "string" ||
       !Number.isFinite(Date.parse(item.signedAt)) ||
       new Date(item.signedAt).toISOString() !== item.signedAt ||
+      !isCurrentLoginTime(item.signedAt) ||
       typeof item.nonce !== "string" ||
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(item.nonce) ||
       typeof item.signature !== "string" ||
@@ -70,6 +72,7 @@ export function readLoginSession(
 
 /** Restoring access always verifies the exact message that the wallet signed. */
 export async function verifyLoginSession(session: LoginSession): Promise<boolean> {
+  if (!isCurrentLoginTime(session.signedAt)) return false;
   try {
     return await verifyMessage({
       address: session.address,

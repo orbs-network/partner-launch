@@ -27,3 +27,22 @@ test("Perps balance is checked for the exact wallet and selected global lane", a
     assert.equal(status, 400);
   } finally { await vite.close(); }
 });
+
+test("prefetched balance is reused for the same wallet and network", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { QueryClient } = await import("@tanstack/react-query");
+    const { perpsAccountBalanceOptions } = await vite.ssrLoadModule("/src/features/onboarding/hooks/usePerpsAccountBalance.ts");
+    const client = new QueryClient();
+    const wallet = "0x1111111111111111111111111111111111111111";
+    let requests = 0;
+    globalThis.fetch = async () => { requests++; return Response.json({ hasBalance: true }); };
+    assert.equal(await client.fetchQuery(perpsAccountBalanceOptions(42161, wallet)), true);
+    assert.equal(await client.fetchQuery(perpsAccountBalanceOptions(42161, wallet)), true);
+    assert.equal(requests, 1);
+    assert.equal(await client.fetchQuery(perpsAccountBalanceOptions(8453, wallet)), true);
+    assert.equal(requests, 2);
+    client.clear();
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});

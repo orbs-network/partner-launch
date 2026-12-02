@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
+import { FUNDING_STEP, PARTNER_STEP, TERMS_STEP } from "../onboarding-steps";
 
 export function WizardNavigation({
   step,
@@ -20,7 +20,7 @@ export function WizardNavigation({
   onBack: () => void;
 }) {
   // Review and Deposit render their own navigation and guarded actions.
-  if (step === TERMS_STEP || step === FUNDING_STEP) return null;
+  if (step === TERMS_STEP || step === FUNDING_STEP || step === PARTNER_STEP) return null;
   return (
     <footer className="px-8 pt-1 pb-[29px] max-[720px]:px-[21px] max-[720px]:pb-[23px] max-[370px]:px-[17px]">
       <div className="flex items-center gap-3 max-[720px]:gap-2.5">

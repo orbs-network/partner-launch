@@ -1,3 +1,4 @@
+import { withTimeout } from "@/lib/abort-signal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAccount, signMessage } from "wagmi/actions";
 import { useAccount, useConfig } from "wagmi";
@@ -13,8 +14,8 @@ interface ReviewRow { request: PendingRequest; previous?: PendingRequest; approv
 /** The server has no admin session for this wallet; one signature starts an 8-hour session. */
 export class AdminSignInRequired extends Error {}
 
-async function adminCall(address: string, action: "list" | "approve", requestId?: string, proof?: AdminProof, version?: number) {
-  const response = await fetch("/api/admin-requests", { method: "POST", headers: { "Content-Type": "application/json" },
+async function adminCall(address: string, action: "list" | "approve", requestId?: string, proof?: AdminProof, version?: number, signal?: AbortSignal) {
+  const response = await fetch("/api/admin-requests", { signal: signal ? withTimeout(signal, 15_000) : AbortSignal.timeout(15_000), method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address, action, requestId, ...(proof ? { proof } : {}), ...(version !== undefined ? { version } : {}) }) });
   const body: unknown = await response.json().catch(() => null);
   if (response.status === 401) throw new AdminSignInRequired("Sign in with an authorized admin wallet.");
@@ -48,12 +49,13 @@ export function useAdminRequests() {
   const address = account.isConnected ? account.address : undefined;
   const queryKey = ["admin-requests", address?.toLowerCase()] as const;
   const query = useQuery({ queryKey, enabled: !!address, retry: false,
-    queryFn: async () => parseRows(await adminCall(address!, "list")) });
+    queryFn: async ({ signal }) => parseRows(await adminCall(address!, "list", undefined, undefined, undefined, signal)) });
   const [signingIn, setSigningIn] = useState(false);
+  const signingRef = useRef(false);
   const [signInError, setSignInError] = useState("");
   async function signIn() {
-    if (!address || signingIn) return;
-    setSigningIn(true); setSignInError("");
+    if (!address || signingRef.current) return;
+    signingRef.current = true; setSigningIn(true); setSignInError("");
     try {
       const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
       const signature = await signMessage(config, { account: address, message: adminSignInMessage(details) });
@@ -64,7 +66,7 @@ export function useAdminRequests() {
       mutation.reset();
     } catch (cause) {
       if (mounted.current) setSignInError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "");
-    } finally { if (mounted.current) setSigningIn(false); }
+    } finally { signingRef.current = false; if (mounted.current) setSigningIn(false); }
   }
   const mutation = useMutation({
     onMutate: () => {
@@ -95,8 +97,8 @@ export function useAdminRequests() {
   });
   const needsSignIn = !!address && (query.error instanceof AdminSignInRequired || mutation.error instanceof AdminSignInRequired);
   return { connected: !!address, needsSignIn, signIn, signingIn, rows: address && !needsSignIn ? query.data ?? [] : [], loading: !!address && query.isPending,
-    error: signInError || (needsSignIn ? "" : query.error?.message ?? ""), retry: () => { mutation.reset(); void query.refetch(); },
-    refreshing: query.isFetching, refresh: () => { if (!query.isFetching && !mutation.isPending) { mutation.reset(); void query.refetch({ cancelRefetch: false }); } },
+    error: signInError || (needsSignIn ? "" : query.error?.message ?? ""), retry: () => { setSignInError(""); mutation.reset(); void query.refetch(); },
+    refreshing: query.isFetching, refresh: () => { if (!query.isFetching && !mutation.isPending) { setSignInError(""); mutation.reset(); void query.refetch({ cancelRefetch: false }); } },
     busy: mutation.isPending, approvingId: mutation.isPending ? mutation.variables : undefined,
     approve: (id: string) => { if (inFlight.current) return; inFlight.current = true; mutation.mutate(id); } };
 }

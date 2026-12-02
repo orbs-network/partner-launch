@@ -17,7 +17,7 @@ export function createSetupExport(
     exportedAt,
     launchPath: draft.launchPath,
     displayName: draft.displayName,
-    ...(draft.appUrl ? { appUrl: draft.appUrl } : {}),
+    ...(draft.integrationMode !== "api" && draft.appUrl ? { appUrl: draft.appUrl } : {}),
     platformName: draft.displayName || draft.partnerName,
     ...(draft.setupRequestReceipt?.affiliateId ? { affiliateId: draft.setupRequestReceipt.affiliateId } : { partnerId: draft.partnerName }),
     branding: { brandColor: draft.brandColor, logoDataUrl: draft.logoDataUrl },

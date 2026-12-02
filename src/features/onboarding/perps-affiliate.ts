@@ -2,20 +2,15 @@ import type { Config } from "wagmi";
 import { getAccount, signTypedData, switchChain } from "wagmi/actions";
 import { sha256, stringToHex, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { referralTypedData, type AffiliateCreationProof } from "./affiliate-authorization";
+export { referralTypedData } from "./affiliate-authorization";
 
 const loginTypes = { Login: [
   { name: "partnerChainKeyHash", type: "bytes32" }, { name: "user", type: "address" },
   { name: "sessionPublicKey", type: "string" }, { name: "sessionExpiresAt", type: "uint256" }, { name: "timestamp", type: "uint256" },
 ] } as const;
-const referralTypes = { CreateReferralCode: [
-  { name: "user", type: "address" }, { name: "partnerId", type: "string" }, { name: "code", type: "string" }, { name: "timestamp", type: "uint256" },
-] } as const;
 type AffiliateStep = "affiliate-sign" | "affiliate-submit" | "trading-sign" | "trading-submit";
 interface AffiliateOptions { config: Config; chainId: number; payer: Address; affiliateId: string; rollup: Address; assertCurrent: () => void; onProgress: (step: AffiliateStep) => void; tradingEnabled?: boolean; onTradingEnabled?: () => void }
-
-export function referralTypedData(chainId: number, rollup: Address, payer: Address, code: string, timestamp: number) {
-  return { domain: { name: "ProtocolTEE", version: "1", chainId: BigInt(chainId), verifyingContract: rollup }, types: referralTypes, primaryType: "CreateReferralCode", message: { user: payer, partnerId: "global", code, timestamp: BigInt(timestamp) } } as const;
-}
 
 export function tradingTypedData(chainId: number, rollup: Address, payer: Address, publicKey: string, expiresAt: number, timestamp: number) {
   return { domain: { name: "ProtocolTEE", version: "1", chainId: BigInt(chainId), verifyingContract: rollup }, types: loginTypes, primaryType: "Login", message: { partnerChainKeyHash: sha256(stringToHex(`partner_chain:global:${chainId}`)), user: payer, sessionPublicKey: publicKey, sessionExpiresAt: BigInt(expiresAt), timestamp: BigInt(timestamp) } } as const;
@@ -42,7 +37,7 @@ async function sendAuthorization(body: Record<string, unknown>): Promise<{ statu
 }
 
 /** Register a session before requesting the referral signature. */
-export async function createWorkspaceAffiliate({ config, chainId, payer, affiliateId, rollup, assertCurrent, onProgress, tradingEnabled = false, onTradingEnabled }: AffiliateOptions): Promise<void> {
+export async function createWorkspaceAffiliate({ config, chainId, payer, affiliateId, rollup, assertCurrent, onProgress, tradingEnabled = false, onTradingEnabled }: AffiliateOptions): Promise<AffiliateCreationProof> {
   assertCurrent();
   if (getAccount(config).chainId !== chainId) await switchChain(config, { chainId });
   assertCurrent();
@@ -68,4 +63,5 @@ export async function createWorkspaceAffiliate({ config, chainId, payer, affilia
   const result = await sendAuthorization({ action: "create", ...base, code, timestamp, signature });
   if (result.status !== 200) throw new Error(result.status === 409 ? "This affiliate ID or wallet already has a code. Check your workspace before retrying." : result.error ?? "Could not create your affiliate ID. Please try again.");
   assertCurrent();
+  return { kind: "affiliate", timestamp, signature };
 }

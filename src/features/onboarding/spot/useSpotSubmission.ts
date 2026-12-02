@@ -68,9 +68,11 @@ export function useSpotSubmission(
       delivered.current = { scope, snapshot };
       void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
       setSaved(snapshot);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("setup");
-      window.history.replaceState(null, "", url);
+      if (window.location.pathname !== "/setups") {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("setup");
+        window.history.replaceState(window.history.state, "", url);
+      }
       attempt.succeeded = true;
       toast.success("Spot setup submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
     } catch (cause) {

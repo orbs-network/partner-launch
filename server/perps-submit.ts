@@ -4,7 +4,13 @@ import { formatBuilderFeePercent } from "../src/features/onboarding/builder-fee.
 import { chainById } from "../src/config/supported-chains.js";
 import { NotificationRequestError, setupNotificationHandler } from "./setup-notification.js";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
+import { authenticateWallet } from "./wallet-session.js";
+import { referralCodeStatus } from "./affiliate-availability.js";
+import { hasPerpsTradingBalance } from "./perps-account-balance.js";
 import { verifyPerpsDepositReceipt } from "./perps-deposit-receipt.js";
+import { verifyPerpsSubmissionProof } from "./perps-submission-proof.js";
+import { requestDatabase } from "./request-database.js";
+import { resolvePerpsDepositTarget } from "./perps-deposit-target.js";
 import type { Address, Hash } from "viem";
 import type { Pool } from "pg";
 
@@ -15,7 +21,7 @@ function withoutContact<T extends { contact?: string }>(setup: T): Omit<T, "cont
   return details as Omit<T, "contact">;
 }
 
-export function perpsSubmitHandler(request: IncomingMessage, response: ServerResponse, options: { database?: Pool; verifyReceipt?: typeof verifyPerpsDepositReceipt } = {}): Promise<void> {
+export function perpsSubmitHandler(request: IncomingMessage, response: ServerResponse, options: { database?: Pool; verifyReceipt?: typeof verifyPerpsDepositReceipt; authenticate?: typeof authenticateWallet; referralStatus?: typeof referralCodeStatus; checkBalance?: typeof hasPerpsTradingBalance; resolveTarget?: typeof resolvePerpsDepositTarget } = {}): Promise<void> {
   return setupNotificationHandler(request, response, {
     database: options.database,
     unavailable: "Perps submission is not available yet. Your details are kept here; please try again later.",
@@ -33,16 +39,32 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
           if (!isRecord(parsed)) throw new Error("Invalid receipt");
           receiptDetails = parsed;
         } catch { throw new NotificationRequestError(503, "The deposit receipt could not be verified. Check your transaction and try again."); }
-      } else throw new NotificationRequestError(400, "A confirmed deposit receipt is required before submitting your setup.");
+      } else if (body.reuseBalance === true) {
+        let owner: string | undefined;
+        try {
+          if (body.submissionProof !== undefined) {
+            if (await verifyPerpsSubmissionProof(body.submissionProof, setup, { requestId: body.requestId, accessToken: body.accessToken }, options.database ?? requestDatabase(), options.resolveTarget)) owner = setup.ownerWallet;
+          } else owner = await (options.authenticate ?? authenticateWallet)(request, response, body.proof, "wallet", options.database);
+        }
+        catch { throw new NotificationRequestError(503, "Wallet verification is temporarily unavailable."); }
+        if (!owner) throw new NotificationRequestError(body.submissionProof ? 403 : 401, "Confirm this setup with the wallet that owns it.");
+        if (owner.toLowerCase() !== setup.ownerWallet.toLowerCase()) throw new NotificationRequestError(body.proof ? 403 : 401, "Sign in with the wallet used for this setup.");
+        let affiliate: Awaited<ReturnType<typeof referralCodeStatus>>;
+        let funded: boolean;
+        try { [affiliate, funded] = await Promise.all([(options.referralStatus ?? referralCodeStatus)(setup.affiliateId), (options.checkBalance ?? hasPerpsTradingBalance)(chain.id, setup.ownerWallet as Address)]); }
+        catch { throw new NotificationRequestError(503, "Your affiliate ID or Perps balance could not be verified. Try again."); }
+        if (!affiliate.registered || affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the affiliate ID.");
+        if (!funded) throw new NotificationRequestError(409, "Your Perps balance is below the required amount. Return to the deposit step.");
+      } else throw new NotificationRequestError(400, "A confirmed deposit or verified Perps balance is required before submitting your setup.");
       const text = [
         "New Perps setup request",
-        ...[
+        ...(depositTxHash ? [
           `Deposit transaction: ${depositTxHash}`,
           `Deposit explorer: ${chain.blockExplorers.default.url.replace(/\/$/, "")}/tx/${depositTxHash}`,
           ...(typeof receiptDetails?.status === "string" ? [`Deposit status: ${receiptDetails.status}`] : []),
           ...(typeof receiptDetails?.blockNumber === "string" || typeof receiptDetails?.blockNumber === "number" ? [`Deposit block: ${receiptDetails.blockNumber}`] : []),
           ...(typeof receiptDetails?.gasUsed === "string" || typeof receiptDetails?.gasUsed === "number" ? [`Deposit gas used: ${receiptDetails.gasUsed}`] : []),
-        ],
+        ] : ["Existing Perps account balance verified; no new deposit or receipt."]),
         ...(setup.appName !== setup.affiliateId ? [`DEX name: ${setup.appName}`] : []), `Affiliate ID: ${setup.affiliateId}`,
         ...(setup.integrationMode ? [`Integration: ${setup.integrationMode === "ui" ? "Complete trading DEX" : "API integration"}`] : []),
         ...(setup.appUrl ? [`DEX URL: ${setup.appUrl}`] : []),

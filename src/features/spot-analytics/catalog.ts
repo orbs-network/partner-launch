@@ -1,3 +1,5 @@
+const catalogCache = new Map<string, { expires: number; entries: [string, string][] }>();
+const CATALOG_TTL_MS = 30_000;
 const CONFIG = "https://raw.githubusercontent.com/orbs-network/spot/master/config.json";
 export const SOURCES = ["https://order-sink-v2.orbs.network", "https://order-sink.orbs.network"] as const;
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -17,6 +19,10 @@ async function getJson(url: string, signal: AbortSignal): Promise<unknown> {
 
 /** Map chain and adapter to an unambiguous app; current configuration takes precedence. */
 export async function partnerAdapters(partnerId: string, signal: AbortSignal): Promise<Map<string, string>> {
+  signal.throwIfAborted();
+  const cacheKey = canonical(partnerId);
+  const cached = catalogCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return new Map(cached.entries);
   const [config, ...statuses] = await Promise.all([getJson(CONFIG, signal), ...SOURCES.map(source => getJson(`${source}/status`, signal))]);
   if (!isRecord(config) || !isRecord(config["*"])) throw new Error("Spot partner catalog is unavailable.");
   const entries = new Map<string, string | null>();
@@ -49,6 +55,9 @@ export async function partnerAdapters(partnerId: string, signal: AbortSignal): P
     }
   }
   for (const [key, ids] of historical) if (ids.size === 1) entries.set(key, [...ids][0]);
-  const target = canonical(partnerId);
-  return new Map([...entries].filter((entry): entry is [string, string] => entry[1] === target));
+  const result = [...entries].filter((entry): entry is [string, string] => entry[1] === cacheKey);
+  if (signal.aborted) throw signal.reason;
+  if (catalogCache.size >= 100) catalogCache.delete(catalogCache.keys().next().value!);
+  catalogCache.set(cacheKey, { expires: Date.now() + CATALOG_TTL_MS, entries: result });
+  return new Map(result);
 }

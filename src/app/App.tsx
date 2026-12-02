@@ -9,7 +9,6 @@ import { SetupsPage } from "../features/pending-requests/SetupsPage";
 import { usePathLocation, useSearchLocation } from "@/hooks/useSearchLocation";
 import { HeaderPendingRequestsButton } from "../features/pending-requests/HeaderPendingRequestsButton";
 import { WalletRequestsProvider } from "../features/pending-requests/WalletRequestsProvider";
-import { RegistryReadyNotifications } from "../features/pending-requests/RegistryReadyNotifications";
 import { WalletApprovalNotifications } from "../features/pending-requests/WalletApprovalNotifications";
 import type { DemoLogin } from "../features/login/hooks/useDemoLogin";
 import { useLoginConnection } from "../features/login/hooks/useLoginConnection";
@@ -99,8 +98,8 @@ function PortalApp() {
   const onRequestsConnectError = useCallback((message: string) => { toast.error(message); }, []);
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
-  const headerTrigger = <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={requestCancellationBusy || auth.busy || auth.walletConnecting} />;
-  return <WalletRequestsProvider><WalletApprovalNotifications /><RegistryReadyNotifications paused={requestCancellationBusy} /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openRequests} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
+  const headerTrigger = (disabled: boolean) => <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={disabled || requestCancellationBusy || auth.busy || auth.walletConnecting} />;
+  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openRequests} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 
 function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {
@@ -111,7 +110,7 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
   showHome: boolean;
   onChooseProduct: (product: "spot" | "perps") => void;
   onPendingRequests: () => void;
-  headerTrigger: ReactNode;
+  headerTrigger: (disabled: boolean) => ReactNode;
   setupsPage: ReactNode;
 }) {
   // Sign-in is asked for only where it is needed, and always opens the workspace overview.
@@ -135,7 +134,7 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
   // Keep the sign-out control in the existing workspace and feedback during sign-in.
   const showAccount = auth.signing || auth.restoring || view === "manage";
   const header = (disabled = false) => (
-    <>{headerTrigger}{showAccount ? <LoginButton auth={accountAuth} managing={view === "manage"} disabled={disabled} onLogout={logout} partnerId={partnerId} /> : null}</>
+    <>{headerTrigger(disabled)}{showAccount ? <LoginButton auth={accountAuth} managing={view === "manage"} disabled={disabled} onLogout={logout} partnerId={partnerId} /> : null}</>
   );
   const notice = <LoginFeedback auth={auth} />;
   const content = auth.restoring ? (

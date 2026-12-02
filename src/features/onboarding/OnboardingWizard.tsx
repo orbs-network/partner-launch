@@ -32,7 +32,9 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     progress,
     headingRef,
     activeStep,
+    hasExistingAffiliate,
     launchPath,
+    integrationMode,
     choosePath,
     selectNetwork,
     back,
@@ -93,7 +95,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                 onNavigate={navigate}
               /> : null}
               <div key={step}>
-                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} title={launchPath === "api" && activeStep.id === "partner" ? "Partner ID" : activeStep.title} intro={launchPath === "api" && activeStep.id === "partner" ? "Enter the Partner ID your integration will use." : activeStep.intro} headingRef={headingRef} /> : null}
+                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} title={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Partner ID" : activeStep.title} intro={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Enter the Partner ID your integration will use." : activeStep.intro} headingRef={headingRef} contactOnly={integrationMode === "api"} /> : null}
                 <form
                   id="onboarding-step"
                   className={`px-8 max-[720px]:px-[21px] max-[370px]:px-[17px] ${step === BUILD_UI_STEP ? "pt-4 pb-3 max-[720px]:pt-3 max-[720px]:pb-2" : "pt-[27px] pb-6 max-[720px]:pt-[23px] max-[720px]:pb-[18px]"}`}

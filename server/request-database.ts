@@ -10,5 +10,6 @@ export function requestDatabase(): Pool {
   const url = new URL(connectionString);
   if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") throw new Error("Request storage is not configured.");
   pool = new Pool({ connectionString, max: 3, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000 });
+  pool.on("error", () => { console.error("An idle request database connection failed."); });
   return pool;
 }

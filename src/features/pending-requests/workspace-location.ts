@@ -16,5 +16,5 @@ export function workspaceHref(request: PendingRequest, search?: string): string 
 export function findWorkspace(requests: PendingRequest[], id: string | null, product: string | null): PendingRequest | undefined {
   if (!id) return undefined;
   return requests.find(request => request.id === id) ?? requests.find(request =>
-    (!product || request.kind === product) && workspacePartnerId(request).toLowerCase() === id.toLowerCase());
+    (!product || request.kind === product) && (request.kind === "spot" ? workspacePartnerId(request) === id : workspacePartnerId(request).toLowerCase() === id.toLowerCase()));
 }

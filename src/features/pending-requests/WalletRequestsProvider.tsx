@@ -11,7 +11,7 @@ export function WalletRequestsProvider({ children }: { children: ReactNode }) {
   const query = useQuery({
     ...walletRequestsOptions(address ?? "0x0000000000000000000000000000000000000000"), enabled: !!address, retry: false, refetchInterval: 30_000,
   });
-  const value = useMemo(() => ({ requests: address ? query.data?.requests ?? [] : [], hasPerpsWorkspace: !!address && !!query.data?.perpsIds.length, error: address ? query.error?.message ?? null : null, address,
+  const value = useMemo(() => ({ requests: address ? query.data?.requests ?? [] : [], hasPerpsWorkspace: !!address && !!query.data?.perpsIds.length, error: address && !query.data ? query.error?.message ?? null : null, refreshError: address && query.data ? query.error?.message ?? null : null, address,
     loading: !!address && query.isPending, refresh: () => { void client.invalidateQueries({ queryKey: ["wallet-requests"] }); } }), [address, query.data, query.error, query.isPending, client]);
   return <WalletRequestsContext.Provider value={value}>{children}</WalletRequestsContext.Provider>;
 }

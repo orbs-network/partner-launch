@@ -27,10 +27,11 @@ test("affiliate creation enables trading first and reuses a confirmed enablement
     globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(options.body)); return Response.json({ success: true }); };
     const steps = [];
     let enabled = false;
-    await createWorkspaceAffiliate({ config, chainId, payer: account.address, affiliateId: "example_1", rollup, assertCurrent() {}, onProgress(step) { steps.push(step); }, onTradingEnabled() { enabled = true; } });
+    const proof = await createWorkspaceAffiliate({ config, chainId, payer: account.address, affiliateId: "example_1", rollup, assertCurrent() {}, onProgress(step) { steps.push(step); }, onTradingEnabled() { enabled = true; } });
     assert.deepEqual(calls.map(call => call.action), ["login", "create"]);
     assert.equal(enabled, true);
     assert.equal(calls[1].code, "EXAMPLE_1");
+    assert.deepEqual(proof, { kind: "affiliate", timestamp: calls[1].timestamp, signature: calls[1].signature });
     assert.equal((await recoverTypedDataAddress({ ...tradingTypedData(chainId, rollup, account.address, calls[0].sessionPublicKey, calls[0].sessionExpiresAt, calls[0].timestamp), signature: calls[0].signature })).toLowerCase(), account.address.toLowerCase());
     assert.equal((await recoverTypedDataAddress({ ...referralTypedData(chainId, rollup, account.address, calls[1].code, calls[1].timestamp), signature: calls[1].signature })).toLowerCase(), account.address.toLowerCase());
     assert.deepEqual(steps, ["trading-sign", "trading-submit", "affiliate-sign", "affiliate-submit"]);

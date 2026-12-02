@@ -55,3 +55,47 @@ test("Spot status breakdown matches terminal and open outcomes without losing or
     assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), orders.length);
   } finally { await vite.close(); }
 });
+
+test("Spot analytics reuses its catalog and limits concurrent adapter requests", async () => {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { fetchSpotAnalytics } = await vite.ssrLoadModule("/src/features/spot-analytics/api.ts");
+    const addresses = Array.from({ length: 4 }, (_, i) => `0x${String(i + 1).padStart(40, "0")}`);
+    let catalogs = 0, active = 0, maxActive = 0;
+    globalThis.fetch = async input => {
+      const url = new URL(input);
+      if (url.hostname === "raw.githubusercontent.com") { catalogs++; return Response.json({ "*": {}, "137": { dex: { cacheTest: { adapter: addresses[0] } } } }); }
+      if (url.pathname === "/status") { catalogs++; return Response.json({ chains: [{ chainId: 137, exchanges: addresses.slice(1).map((address, i) => ({ name: `cacheTest-old-${i + 1}`, address })) }] }); }
+      active++; maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      active--;
+      return Response.json({ orders: [] });
+    };
+    const signal = new AbortController().signal;
+    await fetchSpotAnalytics("cacheTest", 1, signal);
+    assert.equal(catalogs, 3);
+    assert.ok(maxActive > 2 && maxActive <= 4, `expected bounded parallel requests, got ${maxActive}`);
+    await fetchSpotAnalytics("cacheTest", 7, signal);
+    assert.equal(catalogs, 3, "range changes should reuse the fresh catalog");
+    const aborted = new AbortController(); aborted.abort();
+    await assert.rejects(fetchSpotAnalytics("cacheTest", 7, aborted.signal));
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test("Spot configuration coalesces requests and does not cache failures", async () => {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { fetchSpotConfigDexKeys } = await vite.ssrLoadModule("/server/spot-config-status.ts");
+    let count = 0;
+    globalThis.fetch = async () => { count++; return new Response(null, { status: 503 }); };
+    await assert.rejects(fetchSpotConfigDexKeys());
+    globalThis.fetch = async () => { count++; await new Promise(resolve => setTimeout(resolve, 10)); return Response.json({ "*": { dex: { alpha: { type: "x", adapter, fee: older } } } }); };
+    const [first, second] = await Promise.all([fetchSpotConfigDexKeys(), fetchSpotConfigDexKeys()]);
+    assert.deepEqual(first, ["alpha"]); assert.deepEqual(second, ["alpha"]); assert.equal(count, 2);
+    first.push("mutated");
+    assert.deepEqual(await fetchSpotConfigDexKeys(), ["alpha"]);
+    assert.equal(count, 2);
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});

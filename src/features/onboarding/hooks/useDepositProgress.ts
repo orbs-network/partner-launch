@@ -13,6 +13,7 @@ const messages: Record<DepositProgress["step"], string> = {
   "affiliate-submit": "Creating your affiliate ID…",
   "trading-sign": "Sign to register a session…",
   "trading-submit": "Registering your session…",
+  "setup-sign": "Confirm your setup in your wallet…",
 };
 
 /** Keep one attempt's progress available while its dialog is hidden. */

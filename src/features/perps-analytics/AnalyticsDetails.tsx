@@ -22,7 +22,7 @@ function SectionHeading({ id, title, detail }: { id: string; title: string; deta
   return <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h3 id={id} className="text-base font-semibold tracking-[-0.2px]">{title}</h3>{detail ? <p className="text-[13px] text-(--muted)">{detail}</p> : null}</div>;
 }
 
-export function AnalyticsDetails({ activity, platform, snapshotAt, rangeLabel, range, recordedVolume, volume24h, openInterest }: { activity: Activity; platform: Platform | null; snapshotAt: string | null; rangeLabel: string; range: PerpsAnalyticsRange; recordedVolume: number | null; volume24h: number | null; openInterest: number | null }) {
+export function AnalyticsDetails({ activity, platform, snapshotAt, rangeLabel, range, recordedVolume, volume24h, openInterest, showPlatform = true }: { activity: Activity; platform: Platform | null; snapshotAt: string | null; rangeLabel: string; range: PerpsAnalyticsRange; recordedVolume: number | null; volume24h: number | null; openInterest: number | null; showPlatform?: boolean }) {
   const activityCards: [string, ReactNode][] = [
     ["All-time volume", value(recordedVolume, true)],
     ...(range === "24h" ? [] : [["Volume, last 24 hours", value(volume24h, true)] as [string, ReactNode]]),
@@ -49,9 +49,9 @@ export function AnalyticsDetails({ activity, platform, snapshotAt, rangeLabel, r
         return <li key={market.symbol} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-3 border-t border-(--edge) py-4 first:border-t-0 last:pb-0"><span className="pt-0.5 text-[13px] tabular-nums text-(--muted)">{String(index + 1).padStart(2, "0")}</span><div className="min-w-0"><p className="text-sm font-semibold wrap-anywhere">{market.symbol}</p><p className="mt-1 text-[13px] text-(--muted)">{number.format(market.trades)} {market.trades === 1 ? "trade" : "trades"} · {number.format(market.traders)} estimated {market.traders === 1 ? "trader" : "traders"}</p><div className="mt-2 h-1 overflow-hidden rounded-full bg-(--soft)" aria-hidden="true"><div className="h-full rounded-full bg-(--link)" style={{ width: `${share}%` }} /></div></div><div className="text-right"><p className="text-sm font-semibold tabular-nums"><CurrencyValue amount={market.volume} /></p><p className="mt-1 text-[13px] tabular-nums text-(--muted)">{share.toFixed(1)}% of volume</p></div></li>;
       })}</ol> : <p role="status" className="mt-3 text-sm text-(--muted)">No trades in this period.</p>}
     </section>
-    <section aria-labelledby="perps-platform-title" className="grid gap-2">
+    {showPlatform ? <section aria-labelledby="perps-platform-title" className="grid gap-2">
       <SectionHeading id="perps-platform-title" title="Platform snapshot" detail={snapshotAt ? `Latest snapshot · ${dateTime.format(new Date(snapshotAt))}` : "No snapshot yet"} />
       <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-4">{platformCards.map(([label, amount], index) => <Metric key={label} label={label} amount={amount} className={fill(index, platformCards.length)} />)}</dl>
-    </section>
+    </section> : null}
   </div>;
 }

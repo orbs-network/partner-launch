@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Building2, ClipboardCheck, PanelsTopLeft, Globe2, Handshake, Network, Percent, Wallet } from "lucide-react";
+import { Building2, ClipboardCheck, ContactRound, PanelsTopLeft, Globe2, Handshake, Network, Percent, Wallet } from "lucide-react";
 import type { OnboardingStepId } from "../onboarding-steps";
 import { SetupLabel } from "./SetupLabel";
 
@@ -16,13 +16,14 @@ const icons = {
   funding: Wallet,
 };
 
-export function WizardIntro({ id, title, intro, headingRef }: {
+export function WizardIntro({ id, title, intro, headingRef, contactOnly = false }: {
   id: OnboardingStepId;
   title: string;
   intro: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  contactOnly?: boolean;
 }) {
-  const Icon = icons[id];
+  const Icon = id === "app-url" && contactOnly ? ContactRound : icons[id];
   return (
     <div className="card-intro px-8 pt-3 max-[720px]:px-[23px] max-[720px]:pt-2.5 max-[370px]:px-[19px]">
       <SetupLabel product="perps" />

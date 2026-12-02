@@ -64,5 +64,5 @@ export function usePartnerAvailability(onNavigate: (target: number) => void) {
       if (mounted.current) setCheckingPartner(false);
     }
   }
-  return { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue };
+  return { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue, existingAffiliateId: isConnected && !existing.isError ? existing.data : undefined };
 }

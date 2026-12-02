@@ -4,7 +4,7 @@ import { InlineLaunchInstructions } from "./integration/InlineLaunchInstructions
 import { AppUrlStep } from "../steps/AppUrlStep";
 import { IntegrationChoiceStep } from "../steps/IntegrationChoiceStep";
 import { ChainStep } from "../steps/ChainStep";
-import { PartnerStep } from "../steps/PartnerStep";
+import { PartnerSubmitStep } from "../steps/PartnerSubmitStep";
 import { RevenueStep } from "../steps/RevenueStep";
 import { ReviewStep } from "../steps/ReviewStep";
 import { DepositStep } from "../steps/DepositStep";
@@ -15,7 +15,6 @@ export function WizardStep({
   step,
   busy,
   stepError = "",
-  partnerCheckUnavailable = false,
   onBack,
   onNext,
   onBusyChange,
@@ -53,13 +52,13 @@ export function WizardStep({
     case "networks":
       return <ChainStep error={stepError} disabled={busy} onSelect={onSelectNetwork} />;
     case "partner":
-      return <PartnerStep error={stepError} unavailable={partnerCheckUnavailable} disabled={busy} />;
+      return <PartnerSubmitStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
     case "revenue":
       return <RevenueStep error={stepError} disabled={busy} onBusyChange={onBusyChange} />;
     case "terms":
-      return <ReviewStep error={stepError} onEdit={onEdit} disabled={busy} onBack={onBack} onContinue={onNext} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
+      return <ReviewStep error={stepError} onEdit={onEdit} disabled={busy} onBack={onBack} onContinue={onNext} />;
     case "funding":
-      return <DepositStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
+      return <DepositStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} />;
     default:
       return null;
   }

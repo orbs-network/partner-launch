@@ -30,7 +30,7 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         transaction = await db.connect();
         await transaction.query("BEGIN");
         const deleted = await transaction.query(
-          `DELETE FROM portal_setup_requests WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
+          `UPDATE portal_setup_requests SET status = 'cancelled' WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
            AND ($4::boolean OR access_token_hash = $5)
            AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 RETURNING partner_id, affiliate_id, details`,
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);

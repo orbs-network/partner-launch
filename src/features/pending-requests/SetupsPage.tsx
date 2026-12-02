@@ -27,7 +27,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   onCreateSetup: () => void;
 }) {
   const { requests, error, statusOf } = useSetupCounts();
-  const { loading: requestsLoading, address } = useWalletRequests();
+  const { loading: requestsLoading, address, refreshError } = useWalletRequests();
   // A returning wallet is still reconnecting: show loading instead of empty lists or the connect prompt.
   const { status: walletStatus } = useAccount();
   const reconnecting = walletStatus === "connecting" || walletStatus === "reconnecting";
@@ -38,7 +38,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const [cancelling, setCancelling] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const requested = findWorkspace(requests, requestedId, params.get("product"));
-  const selected = requestedId ? requested ?? requests[0] : undefined;
+  const selected = requestedId ? requested : undefined;
   const selectedReviewStatus = selected ? statusOf(selected) : "pending";
   const selectedStatus = useSetupStatus(selected, selectedReviewStatus);
   const spotStatus = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
@@ -89,6 +89,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
           <p className="mt-4 text-sm text-(--muted)">No setup yet? <button type="button" onClick={onCreateSetup} className="min-h-11 border-0 bg-transparent p-0 font-medium text-(--link) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">Start one</button></p>
         </div>
       ) : <>
+        {refreshError ? <p role="status" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">Couldn’t refresh your workspaces. Showing the last loaded data.</p> : null}
         {error ? <p role="alert" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">{error}</p> : null}
         {!error ? <>
         {loading ? requestedId ? workspaceLoading : <div className="mt-5"><ContentSkeleton label="Loading your workspaces" /></div>
@@ -99,8 +100,8 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
           ) : !selected ? (
             <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-14 text-center">
               <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Inbox size={23} aria-hidden="true" /></span>
-              <h2 className="mt-4 text-lg font-semibold text-(--text)">No workspaces yet</h2>
-              <p className="mt-2 text-sm text-(--muted)">Create a setup to get started with Spot or Perps.</p>
+              <h2 className="mt-4 text-lg font-semibold text-(--text)">{requestedId ? "Workspace not found" : "No workspaces yet"}</h2>
+              <p className="mt-2 text-sm text-(--muted)">{requestedId ? "Check the link or return to your workspaces." : "Create a setup to get started with Spot or Perps."}</p>
               <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button>
             </div>
           ) : (

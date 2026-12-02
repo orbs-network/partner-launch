@@ -32,6 +32,9 @@ export interface OnboardingDraft {
   setupRequestReceipt?: SavedSetupRequestReceipt;
   /** Retained network-scoped mock deposit-step consent; this never records payment. */
   depositStepConfirmations?: DepositStepConfirmation[];
+  perpsBalanceSkip?: { payer: `0x${string}`; chainId: number };
+  perpsDepositScope?: string;
+  perpsDeposit?: { hash: `0x${string}`; payer: `0x${string}`; chainId: number };
   step: number;
   launchPath: "creator" | "api" | null;
   /** Prompt preference; undefined on historical setups. */
@@ -71,6 +74,9 @@ export interface OnboardingDraft {
 }
 
 export interface OnboardingActions {
+  setPerpsBalanceSkip: (value: NonNullable<OnboardingDraft["perpsBalanceSkip"]> | undefined) => void;
+  setPerpsDepositScope: (scope: string) => void;
+  setPerpsDeposit: (deposit: NonNullable<OnboardingDraft["perpsDeposit"]>) => void;
   setSetupSubmission: (submission: SetupSubmission) => void;
   setSetupRequestReceipt: (receipt: SavedSetupRequestReceipt) => void;
   rememberDepositStepConfirmation: (confirmation: DepositStepConfirmation) => void;

@@ -35,7 +35,8 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
   const configurationError = request.kind === "spot" ? spot.eligible && spot.isError : live.configurationError;
   const hideStatus = configurationPending || configurationError;
   const note = !request.pendingEdit && hideStatus ? null : statusNote(request, effectiveStatus, isLive);
-  const showUrlBanner = request.kind === "perps" && !request.appUrl;
+  const showUrlBanner = request.kind === "perps" && request.integrationMode !== "api" && !request.appUrl;
+  const showUrl = request.kind !== "perps" || request.integrationMode !== "api";
   if (configurationPending) return <WorkspaceCardSkeleton label="Loading workspace configuration" />;
   return <>
     {note ? <p role="status" className={cn("mb-4 flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm leading-relaxed",
@@ -46,7 +47,7 @@ export function SetupDetail({ request, status, live, cancelling, onCancelBusyCha
       <div className="min-w-[180px] flex-1"><p className="text-sm font-semibold">Add your website URL</p><p className="mt-1 text-sm text-(--secondary-text)">Add your website URL so the team can allow its origin and activate your workspace.</p></div>
       <WorkspaceEditDialog key={`${request.id}-url-banner`} request={request} disabled={cancelling} onBusyChange={onCancelBusyChange} focusUrl bannerAction />
     </div> : null}
-    <RequestCard request={request} urlAction={!(request.kind === "perps" ? request.appUrl : request.dexUrl) ? <WorkspaceEditDialog key={`${request.id}-url`} request={request} disabled={cancelling} onBusyChange={onCancelBusyChange} focusUrl /> : undefined}>
+    <RequestCard request={request} urlAction={showUrl && !(request.kind === "perps" ? request.appUrl : request.dexUrl) ? <WorkspaceEditDialog key={`${request.id}-url`} request={request} disabled={cancelling} onBusyChange={onCancelBusyChange} focusUrl /> : undefined}>
       <SetupMoreActions request={request} disabled={cancelling} />
     </RequestCard>
 

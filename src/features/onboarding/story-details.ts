@@ -30,7 +30,7 @@ export function perpsStoryDetails(draft: OnboardingDraft): StoryFields {
   const fee = draft.builderFeeTenthsBps;
   return {
     ...(draft.integrationMode ? { integrationMode: draft.integrationMode } : {}),
-    ...(draft.appUrl && !validateDexUrl(draft.appUrl) ? { appUrl: draft.appUrl.trim() } : {}),
+    ...(draft.integrationMode !== "api" && draft.appUrl && !validateDexUrl(draft.appUrl) ? { appUrl: draft.appUrl.trim() } : {}),
     launchPath: draft.launchPath ?? undefined,
     appName: (draft.displayName || draft.partnerName).trim(),
     ...(isPartnerIdFormat(draft.partnerName) && draft.partnerName.length <= 40 ? { partnerId: draft.partnerName } : {}),

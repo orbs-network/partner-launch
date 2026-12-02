@@ -2,6 +2,7 @@ import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
 import { verifyMessage } from "viem";
 import { createLoginMessage } from "../src/features/login/login-message.js";
+import { isCurrentLoginTime } from "../src/features/login/login-time.js";
 import type { LoginSession } from "../src/features/login/login-session";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -28,6 +29,7 @@ function parseSession(value: unknown): LoginSession | undefined {
     !isOrigin(origin) ||
     typeof signedAt !== "string" || !Number.isFinite(Date.parse(signedAt)) ||
     new Date(signedAt).toISOString() !== signedAt ||
+    !isCurrentLoginTime(signedAt) ||
     typeof nonce !== "string" || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(nonce) ||
     typeof signature !== "string" || !/^0x(?:[\da-f]{2})+$/i.test(signature)
   ) return undefined;
