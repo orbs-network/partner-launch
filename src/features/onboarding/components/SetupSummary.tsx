@@ -1,5 +1,6 @@
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FieldHelp } from "@/components/FieldHelp";
 import { cn } from "@/lib/utils";
 import { chainById, chainLogo } from "../../../config/chains";
 import { formatBuilderFeePercent } from "../builder-fee";
@@ -7,6 +8,7 @@ import { formatCreatorSharePercent } from "../creator-revenue";
 import { APP_URL_STEP, NETWORKS_STEP, PARTNER_STEP, REVENUE_STEP } from "../onboarding-steps";
 import type { OnboardingDraft } from "../state/types";
 import { RevenueWalletLink } from "./RevenueWalletLink";
+import { AFFILIATE_ID_HELP } from "../affiliate-id-help";
 
 export type SetupSummaryData = Pick<OnboardingDraft, "displayName" | "partnerName" | "launchPath" | "chainIds" | "revenueWallet" | "requestedCreatorShareBps" | "builderFeeTenthsBps"> & { contact?: string; appUrl?: string; integrationMode?: OnboardingDraft["integrationMode"] };
 
@@ -22,7 +24,6 @@ export function SetupSummary({ draft, onEdit, disabled = false, className }: {
   disabled?: boolean;
   className?: string;
 }) {
-  const api = draft.launchPath === "api";
   const builderFee = formatBuilderFeePercent(draft.builderFeeTenthsBps);
   const feeValue = draft.builderFeeTenthsBps !== undefined
     ? builderFee ? `${builderFee}%` : "Not set"
@@ -31,16 +32,14 @@ export function SetupSummary({ draft, onEdit, disabled = false, className }: {
     <section className={cn("rounded-[20px] border border-(--edge) bg-(--control-bg) px-5 max-[720px]:px-4", className)} aria-label={onEdit ? "Setup review" : "Saved setup details"}>
       <div className="flex items-center justify-between gap-3 py-4">
         <div className="min-w-0 flex-1">
-          <span className={labelClass}>{api ? "Partner ID" : "DEX name"}</span>
-          <strong className="block min-w-0 text-xl leading-snug font-semibold tracking-[-0.5px] wrap-anywhere text-(--text) max-[480px]:text-lg">{api ? draft.partnerName : draft.displayName || draft.partnerName}</strong>
+          <span className={labelClass}>DEX name</span>
+          <strong className="block min-w-0 text-xl leading-snug font-semibold tracking-[-0.5px] wrap-anywhere text-(--text) max-[480px]:text-lg">{draft.displayName || draft.partnerName}</strong>
         </div>
-        {onEdit ? <Button variant="ghost" type="button" className={editClass} disabled={disabled} onClick={() => onEdit(PARTNER_STEP)} aria-label={api ? "Edit partner ID" : "Edit DEX name"}>
+        {onEdit ? <Button variant="ghost" type="button" className={editClass} disabled={disabled} onClick={() => onEdit(PARTNER_STEP)} aria-label="Edit DEX name">
           <Pencil size={13} aria-hidden="true" /> Edit
         </Button> : null}
       </div>
-      {onEdit && !api && draft.integrationMode === "api" ? <div className={`${rowClass} items-center`}>
-        <dl className="m-0 grid min-w-0 flex-1 gap-1"><dt className="text-[11px] text-(--muted)">Partner ID</dt><dd className="m-0 text-sm wrap-anywhere text-(--secondary-text)">{draft.partnerName}</dd></dl>
-      </div> : null}
+      <div className={`${rowClass} items-center`}><dl className="m-0 grid min-w-0 flex-1 gap-1"><dt className="flex items-center text-[11px] text-(--muted)">Affiliate ID<FieldHelp label="Affiliate ID">{AFFILIATE_ID_HELP}</FieldHelp></dt><dd className="m-0 text-sm wrap-anywhere text-(--secondary-text)">{draft.partnerName}</dd></dl></div>
       <div className={`${rowClass} items-center`}>
         <dl className="m-0 grid min-w-0 flex-1 gap-1.5"><dt className="text-[11px] text-(--muted)">Network</dt>
           <dd className="m-0"><ul className="m-0 flex min-w-0 max-w-full list-none flex-wrap gap-1.5 p-0" aria-label="Selected networks">

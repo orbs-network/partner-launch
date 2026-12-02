@@ -51,14 +51,14 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
   let transaction: PoolClient | undefined;
   try {
     transaction = await (database ?? requestDatabase()).connect(); await transaction.query("BEGIN");
-    const result = await transaction.query<{ details: Record<string, unknown>; product: string; partner_id: string | null }>("SELECT details, product, partner_id FROM portal_setup_requests WHERE id = $1 AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') FOR UPDATE", [claim.requestId, claim.address]);
+    const result = await transaction.query<{ details: Record<string, unknown>; product: string; partner_id: string | null; affiliate_id: string | null }>("SELECT details, product, partner_id, affiliate_id FROM portal_setup_requests WHERE id = $1 AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') FOR UPDATE", [claim.requestId, claim.address]);
     const row = result.rows[0];
     if (!row || row.product !== edit.product || Number(row.details.workspaceVersion ?? 0) !== claim.version) { await transaction.query("ROLLBACK"); reply(409, { error: "This workspace changed or is unavailable. Refresh and try again." }); return; }
     if (edit.product === "perps" && !selectablePerpsChains.some(chain => chain.id === edit.chainId) && !(Array.isArray(row.details.chainIds) && row.details.chainIds.length === 1 && row.details.chainIds[0] === edit.chainId)) { await transaction.query("ROLLBACK"); reply(400, { error: "Choose a supported network." }); return; }
-    const partnerId = row.partner_id ?? (row.product === "spot" && typeof row.details.appName === "string" ? generateSpotAppId(row.details.appName) : row.details.partnerId);
-    if (typeof partnerId !== "string" || edit.partnerId !== partnerId) { await transaction.query("ROLLBACK"); reply(400, { error: "Partner ID cannot be changed." }); return; }
+    const partnerId = row.product === "perps" ? row.affiliate_id ?? row.partner_id : row.partner_id ?? (typeof row.details.appName === "string" ? generateSpotAppId(row.details.appName) : undefined);
+    if (typeof partnerId !== "string" || edit.partnerId !== partnerId) { await transaction.query("ROLLBACK"); reply(400, { error: `${row.product === "perps" ? "Affiliate" : "Partner"} ID cannot be changed.` }); return; }
     const { contact } = edit;
-    const next: Record<string, unknown> = { ...row.details, appName: edit.appName, partnerId, integrationMode: edit.integrationMode, workspaceVersion: claim.version + 1 };
+    const next: Record<string, unknown> = { ...row.details, appName: edit.appName, ...(row.product === "spot" || !row.affiliate_id ? { partnerId } : { affiliateId: partnerId }), integrationMode: edit.integrationMode, workspaceVersion: claim.version + 1 };
     delete next.pendingEdit;
     if (edit.product === "spot") {
       Object.assign(next, { feesWallet: edit.wallet, tradingFeeTenthsBps: edit.fee });
@@ -67,8 +67,8 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
       Object.assign(next, { revenueWallet: edit.wallet, builderFeeTenthsBps: edit.fee, chainIds: [edit.chainId], appUrlVersion: Number(row.details.appUrlVersion ?? 0) + 1 });
       if (edit.url) next.appUrl = edit.url; else delete next.appUrl;
     }
-    await transaction.query("UPDATE portal_setup_requests SET details = $2::jsonb, partner_id = COALESCE(partner_id, $3) WHERE id = $1", [claim.requestId, JSON.stringify(next), partnerId]);
-    const text = [`Workspace updated`, `Product: ${edit.product}`, `DEX name: ${edit.appName}`, `Partner ID: ${edit.partnerId}`, `Integration: ${edit.integrationMode}`, `DEX URL: ${edit.url || "Not provided"}`, `${edit.product === "spot" ? "Fees" : "Revenue"} wallet: ${edit.wallet}`, `${edit.product === "spot" ? "Trading fee" : "Additional fees"}: ${(edit.fee / 1000).toFixed(3)}%`, ...(edit.chainId ? [`Network: ${edit.chainId}`] : []), `Contact: ${contact || "Unchanged"}`, `Owner wallet: ${claim.address}`, `Request ID: ${claim.requestId}`].join("\n");
+    await transaction.query("UPDATE portal_setup_requests SET details = $2::jsonb, partner_id = CASE WHEN product = 'spot' THEN COALESCE(partner_id, $3) ELSE partner_id END WHERE id = $1", [claim.requestId, JSON.stringify(next), partnerId]);
+    const text = [`Workspace updated`, `Product: ${edit.product}`, `DEX name: ${edit.appName}`, `${edit.product === "spot" ? "Partner" : "Affiliate"} ID: ${edit.partnerId}`, `Integration: ${edit.integrationMode}`, `DEX URL: ${edit.url || "Not provided"}`, `${edit.product === "spot" ? "Fees" : "Revenue"} wallet: ${edit.wallet}`, `${edit.product === "spot" ? "Trading fee" : "Additional fees"}: ${(edit.fee / 1000).toFixed(3)}%`, ...(edit.chainId ? [`Network: ${edit.chainId}`] : []), `Contact: ${contact || "Unchanged"}`, `Owner wallet: ${claim.address}`, `Request ID: ${claim.requestId}`].join("\n");
     const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "error", body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text }) });
     const sent: unknown = await upstream.json();
     if (!upstream.ok || !sent || typeof sent !== "object" || !("ok" in sent) || sent.ok !== true || !("result" in sent) || !sent.result || typeof sent.result !== "object" || !("message_id" in sent.result) || !Number.isSafeInteger(sent.result.message_id) || Number(sent.result.message_id) <= 0) throw new Error("delivery");

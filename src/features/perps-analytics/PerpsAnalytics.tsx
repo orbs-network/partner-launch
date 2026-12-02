@@ -18,7 +18,7 @@ export function PerpsAnalytics({ request, navigation }: { request: PerpsRequest;
   const [settledRange, setSettledRange] = useState(range);
   const query = useQuery({
     queryKey: ["perps-public-analytics", request.partnerId, chainId, range],
-    enabled: chainId !== undefined,
+    enabled: chainId !== undefined && !request.affiliateId,
     queryFn: ({ signal }) => fetchPerpsAnalytics(request.partnerId, chainId!, signal, range),
     // Keep the controls mounted while a new range loads.
     placeholderData: keepPreviousData,
@@ -27,6 +27,7 @@ export function PerpsAnalytics({ request, navigation }: { request: PerpsRequest;
     retry: 1,
   });
   if (!query.isFetching && !query.isPlaceholderData && settledRange !== range) setSettledRange(range);
+  if (request.affiliateId) return <div className="grid gap-5">{navigation}<p role="status" className="rounded-2xl border border-(--edge) bg-(--surface) p-6 text-sm text-(--muted)">Affiliate-specific analytics are not available yet.</p></div>;
   if (chainId === undefined) return <div className="grid gap-5">{navigation}<p role="status" className="rounded-2xl border border-(--edge) bg-(--surface) p-6 text-sm text-(--muted)">Analytics requires a workspace with one network.</p></div>;
   function changeRange(value: PerpsAnalyticsRange) { replaceSearchParam("range", value); }
   function refresh() {

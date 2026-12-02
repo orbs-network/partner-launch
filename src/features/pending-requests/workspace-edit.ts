@@ -1,5 +1,6 @@
 import { isAddress, zeroAddress } from "viem";
 import { validateDexName, isPartnerIdFormat } from "../onboarding/dex-identity.js";
+import { validateAffiliateId } from "../onboarding/affiliate-id.js";
 import { isSpotFee } from "../onboarding/spot/spot-fee.js";
 import { validateBuilderFee } from "../onboarding/builder-fee.js";
 import { chainById } from "../../config/supported-chains.js";
@@ -21,7 +22,7 @@ export function normalizeWorkspaceEdit(value: unknown): WorkspaceEdit {
   const nameError = validateDexName(data.appName);
   if (nameError) throw new Error(nameError);
   const id = data.partnerId;
-  if (id !== id.trim() || (data.product === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(id) : id.length < 3 || id.length > 40 || !isPartnerIdFormat(id))) throw new Error("Enter a valid Partner ID.");
+  if (id !== id.trim() || (data.product === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(id) : !!validateAffiliateId(id) && !(id.length >= 3 && id.length <= 40 && isPartnerIdFormat(id)))) throw new Error(data.product === "spot" ? "Enter a valid Partner ID." : "Enter a valid Affiliate ID.");
   if (data.url !== data.url.trim() || validateDexUrl(data.url)) throw new Error("Enter a valid Website URL.");
   if (data.wallet !== data.wallet.trim() || !isAddress(data.wallet) || data.wallet.toLowerCase() === zeroAddress) throw new Error("Enter a valid non-zero fees wallet.");
   if (data.product === "spot" ? !isSpotFee(data.fee) : !!validateBuilderFee(data.fee)) throw new Error(data.product === "spot" ? "Choose a fee from 0% to 1%." : "Choose a platform fee from 0% to 0.1%.");

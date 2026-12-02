@@ -19,7 +19,7 @@ export function AdminRequestCard({ request, previous, approvedAt, onApprove, bus
 }) {
   const rows = request.kind === "spot"
     ? [...(partnerId ? [{ label: "Partner ID", value: partnerId }] : []), { label: "Fees wallet", value: request.feesWallet }, ...(request.dexUrl || previous ? [{ label: "DEX URL", value: request.dexUrl || "Not provided" }] : []), ...(request.tradingFeeTenthsBps === undefined ? [] : [{ label: "Trading fee", value: `${formatSpotFeePercent(request.tradingFeeTenthsBps)}%` }])]
-    : [{ label: "Partner ID", value: request.partnerId }, { label: "Network", value: request.chainIds.map(id => chainById(id)?.name ?? `Chain ${id}`).join(", ") },
+    : [{ label: request.affiliateId ? "Affiliate ID" : "Partner ID", value: request.affiliateId ?? request.partnerId }, { label: "Network", value: request.chainIds.map(id => chainById(id)?.name ?? `Chain ${id}`).join(", ") },
       { label: "Revenue wallet", value: request.revenueWallet }, ...(request.appUrl || previous ? [{ label: "DEX URL", value: request.appUrl || "Not provided" }] : []), ...(request.extraFeePercent === undefined ? [] : [{ label: "Additional fees", value: `${request.extraFeePercent}%` }])];
   return (
     <article className="rounded-2xl border border-(--edge) bg-(--surface) p-5 max-[480px]:p-4" aria-label={`${request.appName} ${request.kind} request`}>

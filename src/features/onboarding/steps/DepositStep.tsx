@@ -3,6 +3,7 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { DepositSummary } from "../components/DepositSummary";
+import { DepositProgressDialog } from "../components/DepositProgressDialog";
 import { useSetupSubmission } from "../hooks/useSetupSubmission";
 import { useOnboardingStore } from "../store";
 
@@ -23,6 +24,7 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
   return (
     <>
       <DepositSummary chainId={chainId} />
+      <DepositProgressDialog progress={submission.depositProgress} chainId={chainId} />
       <div className="mt-5 flex items-center gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button
@@ -43,11 +45,11 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
           disabled={controlsDisabled || (needsWallet && !openConnectModal)}
           aria-busy={submission.busy}
         >
-          {submission.busy && submission.phase === "sending" ? "Submit setup" : needsWallet ? "Connect wallet to submit" : "Submit setup"}
+          {submission.busy ? submission.phase === "sending" ? "Submitting setup…" : submission.phase === "connecting" ? "Connecting wallet…" : submission.phase : needsWallet ? "Connect wallet to deposit" : "Deposit and submit"}
           {submission.busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
         </Button>
       </div>
-      <span role="status" className="sr-only">{submission.busy ? submission.phase === "connecting" ? "Connecting your wallet." : "Submitting your setup." : ""}</span>
+      <span role="status" className="sr-only">{submission.busy ? submission.phase === "sending" ? "Submitting your setup." : submission.phase : ""}</span>
     </>
   );
 }

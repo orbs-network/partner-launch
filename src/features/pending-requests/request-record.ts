@@ -26,6 +26,9 @@ export interface SpotRequest extends RequestBase {
 export interface PerpsRequest extends RequestBase {
   kind: "perps";
   partnerId: string;
+  affiliateId?: string;
+  depositTxHash?: string;
+  depositChainId?: number;
   integrationMode?: "ui" | "api";
   appUrl?: string;
   appUrlVersion?: number;
@@ -68,14 +71,15 @@ export function readRequest(value: unknown): PendingRequest | null {
     ...(typeof row.partnerId === "string" ? { partnerId: row.partnerId } : {}),
     ...(typeof row.dexUrl === "string" && row.dexUrl.trim() ? { dexUrl: row.dexUrl.trim() } : {}),
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}) };
-  if (row.kind !== "perps" || !text(row.partnerId, 80) || !wallet(row.revenueWallet) ||
+  if (row.kind !== "perps" || !text(row.partnerId, 80) || (row.affiliateId !== undefined && (typeof row.affiliateId !== "string" || !/^[a-z0-9][a-z0-9_-]{0,29}$/.test(row.affiliateId))) || !wallet(row.revenueWallet) ||
+    (row.depositTxHash !== undefined && (typeof row.depositTxHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(row.depositTxHash) || !Number.isSafeInteger(row.depositChainId) || Number(row.depositChainId) <= 0)) ||
     !Array.isArray(row.chainIds) || !row.chainIds.length || row.chainIds.length > 30 ||
     !row.chainIds.every(id => Number.isSafeInteger(id) && id > 0) ||
     (row.integrationMode !== undefined && row.integrationMode !== "ui" && row.integrationMode !== "api") ||
     (row.appUrl !== undefined && (typeof row.appUrl !== "string" || !row.appUrl.trim() || !!validateDexUrl(row.appUrl))) ||
     (row.appUrlVersion !== undefined && (!Number.isSafeInteger(row.appUrlVersion) || (row.appUrlVersion as number) < 0)) ||
     (row.extraFeePercent !== undefined && (typeof row.extraFeePercent !== "string" || !/^0\.(?:0\d{2}|100)$/.test(row.extraFeePercent)))) return null;
-  return { ...base, kind: "perps", ...(typeof row.appUrlVersion === "number" ? { appUrlVersion: row.appUrlVersion } : {}), ...(typeof row.appUrl === "string" ? { appUrl: row.appUrl } : {}), ...(row.integrationMode === "ui" || row.integrationMode === "api" ? { integrationMode: row.integrationMode } : {}), partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
+  return { ...base, kind: "perps", ...(typeof row.affiliateId === "string" ? { affiliateId: row.affiliateId } : {}), ...(typeof row.depositTxHash === "string" && typeof row.depositChainId === "number" ? { depositTxHash: row.depositTxHash, depositChainId: row.depositChainId } : {}), ...(typeof row.appUrlVersion === "number" ? { appUrlVersion: row.appUrlVersion } : {}), ...(typeof row.appUrl === "string" ? { appUrl: row.appUrl } : {}), ...(row.integrationMode === "ui" || row.integrationMode === "api" ? { integrationMode: row.integrationMode } : {}), partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}),
     ...(row.extraFeePercent === undefined ? {} : { extraFeePercent: row.extraFeePercent as string }) };
 }

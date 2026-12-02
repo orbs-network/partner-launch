@@ -44,7 +44,7 @@ export function WizardNavigation({
             {continueLabel}
             {checkingPartner ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
         </Button>
-        <span role="status" className="sr-only">{checkingPartner ? "Checking Partner ID availability." : ""}</span>
+        <span role="status" className="sr-only">{checkingPartner ? "Checking affiliate ID availability." : ""}</span>
       </div>
     </footer>
   );

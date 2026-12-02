@@ -18,13 +18,16 @@ import { useFundingConnection } from "./useFundingConnection";
 import { useMountedRef } from "./useMountedRef";
 import { useStepBusy } from "./useStepBusy";
 import { fundingError } from "../funding";
+import { depositToTradingAccount, InsufficientDepositBalanceError, PERPS_DEPOSIT_AMOUNT, type DepositProgress } from "../perps-deposit";
+import { depositPreflightOptions } from "./useDepositPreflight";
 
 export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange: (busy: boolean) => void; onComplete: () => void }) {
   const config = useConfig();
   const queryClient = useQueryClient();
   const wallet = useAccount();
   const mounted = useMountedRef();
-  const [phase, setPhase] = useState<"sending" | null>(null);
+  const [phase, setPhase] = useState<string | null>(null);
+  const [depositProgress, setDepositProgress] = useState<DepositProgress | null>(null);
   const inFlight = useRef(false);
   const requestAttempt = useRef(createRequestAttempt());
   const delivered = useRef<{ scope: string; submittedAt: string } | null>(null);
@@ -35,10 +38,14 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
   }, []);
   const reportError = useCallback((cause: unknown) => {
     if (!mounted.current) return;
+    setDepositProgress(null);
     const message = fundingError(cause);
-    // Closing the wallet picker or rejecting the signature is a choice, not a failure: reset quietly.
-    if (!message.startsWith("Network switch cancelled.") && /reject|denied|cancelled|canceled/i.test(message)) {
-      if (attempt.current.id) toast.dismiss(attempt.current.id);
+    if (cause instanceof InsufficientDepositBalanceError) {
+      toast.error("Insufficient USDC balance", { id: attempt.current.id, description: message });
+      return;
+    }
+    if (/reject|denied|cancelled|canceled/i.test(message)) {
+      toast.error("Wallet request was cancelled", { id: attempt.current.id, description: "Please try again when you’re ready." });
       return;
     }
     toast.error(message.length > 220 ? "We couldn’t submit your setup. Please try again." : message, { id: attempt.current.id });
@@ -66,18 +73,27 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
       if (invalid) throw new Error(invalid);
       if (draft.termsAcceptedVersion !== TERMS_VERSION) throw new Error("Accept the terms before saving your setup.");
       const scope = `${expectedHash}:${address.toLowerCase()}:${draft.contact ?? ""}:${draft.integrationMode ?? "legacy"}:${draft.appUrl ?? ""}`;
+      if (mounted.current) setPhase("Checking your balance…");
+      const depositTxHash = await depositToTradingAccount({ config, chainId: selectedChain.id, payer: address, scope: draft.partnerName, assertCurrent,
+        getPreflight: () => queryClient.fetchQuery(depositPreflightOptions(config, selectedChain.id, address)), onProgress: progress => {
+        if (mounted.current) { setDepositProgress(progress); if (attempt.current.id) toast.dismiss(attempt.current.id); }
+      }, setPhase: message => {
+        if (mounted.current) setPhase(message);
+      } });
+      assertCurrent();
+      if (mounted.current) setDepositProgress(null);
       setPhase("sending");
       toast.loading("Sending your setup to the team…", { id: attempt.current.id });
       const delivery = delivered.current?.scope === scope ? delivered.current : await trackSetupSubmission(
         { product: "perps", ...perpsStoryDetails(draft), walletAddress: address },
-        () => submitPerps(draft, address, assertCurrent, requestAttempt.current(scope)));
+        () => submitPerps(draft, address, depositTxHash, assertCurrent, requestAttempt.current(scope)));
       delivered.current = { scope, submittedAt: delivery.submittedAt };
       void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
       assertCurrent();
       useOnboardingStore.getState().setSetupRequestReceipt({
         requestId: crypto.randomUUID(), partnerId: draft.partnerName, status: "pending-review", mock: true,
         transport: "local", setupHash: expectedHash, receivedAt: delivery.submittedAt,
-        notification: "telegram", verification: "unsigned", ownerWallet: address,
+        notification: "telegram", verification: "unsigned", ownerWallet: address, affiliateId: draft.partnerName,
       });
       assertCurrent();
     },
@@ -93,13 +109,14 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
     onError: async (cause) => {
       reportError(cause);
     },
-    onSettled: () => { inFlight.current = false; if (mounted.current) setPhase(null); },
+    onSettled: () => { inFlight.current = false; void queryClient.invalidateQueries({ queryKey: ["perps-deposit-preflight"] }); if (mounted.current) { setPhase(null); setDepositProgress(null); } },
   });
   const { awaitingConnection, requestFunding } = useFundingConnection({ operationInFlightRef: inFlight, onFunding: mutation.mutate, onError: reportError });
   const busy = mutation.isPending || awaitingConnection || wallet.status === "connecting" || wallet.status === "reconnecting";
   useStepBusy(busy, onBusyChange);
   return {
     busy,
+    depositProgress,
     phase: awaitingConnection || wallet.status === "connecting" || wallet.status === "reconnecting" ? "connecting" as const : phase,
     save: () => {
       if (inFlight.current) return;
@@ -107,8 +124,9 @@ export function useSetupSubmission({ onBusyChange, onComplete }: { onBusyChange:
       if (attempt.current.id) toast.dismiss(attempt.current.id);
       attempt.current = { id: `deposit-save-${toastPrefix}-${attempt.current.sequence + 1}`, sequence: attempt.current.sequence + 1, succeeded: false, hash: setupHash(draft) };
       inFlight.current = true;
+      setDepositProgress({ approvalRequired: false, step: "checking" });
       if (getAccount(config).status !== "connected") toast.loading("Connect your wallet to continue…", { id: attempt.current.id });
-      requestFunding({ revision: draft.revision, partnerId: draft.partnerName, amount: "0", modalSeen: false });
+      requestFunding({ revision: draft.revision, partnerId: draft.partnerName, amount: PERPS_DEPOSIT_AMOUNT, modalSeen: false });
     },
   };
 }

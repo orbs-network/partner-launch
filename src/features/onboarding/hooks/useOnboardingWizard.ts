@@ -3,6 +3,7 @@ import { useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { useOnboardingStore } from "../store";
 import { useChainCollateral } from "./useChainCollateral";
+import { useDepositPreflight } from "./useDepositPreflight";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
 import { clearPerpsRoute, perpsStepUrl } from "../perps-route";
@@ -30,6 +31,7 @@ import {
 export function useOnboardingWizard(externalBusy = false) {
   const draft = useOnboardingStore();
   useChainCollateral(!draft.completed && draft.chainIds.length === 1 ? draft.chainIds[0] : null);
+  useDepositPreflight(!draft.completed && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined);
   const config = useConfig();
   const [actionError, setActionError] = useState<{ message: string; revision: number } | null>(null);
   const dismissActionError = () => setActionError(null);
@@ -38,7 +40,7 @@ export function useOnboardingWizard(externalBusy = false) {
   // Keep fields neutral until the user attempts to continue.
   const [submitted, setSubmitted] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
-  const { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue } = usePartnerAvailability(navigate, setSubmitted);
+  const { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue } = usePartnerAvailability(navigate);
   const [showCompletion, setShowCompletion] = useState(draft.completed);
   // Set by Review's Edit links so Next (or a network choice) returns straight to Review.
   const [returnToReview, setReturnToReview] = useState(false);

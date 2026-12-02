@@ -28,7 +28,7 @@ function parseRows(value: unknown): ReviewRow[] {
     const details = row.details as Record<string, unknown>;
     const owners = [...new Set([...(typeof row.owner_wallet === "string" ? [row.owner_wallet.toLowerCase()] : []),
       ...(Array.isArray(details.ownerWallets) ? details.ownerWallets.filter((v): v is string => typeof v === "string").map(v => v.toLowerCase()) : [])])];
-    const build = (fields: Record<string, unknown>, status: unknown) => readRequest({ ...fields, id: row.id, kind: row.product, status, ownerWallets: owners,
+    const build = (fields: Record<string, unknown>, status: unknown) => readRequest({ ...fields, ...(row.product === "perps" && typeof fields.affiliateId === "string" ? { partnerId: "global" } : {}), id: row.id, kind: row.product, status, ownerWallets: owners,
       savedAt: row.created_at, notification: "telegram", ...(typeof fields.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(fields.builderFeeTenthsBps) } : {}) });
     const request = build(details, row.status);
     return request ? [{ request, ...(typeof row.approved_at === "string" ? { approvedAt: row.approved_at } : {}),

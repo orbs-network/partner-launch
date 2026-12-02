@@ -38,9 +38,9 @@ export const onboardingSteps = [
   },
   {
     id: "funding",
-    name: "Activation deposit",
-    title: "One-time activation deposit",
-    intro: "Review the deposit requirement for your Partner ID.",
+    name: "Deposit",
+    title: "Deposit to your trading account",
+    intro: "Deposit 100 USDC into your connected wallet’s Perps trading account before submitting your setup.",
   },
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
   { id: "app-url", name: "DEX URL", title: "Add your DEX URL", intro: "Enter your published DEX address, or skip this step and add it later in My workspaces." },

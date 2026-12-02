@@ -13,6 +13,7 @@ export interface SetupRequestReceipt {
   notification?: "telegram";
   verification?: "unsigned";
   ownerWallet?: Address;
+  affiliateId?: string;
 }
 
 /** Acknowledgement bound to the signed setup; local functions mark their transport. */
@@ -30,6 +31,7 @@ export function isSetupRequestReceipt(value: unknown, partnerId: string): value 
     (receipt.verification !== undefined && receipt.verification !== "unsigned") ||
     (receipt.verification === "unsigned" && (receipt.notification !== "telegram" || typeof receipt.ownerWallet !== "string" || !isAddress(receipt.ownerWallet) || receipt.ownerWallet.toLowerCase() === zeroAddress)) ||
     (receipt.verification !== "unsigned" && receipt.ownerWallet !== undefined) ||
+    (receipt.affiliateId !== undefined && (receipt.verification !== "unsigned" || receipt.affiliateId !== partnerId)) ||
     typeof receipt.receivedAt !== "string") return false;
   const time = Date.parse(receipt.receivedAt);
   return Number.isFinite(time) && new Date(time).toISOString() === receipt.receivedAt;

@@ -48,7 +48,7 @@ export class NotificationRequestError extends Error {
 
 export async function setupNotificationHandler(request: IncomingMessage, response: ServerResponse, options: {
   unavailable: string;
-  prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest };
+  prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } } | Promise<{ text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } }>;
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
@@ -84,10 +84,10 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     reply(tooLarge ? 413 : 400, { error: tooLarge ? "Request is too large." : "Send valid JSON." });
     return;
   }
-  let notification: { text: string; submittedAt: string; record?: NewSetupRequest };
-  try { notification = options.prepare(body); }
+  let notification: { text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } };
+  try { notification = await options.prepare(body); }
   catch (cause) {
-    reply(400, { error: cause instanceof Error ? cause.message : "Check your setup details." });
+    reply(cause instanceof NotificationRequestError ? cause.status : 400, { error: cause instanceof Error ? cause.message : "Check your setup details." });
     return;
   }
   const token = process.env.SPOT_TELEGRAM_BOT_TOKEN?.trim();
@@ -126,16 +126,30 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         reply(409, { code: notification.record.product === "spot" ? "spot_app_id_taken" : "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });
         return;
       }
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
+        reply(409, { code: "affiliate_id_taken", error: "This affiliate ID was just claimed. Go back to the DEX name step to choose the next available ID." });
+        return;
+      }
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {
+        reply(409, { error: "This deposit transaction has already been used for another setup." });
+        return;
+      }
       reply(503, { error: "Request storage is unavailable. Your details are kept here; please try again." });
       return;
     }
   }
   try {
-    const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
+    const attachment = notification.attachment;
+    const form = attachment ? new FormData() : undefined;
+    if (form && attachment) {
+      form.set("chat_id", chatId);
+      form.set("caption", notification.text.length <= 1024 ? notification.text : `${notification.text.slice(0, 950)}\nFull setup details are in the attachment.`);
+      form.set("document", new Blob([attachment.content], { type: "application/json" }), attachment.filename);
+    }
+    const upstream = await fetch(`https://api.telegram.org/bot${token}/${attachment ? "sendDocument" : "sendMessage"}`, {
+      method: "POST", ...(form ? {} : { headers: { "Content-Type": "application/json" } }),
       signal: AbortSignal.timeout(10_000), redirect: "error",
-      body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true },
-        text: notification.text }),
+      body: form ?? JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
     const result: unknown = await upstream.json();
     if (!upstream.ok || !isRecord(result) || result.ok !== true || !isRecord(result.result) ||

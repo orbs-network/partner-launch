@@ -16,7 +16,7 @@ export function WorkspacePreviewRow({ request, search, disabled, menu, visible, 
   const config = request.kind === "perps" ? registry : spot;
   const checking = config.eligible && !config.data && !config.isError;
   const unavailable = config.eligible && config.isError;
-  const approved = request.status === "ready" || request.status === "approved";
+  const approved = request.kind === "perps" && request.affiliateId ? registry.approved : request.status === "ready" || request.status === "approved";
   const label = active ? "Active" : approved ? "Approved" : "Pending";
   const ProductIcon = request.kind === "spot" ? ArrowLeftRight : Rocket;
   const link = <a href={workspaceHref(request, search)} aria-disabled={disabled || undefined} onClick={event => {

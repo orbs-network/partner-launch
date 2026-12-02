@@ -1,5 +1,5 @@
 import {
-  APP_URL_STEP, BUILD_UI_STEP, FUNDING_STEP, onboardingSteps, onboardingStepOrder, PARTNER_STEP, WELCOME_STEP, type StepProgress,
+  APP_URL_STEP, BUILD_UI_STEP, FUNDING_STEP, onboardingSteps, onboardingStepOrder, WELCOME_STEP, type StepProgress,
 } from "./onboarding-steps";
 import { validateDexUrl } from "@/lib/dex-url";
 import type { OnboardingDraft } from "./state/types";
@@ -29,7 +29,7 @@ export function launchProgress(draft: OnboardingDraft, busy: boolean): StepProgr
   const current = order.indexOf(draft.step);
   return order.map((target, position) => ({
     target,
-    name: target === BUILD_UI_STEP && draft.integrationMode === "api" ? "API prompt" : target === PARTNER_STEP && draft.launchPath === "api" ? "Partner ID" : onboardingSteps[target].name,
+    name: target === BUILD_UI_STEP && draft.integrationMode === "api" ? "API prompt" : onboardingSteps[target].name,
     active: target === draft.step,
     done: position < current && !getStepError(target, draft),
     disabled: busy || !(position <= current || order.slice(0, position).every((step) => !getStepError(step, draft))),

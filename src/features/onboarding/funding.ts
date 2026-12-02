@@ -17,18 +17,7 @@ export interface FundingTarget {
   hedger: Address;
 }
 
-export const depositAbi = [
-  {
-    type: "function",
-    name: "depositForAccount",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "accountId", type: "bytes32" },
-      { name: "amount", type: "uint256" },
-    ],
-    outputs: [],
-  },
-] as const;
+export { depositAbi } from "./perps-deposit-abi";
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

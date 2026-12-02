@@ -176,6 +176,7 @@ test("request repository protects status and requires delivery before approval",
     memory.public.none(await readFile("migrations/001_setup_requests.sql", "utf8"));
     memory.public.none(await readFile("migrations/002_request_wallet.sql", "utf8"));
     memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN partner_id text");
+    memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN affiliate_id text");
     memory.public.none("CREATE UNIQUE INDEX portal_partner_id_unique ON portal_setup_requests (product, lower(partner_id))");
     const { saveSetupRequest, partnerIdExists, markRequestDelivered, getRequestStatus, approveSetupRequest, listWalletRequests } = await server.ssrLoadModule("/server/request-repository.ts");
     const { readRequest } = await server.ssrLoadModule("/src/features/pending-requests/request-record.ts");
@@ -184,6 +185,10 @@ test("request repository protects status and requires delivery before approval",
     const id = crypto.randomUUID(), token = "a".repeat(64), admin = "0x0000000000000000000000000000000000000001";
     const coOwner = "0x0000000000000000000000000000000000000003";
     const networks = [{ id: 1, name: "Ethereum" }, { id: 42161, name: "Arbitrum One" }];
+    const emptyOwnerRequest = { id: crypto.randomUUID(), accessToken: token, product: "perps", partnerId: null, ownerWallet: admin, ownerWallets: [], details: { appName: "No extra owners", ownerWallets: [] } };
+    await saveSetupRequest(database, emptyOwnerRequest);
+    assert.equal("ownerWallets" in (await database.query("SELECT details FROM portal_setup_requests WHERE id = $1", [emptyOwnerRequest.id])).rows[0].details, false);
+    await saveSetupRequest(database, emptyOwnerRequest);
     const request = { id, accessToken: token, product: "spot", partnerId: "sampleDex", ownerWallet: admin, ownerWallets: [coOwner], details: { appName: "Sample Dex", feesWallet: admin, integrationMode: "ui", ownerWallets: [coOwner], contact: "private@example.com", spotNetworks: networks } };
     await saveSetupRequest(database, request);
     await saveSetupRequest(database, { ...request, details: { ...request.details, spotNetworks: [...networks, { id: 8453, name: "Base" }] } });
@@ -256,6 +261,7 @@ test("submission saves a delivered wallet request and retries do not resend", as
     memory.public.none(await readFile("migrations/001_setup_requests.sql", "utf8"));
     memory.public.none(await readFile("migrations/002_request_wallet.sql", "utf8"));
     memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN partner_id text");
+    memory.public.none("ALTER TABLE portal_setup_requests ADD COLUMN affiliate_id text");
     process.env.SPOT_TELEGRAM_BOT_TOKEN = "123:test_token"; process.env.SPOT_TELEGRAM_CHAT_ID = "123";
     let deliveries = 0;
     globalThis.fetch = async () => { deliveries++; return { ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) }; };
@@ -276,7 +282,7 @@ test("submission saves a delivered wallet request and retries do not resend", as
     assert.equal((await submit()).status, 200);
     assert.equal(deliveries, 1);
     const stored = await database.query("SELECT details FROM portal_setup_requests WHERE id=$1", [record.id]);
-    assert.deepEqual(stored.rows.map(row => row.details.deposit), [{ status: "assumed", amount: "100", token: "USDC" }]);
+    assert.equal("deposit" in stored.rows[0].details, false);
     const saved = await listWalletRequests(database, owner);
     assert.equal(saved.length, 1);
     assert.equal(saved[0].tradingFeeTenthsBps, 1000);
@@ -418,6 +424,7 @@ test("cancelling a partnership deletes only the selected workspace with a submis
     for (const [product, id] of Object.entries(ids)) {
       await database.query("INSERT INTO portal_setup_requests VALUES ($1,$2,'samePartner',$3,$4,now(),$5,$6)", [id, product, owner.address, product === "spot" ? "pending" : "approved", { appName: "Example" }, hash(secret)]);
     }
+    await database.query("ALTER TABLE portal_setup_requests ADD COLUMN affiliate_id text");
     await database.query("INSERT INTO portal_sessions VALUES ($1,$2,'wallet',$3)", [hash(session),owner.address,new Date(Date.now()+60000)]);
     async function cancel(product, id, signer, cookie = `portal_remove_${id}=${secret}`, proof, confirmationName = "Example") {
       const legacyTestIp = proof ? "cancel-legacy-test" : confirmationName === "example" ? "cancel-name-test" : "cancel-partnership-test";
@@ -438,7 +445,7 @@ test("cancelling a partnership deletes only the selected workspace with a submis
     assert.equal(await cancel("perps", ids.perps, owner, "portal_wallet_session=" + session), 200);
     assert.deepEqual((await database.query("SELECT id FROM portal_setup_requests")).rows, []);
     const legacyId = crypto.randomUUID();
-    await database.query("INSERT INTO portal_setup_requests VALUES ($1,'spot','legacyPartner',$2,'approved',now(),$3,$4)", [legacyId, owner.address, { appName: "Legacy" }, hash(secret)]);
+    await database.query("INSERT INTO portal_setup_requests (id,product,partner_id,owner_wallet,status,delivered_at,details,access_token_hash) VALUES ($1,'spot','legacyPartner',$2,'approved',now(),$3,$4)", [legacyId, owner.address, { appName: "Legacy" }, hash(secret)]);
     const fields = { address: owner.address, origin: "http://localhost:5173", signedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
     const proof = { ...fields, version: 1, signature: await owner.signMessage({ message: createLoginMessage(fields) }) };
     assert.equal(await cancel("spot", legacyId, owner, "", proof, "Legacy"), 200);

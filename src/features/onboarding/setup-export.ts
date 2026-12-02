@@ -18,8 +18,8 @@ export function createSetupExport(
     launchPath: draft.launchPath,
     displayName: draft.displayName,
     ...(draft.appUrl ? { appUrl: draft.appUrl } : {}),
-    platformName: draft.partnerName,
-    partnerId: draft.partnerName,
+    platformName: draft.displayName || draft.partnerName,
+    ...(draft.setupRequestReceipt?.affiliateId ? { affiliateId: draft.setupRequestReceipt.affiliateId } : { partnerId: draft.partnerName }),
     branding: { brandColor: draft.brandColor, logoDataUrl: draft.logoDataUrl },
     revenueWallet: draft.revenueWallet,
     ...(draft.builderFeeTenthsBps === undefined ? {

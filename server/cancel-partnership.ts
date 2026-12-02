@@ -32,13 +32,13 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         const deleted = await transaction.query(
           `DELETE FROM portal_setup_requests WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
            AND ($4::boolean OR access_token_hash = $5)
-           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 RETURNING partner_id, details`,
+           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 RETURNING partner_id, affiliate_id, details`,
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;
         const row = deleted.rows[0];
         if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");
         notification.text = [`${body.product === "spot" ? "Spot" : "Perps"} partnership cancellation`,
-          `DEX name: ${row.details.appName}`, `Partner ID: ${row.partner_id ?? row.details.partnerId ?? body.requestId}`,
+          `DEX name: ${row.details.appName}`, `${body.product === "spot" ? "Partner" : "Affiliate"} ID: ${body.product === "spot" ? row.partner_id ?? body.requestId : row.affiliate_id ?? body.requestId}`,
           `Workspace: ${body.requestId}`, `Owner wallet: ${owner}`].join("\n");
       } catch (error) {
         if (error instanceof NotificationRequestError) throw error;

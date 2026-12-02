@@ -18,9 +18,9 @@ test("display names support brands while IDs remain safe and compatible", async 
 
     const wallet = "0x0000000000000000000000000000000000000001";
     assert.equal(prepareSpotSetup({ ...emptySpotDraft(), integrationMode: "existing", appName: "1inch", feesWallet: wallet, policyAccepted: true }).appName, "1inch");
-    const request = preparePerpsRequest({ appName: "1inch", partnerId: generateAccountId("1inch"), ownerWallet: wallet,
+    const request = preparePerpsRequest({ appName: "1inch", affiliateId: generateAccountId("1inch"), ownerWallet: wallet,
       revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION });
-    assert.equal(request.partnerId, "1inch");
+    assert.equal(request.affiliateId, "1inch");
   } finally {
     await server.close();
   }
@@ -60,7 +60,7 @@ test("Perps integration choice persists without changing the app identity or sig
     assert.equal(sanitizeDraft(selectDraft({ ...draft, integrationMode: "api" })).integrationMode, "api");
     assert.equal(setupHash({ ...draft, integrationMode: "api" }), setupHash({ ...draft, integrationMode: "ui" }));
     const wallet = "0x0000000000000000000000000000000000000001";
-    const body = { appName: "Example", partnerId: "example", ownerWallet: wallet, revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", integrationMode: "api", policyAccepted: true, policyVersion: TERMS_VERSION };
+    const body = { appName: "Example", affiliateId: "example", ownerWallet: wallet, revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", integrationMode: "api", policyAccepted: true, policyVersion: TERMS_VERSION };
     assert.equal(preparePerpsRequest(body).integrationMode, "api");
     assert.throws(() => preparePerpsRequest({ ...body, integrationMode: "invalid" }));
     assert.equal(preparePerpsRequest({ ...body, integrationMode: undefined }).integrationMode, undefined);
@@ -99,7 +99,7 @@ test("optional Perps app URL survives drafts and does not rewrite signed data", 
     assert.equal(sanitizeDraft(selectDraft(draft)).appUrl, draft.appUrl);
     assert.equal(setupHash(draft), setupHash({ ...draft, appUrl: "https://other.example" }));
     const wallet = "0x0000000000000000000000000000000000000001";
-    const body = { appName: "Example", partnerId: "example", ownerWallet: wallet, revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION };
+    const body = { appName: "Example", affiliateId: "example", ownerWallet: wallet, revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION };
     assert.equal(preparePerpsRequest({ ...body, appUrl: "https://example.org" }).appUrl, "https://example.org");
     assert.equal(preparePerpsRequest(body).appUrl, undefined);
     assert.throws(() => preparePerpsRequest({ ...body, appUrl: "https://user:password@example.org" }));

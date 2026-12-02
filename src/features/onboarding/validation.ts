@@ -13,7 +13,8 @@ import { isFundingStepComplete } from "./placeholder-funding";
 import { isSetupSubmission } from "./setup-submission";
 import { hasSetupRequestReceipt } from "./setup-request-receipt";
 import { validateFeeCapBps, validateRevenueWallet } from "./revenue-settings";
-import { reservedPartnerNames, validateDexName, validatePartnerName } from "./dex-identity";
+import { validateDexName } from "./dex-identity";
+import { validateAffiliateId } from "./affiliate-id";
 import { validateCreatorShareBps } from "./creator-revenue";
 import { validateBuilderFee } from "./builder-fee";
 export { reservedPartnerNames, validatePartnerName } from "./dex-identity";
@@ -95,16 +96,9 @@ export function getStepError(
         return "Choose at least one network to continue.";
       break;
     case PARTNER_STEP: {
-      if (draft.launchPath === "api") return validatePartnerName(draft.partnerName) ?? validateContact(draft.contact ?? "");
-      // Check the name the user typed first, so an empty field reads "Enter a name…".
       const nameError = validateDexName(draft.displayName || draft.partnerName);
       if (nameError) return nameError;
-      const idError = validatePartnerName(draft.partnerName);
-      if (idError && draft.partnerName.length < 3)
-        return "Use a longer DEX name with letters or numbers.";
-      if (idError && reservedPartnerNames.has(draft.partnerName))
-        return "This name is reserved. Choose another DEX name.";
-      return idError ?? validateContact(draft.contact ?? "");
+      return validateAffiliateId(draft.partnerName) ?? validateContact(draft.contact ?? "");
     }
     case WEBSITES_STEP: // Reserved historical position; no current input or validation.
       break;

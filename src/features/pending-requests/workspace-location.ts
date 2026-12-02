@@ -2,7 +2,7 @@ import { generateSpotAppId } from "../onboarding/spot/app-id";
 import type { PendingRequest } from "./request-record";
 
 export function workspacePartnerId(request: PendingRequest): string {
-  return request.kind === "spot" ? request.partnerId ?? generateSpotAppId(request.appName) : request.partnerId;
+  return request.kind === "spot" ? request.partnerId ?? generateSpotAppId(request.appName) : request.affiliateId ?? request.partnerId;
 }
 
 export function workspaceHref(request: PendingRequest, search?: string): string {

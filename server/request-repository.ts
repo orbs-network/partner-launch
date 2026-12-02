@@ -1,4 +1,3 @@
-import { FUNDING_AMOUNT, FUNDING_TOKEN_SYMBOL } from "../src/config/funding.js";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 type Database = Pool | PoolClient;
@@ -10,7 +9,8 @@ export interface NewSetupRequest {
   details: Record<string, unknown>;
   ownerWallet?: string;
   ownerWallets?: string[];
-  partnerId: string;
+  partnerId: string | null;
+  affiliateId?: string;
 }
 
 function tokenHash(token: string): string {
@@ -34,10 +34,13 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
       else delete requestDetails.spotNetworks;
     }
   }
-  const details = { ...requestDetails, deposit: { status: "assumed", amount: FUNDING_AMOUNT, token: FUNDING_TOKEN_SYMBOL } };
+  // Older requests may already contain the empty array; retain retry compatibility.
+  const legacyDetails = { ...requestDetails };
+  if (Array.isArray(requestDetails.ownerWallets) && requestDetails.ownerWallets.length === 0) delete requestDetails.ownerWallets;
+  const details = requestDetails;
   const result = await database.query(
-    `INSERT INTO portal_setup_requests (id, product, access_token_hash, details, owner_wallet, partner_id)
-     VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+    `INSERT INTO portal_setup_requests (id, product, access_token_hash, details, owner_wallet, partner_id, affiliate_id)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $8)
      ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
      WHERE portal_setup_requests.product = EXCLUDED.product
        AND portal_setup_requests.access_token_hash = EXCLUDED.access_token_hash
@@ -46,8 +49,10 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
          (portal_setup_requests.owner_wallet IS NULL AND EXCLUDED.owner_wallet IS NULL))
        AND (portal_setup_requests.partner_id = EXCLUDED.partner_id OR
          (portal_setup_requests.partner_id IS NULL AND EXCLUDED.partner_id IS NULL))
+       AND (portal_setup_requests.affiliate_id = EXCLUDED.affiliate_id OR
+         (portal_setup_requests.affiliate_id IS NULL AND EXCLUDED.affiliate_id IS NULL))
      RETURNING id`,
-    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(requestDetails)],
+    [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(legacyDetails), request.affiliateId ?? null],
   );
   if (!result.rowCount) throw new Error("The request changed. Please start a new submission.");
 }
@@ -61,9 +66,9 @@ export async function partnerIdExists(database: Database, partnerId: string, pro
 /** Return only display fields for this authenticated owner, never private contact or token hashes. */
 export async function listWalletRequests(database: Pool, address: string) {
   const result = await database.query<{
-    id: string; product: "spot" | "perps"; details: Record<string, unknown>; status: string; created_at: Date; owner_wallet: string | null; partner_id: string | null;
+    id: string; product: "spot" | "perps"; details: Record<string, unknown>; status: string; created_at: Date; owner_wallet: string | null; partner_id: string | null; affiliate_id: string | null;
   }>(
-    `SELECT id, product, details, status, created_at, owner_wallet, partner_id FROM portal_setup_requests
+    `SELECT id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id FROM portal_setup_requests
      WHERE lower(owner_wallet) = lower($1) AND delivered_at IS NOT NULL AND status <> 'cancelled'
      ORDER BY created_at DESC`, [address],
   );
@@ -74,7 +79,8 @@ export async function listWalletRequests(database: Pool, address: string) {
       savedAt: new Date(row.created_at).toISOString(), ...(typeof details.workspaceVersion === "number" ? { workspaceVersion: details.workspaceVersion } : {}), ...(typeof details.approvalRevision === "number" ? { approvalRevision: details.approvalRevision } : {}), ...(details.pendingEdit ? { pendingEdit: details.pendingEdit } : {}), ownerWallets: [...new Set([...(row.owner_wallet ? [row.owner_wallet] : []),
         ...(Array.isArray(details.ownerWallets) ? details.ownerWallets.filter((value): value is string => typeof value === "string") : [])].map(value => value.toLowerCase()))],
       ...(row.product === "spot" ? { feesWallet: details.feesWallet, ...(details.spotNetworks !== undefined ? { spotNetworks: details.spotNetworks } : {}), ...(details.integrationMode === "ui" || details.integrationMode === "existing" ? { integrationMode: details.integrationMode } : {}), ...(typeof details.tradingFeeTenthsBps === "number" ? { tradingFeeTenthsBps: details.tradingFeeTenthsBps } : {}), ...(row.partner_id ? { partnerId: row.partner_id } : {}), ...(details.dexUrl ? { dexUrl: details.dexUrl } : {}) } : {
-        partnerId: details.partnerId, chainIds: details.chainIds, revenueWallet: details.revenueWallet,
+        ...(row.affiliate_id ? { affiliateId: row.affiliate_id } : {}), partnerId: row.affiliate_id ? "global" : typeof details.partnerId === "string" ? details.partnerId : row.partner_id ?? "global", chainIds: details.chainIds, revenueWallet: details.revenueWallet,
+        ...(typeof details.depositTxHash === "string" && Number.isSafeInteger(details.depositChainId) ? { depositTxHash: details.depositTxHash, depositChainId: details.depositChainId } : {}),
         ...(typeof details.appUrl === "string" && details.appUrl ? { appUrl: details.appUrl } : {}),
         appUrlVersion: Number.isSafeInteger(details.appUrlVersion) && Number(details.appUrlVersion) >= 0 ? details.appUrlVersion : 0,
         ...(details.integrationMode === "ui" || details.integrationMode === "api" ? { integrationMode: details.integrationMode } : {}),

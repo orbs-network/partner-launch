@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { FieldError } from "@/components/ui/field-error";
 import { validateContact, normalizeContact, MAX_CONTACT_LENGTH } from "@/lib/contact";
 import { validateDexUrl } from "@/lib/dex-url";
-import { validateDexName, isPartnerIdFormat } from "../onboarding/dex-identity";
+import { validateDexName } from "../onboarding/dex-identity";
+import { validateAffiliateId } from "../onboarding/affiliate-id";
 import { validateRevenueWallet } from "../onboarding/revenue-settings";
 import { Label } from "@/components/ui/label";
 import { FieldHelp } from "@/components/FieldHelp";
@@ -63,7 +64,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     (fee === null || initialFee === null ? draft.fee !== initialDraft.fee : fee !== initialFee);
   const errors: Partial<Record<keyof Draft, string>> = {
     appName: validateDexName(draft.appName), contact: validateContact(draft.contact),
-    partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : draft.partnerId.length < 3 || draft.partnerId.length > 40 || !isPartnerIdFormat(draft.partnerId)) ? "Enter a valid Partner ID." : undefined,
+    partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid ${request.kind === "spot" ? "Partner" : "Affiliate"} ID.` : undefined,
     url: draft.url !== draft.url.trim() ? "Remove spaces around the URL." : validateDexUrl(draft.url),
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
     chainId: request.kind === "perps" && !chainById(Number(draft.chainId)) ? "Choose a supported network." : undefined,
@@ -129,5 +130,5 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
 }
 
 function Field({ label, id, value, onChange, disabled, maxLength, placeholder, error }: { label: string; id: string; value: string; onChange: (value: string) => void; disabled: boolean; maxLength: number; placeholder?: string; error?: string }) {
-  return <div className="grid gap-2"><div className="flex items-center gap-1"><Label htmlFor={id} className="text-sm font-medium text-(--secondary-text)">{label}</Label>{label !== "Website URL" ? <FieldHelp label={label}>{label === "DEX name" ? "Choose your DEX’s name. Your Partner ID stays the same." : "Sent to the team with this update only, never stored in your workspace. Leave blank to keep your earlier contact."}</FieldHelp> : null}</div><Input id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} maxLength={maxLength} placeholder={placeholder} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><FieldError id={`${id}-error`} message={error} /></div>;
+  return <div className="grid gap-2"><div className="flex items-center gap-1"><Label htmlFor={id} className="text-sm font-medium text-(--secondary-text)">{label}</Label>{label !== "Website URL" ? <FieldHelp label={label}>{label === "DEX name" ? "Choose your DEX’s name. Its existing identifier stays the same." : "Sent to the team with this update only, never stored in your workspace. Leave blank to keep your earlier contact."}</FieldHelp> : null}</div><Input id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} maxLength={maxLength} placeholder={placeholder} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><FieldError id={`${id}-error`} message={error} /></div>;
 }

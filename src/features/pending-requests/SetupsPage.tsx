@@ -64,14 +64,6 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
     window.history.replaceState(window.history.state, "", `?${next.toString()}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
-  function select(id: string | null) {
-    const request = requests.find(item => item.id === id);
-    const next = new URLSearchParams(window.location.search);
-    if (request) { next.set("id", workspacePartnerId(request)); next.set("product", request.kind); }
-    else { next.delete("id"); next.delete("product"); }
-    window.history.replaceState(window.history.state, "", `?${next.toString()}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }
   const navigation = selected || (requestedId && loading) ? <div className="inline-flex max-w-full shrink-0 gap-2 border-b border-(--edge)" role="group" aria-label={selected ? `${selected.appName} sections` : "Workspace sections"}>
     {([["overview", "Overview", LayoutDashboard], ["analytics", "Analytics", BarChart3]] as const).map(([id, label, Icon]) => (
       <Button key={id} id={`workspace-section-${id}`} type="button" variant="ghost" size="sm" aria-pressed={section === id} disabled={cancelling} onClick={() => { update({ section: id === "overview" ? null : id }); requestAnimationFrame(() => document.getElementById(`workspace-section-${id}`)?.focus({ preventScroll: true })); }}
@@ -119,7 +111,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {section === "analytics"
                   ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />
-                  : <SetupDetail key={selected.id} request={selected} status={selectedReviewStatus} live={selectedStatus} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} onCancelled={() => { select(requests.find(item => item.id !== selected.id)?.id ?? null); headingRef.current?.focus(); }} />}
+                  : <SetupDetail key={selected.id} request={selected} status={selectedReviewStatus} live={selectedStatus} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
               </section>
             </div>
           )}
