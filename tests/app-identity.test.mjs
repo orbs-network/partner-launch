@@ -21,6 +21,12 @@ test("display names support brands while IDs remain safe and compatible", async 
     const request = preparePerpsRequest({ appName: "1inch", affiliateId: generateAccountId("1inch"), ownerWallet: wallet,
       revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION });
     assert.equal(request.affiliateId, "1inch");
+    assert.equal(preparePerpsRequest({ appName: "Brand Name", affiliateId: "my_chosen_id", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "my_chosen_id");
+    assert.equal(preparePerpsRequest({ appName: "abc", affiliateId: "abc", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "abc");
+    assert.equal(preparePerpsRequest({ appName: "x", affiliateId: "x", ownerWallet: wallet,
+      revenueWallet: wallet, chainIds: [137], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION }).affiliateId, "x");
   } finally {
     await server.close();
   }

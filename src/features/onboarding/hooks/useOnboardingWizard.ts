@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useConfig } from "wagmi";
+import { useAccount, useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { useOnboardingStore } from "../store";
-import { useChainCollateral } from "./useChainCollateral";
-import { useDepositPreflight } from "./useDepositPreflight";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
 import { clearPerpsRoute, perpsStepUrl } from "../perps-route";
@@ -14,6 +12,7 @@ import { launchProgress, launchStepOrder, needsUrlRecovery, nextLaunchStep, prev
 import { rememberCompletedSetup } from "../saved-setups";
 import { selectablePerpsChains } from "@/config/chains";
 import { usePartnerAvailability } from "./usePartnerAvailability";
+import { useConnectToContinue } from "./useConnectToContinue";
 import { withUrlScheme } from "@/lib/dex-url";
 import {
   APP_URL_STEP,
@@ -30,9 +29,8 @@ import {
 
 export function useOnboardingWizard(externalBusy = false) {
   const draft = useOnboardingStore();
-  useChainCollateral(!draft.completed && draft.chainIds.length === 1 ? draft.chainIds[0] : null);
-  useDepositPreflight(!draft.completed && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined);
   const config = useConfig();
+  const wallet = useAccount();
   const [actionError, setActionError] = useState<{ message: string; revision: number } | null>(null);
   const dismissActionError = () => setActionError(null);
   const showActionError = (message: string) => setActionError({ message, revision: useOnboardingStore.getState().revision });
@@ -40,6 +38,7 @@ export function useOnboardingWizard(externalBusy = false) {
   // Keep fields neutral until the user attempts to continue.
   const [submitted, setSubmitted] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const connection = useConnectToContinue(showActionError);
   const { checkingPartner, partnerCheck, partnerCheckInFlight, checkedPartnerRef, checkPartnerAndContinue } = usePartnerAvailability(navigate);
   const [showCompletion, setShowCompletion] = useState(draft.completed);
   // Set by Review's Edit links so Next (or a network choice) returns straight to Review.
@@ -47,24 +46,24 @@ export function useOnboardingWizard(externalBusy = false) {
   // Field to focus after an Edit link opens a step whose first field is a different one.
   const editFocusRef = useRef<string | null>(null);
   const returning = returnToReview && draft.step !== TERMS_STEP && draft.step !== FUNDING_STEP;
-  const busy = actionBusy || externalBusy || checkingPartner;
+  const busy = actionBusy || externalBusy || checkingPartner || connection.pending;
   const baseStep = steps[draft.step] ?? steps[0];
   const activeStep = draft.step === BUILD_UI_STEP && draft.integrationMode === "api"
     ? { ...baseStep, name: "API prompt", title: "Your API integration prompt", intro: "Use this prompt to integrate perpetual trading into your DEX or server." }
     : baseStep;
   const activeOrder = launchStepOrder(draft.integrationMode, needsUrlRecovery(draft));
-  const stepError = submitted
+  const stepError = (submitted
     ? draft.step === NETWORKS_STEP && draft.chainIds.length !== 1
       ? "Choose one network for this setup."
-      : getStepError(draft.step, draft) ?? (draft.step === PARTNER_STEP && partnerCheck?.id === draft.partnerName && partnerCheck.kind === "taken"
-        ? draft.launchPath === "api" ? "This Partner ID already exists. Choose another one." : "A DEX with this name already exists. Choose another DEX name." : "")
-    : "";
+      : getStepError(draft.step, draft) ?? ""
+    : "") || (draft.step === PARTNER_STEP && partnerCheck?.id === draft.partnerName
+      ? partnerCheck.kind === "taken" ? "This affiliate ID is already taken. Choose another one." : partnerCheck.kind === "existing" ? "Use the affiliate ID already associated with your wallet." : "" : "");
   const continueLabel =
     activeStep.id === "welcome"
       ? "Get started"
       : activeStep.id === "funding"
         ? "Submit setup"
-        : returning ? "Save changes" : activeStep.id === "networks" ? "Continue" : activeStep.id === "app-url" && !(draft.appUrl ?? "").trim() ? "Skip for now" : "Next";
+        : activeStep.id === "integration-choice" && connection.pending ? "Connecting wallet…" : activeStep.id === "integration-choice" && !wallet.isConnected ? "Connect wallet & continue" : returning ? "Save changes" : activeStep.id === "networks" ? "Continue" : activeStep.id === "app-url" && !(draft.appUrl ?? "").trim() ? "Skip for now" : "Next";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousStepRef = useRef(draft.step);
   const resetButtonRef = useRef<HTMLButtonElement>(null);
@@ -85,9 +84,21 @@ export function useOnboardingWizard(externalBusy = false) {
   useEffect(() => {
     if (draft.step === WELCOME_STEP) document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [draft.launchPath, draft.step]);
+  useEffect(() => {
+    const ready = connection.ready;
+    if (!ready || busy) return;
+    connection.clearReady();
+    const current = useOnboardingStore.getState();
+    const account = getAccount(config);
+    if (current.step === INTEGRATION_CHOICE_STEP && current.revision === ready.revision && current.integrationMode === ready.integrationMode && account.isConnected && account.address?.toLowerCase() === ready.address.toLowerCase()) navigate(ready.target);
+  });
   function navigate(step: number) {
     if (busy || partnerCheckInFlight.current || !activeOrder.includes(step)) return;
     const current = useOnboardingStore.getState();
+    if (current.step === INTEGRATION_CHOICE_STEP && stepOrder.indexOf(step) > stepOrder.indexOf(INTEGRATION_CHOICE_STEP) && !getAccount(config).isConnected) {
+      connection.connect(step, current.revision);
+      return;
+    }
     if (current.step === PARTNER_STEP && stepOrder.indexOf(step) > stepOrder.indexOf(PARTNER_STEP) &&
       (checkedPartnerRef.current?.id !== current.partnerName || checkedPartnerRef.current.revision !== current.revision)) {
       void checkPartnerAndContinue(current.partnerName, current.revision, current.contact ?? "", step);
@@ -225,6 +236,8 @@ export function useOnboardingWizard(externalBusy = false) {
     canContinue: !busy && (draft.step !== NETWORKS_STEP || (draft.chainIds.length === 1 && selectablePerpsChains.some(chain => chain.id === draft.chainIds[0]))),
     continueLabel,
     checkingPartner,
+    connectingWallet: connection.pending,
+    walletRestoring: (wallet.isConnecting || wallet.isReconnecting) && !connection.pending && !actionBusy && !checkingPartner,
     stepError,
     actionError: actionError?.revision === draft.revision ? actionError.message : "",
     partnerCheckUnavailable: draft.step === PARTNER_STEP && partnerCheck?.id === draft.partnerName && partnerCheck.kind === "unavailable",

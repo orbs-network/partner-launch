@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
@@ -13,6 +14,7 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
   onBusyChange: (busy: boolean) => void;
   onComplete: () => void;
 }) {
+  const actionRef = useRef<HTMLButtonElement>(null);
   const chainIds = useOnboardingStore((state) => state.chainIds);
   const chainId = chainIds.length === 1 ? chainIds[0] : null;
   const submission = useSetupSubmission({ onBusyChange, onComplete });
@@ -24,7 +26,7 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
   return (
     <>
       <DepositSummary chainId={chainId} />
-      <DepositProgressDialog progress={submission.depositProgress} chainId={chainId} />
+      <DepositProgressDialog progress={submission.depositProgress} open={submission.progressOpen} onClose={submission.closeProgress} returnFocusRef={actionRef} chainId={chainId} />
       <div className="mt-5 flex items-center gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button
@@ -39,13 +41,14 @@ export function DepositStep({ disabled, onBack, onBusyChange, onComplete }: {
           </Button>
         ) : null}
         <Button
+          ref={actionRef}
           type="button"
           className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
-          onClick={needsWallet ? openConnectModal : submission.save}
-          disabled={controlsDisabled || (needsWallet && !openConnectModal)}
+          onClick={submission.depositProgress ? submission.reopenProgress : needsWallet ? openConnectModal : () => submission.save()}
+          disabled={!submission.depositProgress && (controlsDisabled || (needsWallet && !openConnectModal))}
           aria-busy={submission.busy}
         >
-          {submission.busy ? submission.phase === "sending" ? "Submitting setup…" : submission.phase === "connecting" ? "Connecting wallet…" : submission.phase : needsWallet ? "Connect wallet to deposit" : "Deposit and submit"}
+          {submission.depositProgress && !submission.progressOpen ? "View deposit progress" : submission.busy ? submission.phase === "sending" ? "Submitting setup…" : submission.phase === "connecting" ? "Connecting wallet…" : submission.phase : needsWallet ? "Connect wallet to deposit" : "Deposit and submit"}
           {submission.busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
         </Button>
       </div>

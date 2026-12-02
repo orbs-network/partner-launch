@@ -13,7 +13,6 @@ import { isFundingStepComplete } from "./placeholder-funding";
 import { isSetupSubmission } from "./setup-submission";
 import { hasSetupRequestReceipt } from "./setup-request-receipt";
 import { validateFeeCapBps, validateRevenueWallet } from "./revenue-settings";
-import { validateDexName } from "./dex-identity";
 import { validateAffiliateId } from "./affiliate-id";
 import { validateCreatorShareBps } from "./creator-revenue";
 import { validateBuilderFee } from "./builder-fee";
@@ -96,8 +95,6 @@ export function getStepError(
         return "Choose at least one network to continue.";
       break;
     case PARTNER_STEP: {
-      const nameError = validateDexName(draft.displayName || draft.partnerName);
-      if (nameError) return nameError;
       return validateAffiliateId(draft.partnerName) ?? validateContact(draft.contact ?? "");
     }
     case WEBSITES_STEP: // Reserved historical position; no current input or validation.

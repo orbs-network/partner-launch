@@ -28,6 +28,8 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
   const memory = newDb();
   memory.public.registerFunction({ name: "length", args: [DataType.text], returns: DataType.integer, implementation: value => value.length });
   memory.public.registerFunction({ name: "jsonb_typeof", args: [DataType.jsonb], returns: DataType.text, implementation: value => Array.isArray(value) ? "array" : typeof value });
+  memory.public.registerFunction({ name: "hashtextextended", args: [DataType.text, DataType.integer], returns: DataType.integer, implementation: () => 1 });
+  memory.public.registerFunction({ name: "pg_advisory_xact_lock", args: [DataType.integer], returns: DataType.integer, implementation: () => 1 });
   const { Pool } = memory.adapters.createPg();
   const database = new Pool();
   const originalFetch = globalThis.fetch;
@@ -47,20 +49,26 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
     const body = { requestId: crypto.randomUUID(), accessToken: "a".repeat(64), appName: "Example", affiliateId: "example", ownerWallet: wallet, revenueWallet: wallet, chainIds: [42161], builderFeeTenthsBps: 0, launchPath: "creator", policyAccepted: true, policyVersion: TERMS_VERSION };
     let calls = 0, form;
     globalThis.fetch = async (url, options) => { calls++; assert.match(String(url), /sendDocument$/); form = options.body; return Response.json({ ok: true, result: { message_id: 123 } }); };
-    async function submit(payload, verifyReceipt) {
+    async function submit(payload, verifyReceipt, overrides = {}) {
       let status, result;
       const response = { setHeader() {}, getHeader() {}, writeHead(value) { status = value; return this; }, end(value) { result = JSON.parse(value); } };
-      await perpsSubmitHandler({ method: "POST", body: payload, headers: { host: "localhost:5173", origin: "http://localhost:5173", "content-type": "application/json" }, socket: { remoteAddress: `receipt-${crypto.randomUUID()}` } }, response, { database, verifyReceipt });
+      await perpsSubmitHandler({ method: "POST", body: payload, headers: { host: "localhost:5173", origin: "http://localhost:5173", "content-type": "application/json" }, socket: { remoteAddress: `receipt-${crypto.randomUUID()}` } }, response, { database, verifyReceipt, ...overrides });
       return { status, result };
     }
     assert.equal((await submit(body, async () => { throw new Error("should not fetch"); })).status, 400);
     assert.equal((await submit({ ...body, depositTxHash: hash }, async () => { throw new Error("missing"); })).status, 503);
     assert.equal(calls, 0);
     assert.equal((await database.query("SELECT count(*)::int AS count FROM portal_setup_requests")).rows[0].count, 0);
-    const verified = { status: "success", transactionHash: hash, logs: [{ logIndex: 1 }] };
+    const verified = { status: "success", transactionHash: hash, blockNumber: "12345", gasUsed: "50000", logs: [{ logIndex: 1 }] };
     const result = await submit({ ...body, depositTxHash: hash }, async (chain, owner, received) => { assert.equal(chain, 42161); assert.equal(owner, wallet); assert.equal(received, hash); return JSON.stringify(verified); });
     assert.equal(result.status, 200);
     assert.equal(calls, 1);
+    assert.equal((await submit({ ...body, depositTxHash: hash }, async () => JSON.stringify(verified))).status, 200);
+    assert.equal(calls, 1, "Retrying the same setup must not send another notification");
+    assert.match(form.get("caption"), /Deposit status: success/);
+    assert.match(form.get("caption"), /Deposit block: 12345/);
+    assert.match(form.get("caption"), /Deposit gas used: 50000/);
+    assert.match(form.get("caption"), new RegExp(`Deposit explorer: https://arbiscan.io/tx/${hash}`));
     assert.deepEqual(JSON.parse(await form.get("document").text()).receipt, verified);
     const saved = (await database.query("SELECT details FROM portal_setup_requests WHERE id = $1", [body.requestId])).rows[0].details;
     assert.equal(saved.depositTxHash, hash);
@@ -69,6 +77,9 @@ test("Perps submission requires a receipt, sends it only to Telegram, and stores
     const display = readRequest((await listWalletRequests(database, wallet))[0]);
     assert.equal(display.depositTxHash, hash);
     assert.equal(display.depositChainId, 42161);
+    const existing = { ...body, requestId: crypto.randomUUID(), affiliateId: "existing", reuseAffiliate: true };
+    assert.equal((await submit(existing)).status, 400, "Existing balance cannot bypass the deposit receipt");
+    assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.SPOT_TELEGRAM_BOT_TOKEN; else process.env.SPOT_TELEGRAM_BOT_TOKEN = originalToken;

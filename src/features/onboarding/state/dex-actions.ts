@@ -1,6 +1,5 @@
 import type { StoreApi } from "zustand";
 import { validateBrandColor, validateLogoDataUrl } from "../dex-identity";
-import { affiliateIdBase } from "../affiliate-id";
 import { validateCreatorShareBps } from "../creator-revenue";
 import { DEFAULT_FEE_CAP_BPS } from "../revenue-settings";
 import { retainDepositStepConfirmations } from "../deposit-step";
@@ -33,7 +32,7 @@ export function createDexActions(
     },
     setDexName(displayName) {
       const current = get();
-      const partnerName = affiliateIdBase(displayName);
+      const partnerName = displayName;
       const identityChanged = partnerName !== current.partnerName;
       if (
         (displayName === current.displayName && !identityChanged) ||

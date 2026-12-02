@@ -25,6 +25,7 @@ export function SetupSummary({ draft, onEdit, disabled = false, className }: {
   className?: string;
 }) {
   const builderFee = formatBuilderFeePercent(draft.builderFeeTenthsBps);
+  const hasSeparateName = !!draft.displayName && draft.displayName !== draft.partnerName;
   const feeValue = draft.builderFeeTenthsBps !== undefined
     ? builderFee ? `${builderFee}%` : "Not set"
     : draft.requestedCreatorShareBps == null ? "Not set" : `${formatCreatorSharePercent(draft.requestedCreatorShareBps)}%`;
@@ -32,14 +33,14 @@ export function SetupSummary({ draft, onEdit, disabled = false, className }: {
     <section className={cn("rounded-[20px] border border-(--edge) bg-(--control-bg) px-5 max-[720px]:px-4", className)} aria-label={onEdit ? "Setup review" : "Saved setup details"}>
       <div className="flex items-center justify-between gap-3 py-4">
         <div className="min-w-0 flex-1">
-          <span className={labelClass}>DEX name</span>
+          <span className={cn(labelClass, !hasSeparateName && "flex items-center")}>{hasSeparateName ? "DEX name" : <>Affiliate ID<FieldHelp label="Affiliate ID">{AFFILIATE_ID_HELP}</FieldHelp></>}</span>
           <strong className="block min-w-0 text-xl leading-snug font-semibold tracking-[-0.5px] wrap-anywhere text-(--text) max-[480px]:text-lg">{draft.displayName || draft.partnerName}</strong>
         </div>
-        {onEdit ? <Button variant="ghost" type="button" className={editClass} disabled={disabled} onClick={() => onEdit(PARTNER_STEP)} aria-label="Edit DEX name">
+        {onEdit ? <Button variant="ghost" type="button" className={editClass} disabled={disabled} onClick={() => onEdit(PARTNER_STEP)} aria-label="Edit affiliate ID">
           <Pencil size={13} aria-hidden="true" /> Edit
         </Button> : null}
       </div>
-      <div className={`${rowClass} items-center`}><dl className="m-0 grid min-w-0 flex-1 gap-1"><dt className="flex items-center text-[11px] text-(--muted)">Affiliate ID<FieldHelp label="Affiliate ID">{AFFILIATE_ID_HELP}</FieldHelp></dt><dd className="m-0 text-sm wrap-anywhere text-(--secondary-text)">{draft.partnerName}</dd></dl></div>
+      {hasSeparateName ? <div className={`${rowClass} items-center`}><dl className="m-0 grid min-w-0 flex-1 gap-1"><dt className="flex items-center text-[11px] text-(--muted)">Affiliate ID<FieldHelp label="Affiliate ID">{AFFILIATE_ID_HELP}</FieldHelp></dt><dd className="m-0 text-sm wrap-anywhere text-(--secondary-text)">{draft.partnerName}</dd></dl></div> : null}
       <div className={`${rowClass} items-center`}>
         <dl className="m-0 grid min-w-0 flex-1 gap-1.5"><dt className="text-[11px] text-(--muted)">Network</dt>
           <dd className="m-0"><ul className="m-0 flex min-w-0 max-w-full list-none flex-wrap gap-1.5 p-0" aria-label="Selected networks">

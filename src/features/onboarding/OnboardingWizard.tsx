@@ -11,6 +11,7 @@ import { WizardNavigation } from "./components/WizardNavigation";
 import { WizardStep } from "./components/WizardStep";
 import { WizardIntro } from "./components/WizardIntro";
 import { StartOverButton } from "./components/StartOverButton";
+import { PerpsWorkspaceGate } from "./components/PerpsWorkspaceGate";
 import { BUILD_UI_STEP, FUNDING_STEP, TERMS_STEP, WELCOME_STEP } from "./onboarding-steps";
 
 // The completion screen (share image, launch brief) is only needed at the end of setup.
@@ -43,6 +44,8 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     canContinue,
     continueLabel,
     checkingPartner,
+    connectingWallet,
+    walletRestoring,
     stepError,
     actionError,
     partnerCheckUnavailable,
@@ -78,7 +81,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
             <SetupComplete onSend={() => navigate(TERMS_STEP)} onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
           </Suspense>
         ) : (
-          <>
+          <PerpsWorkspaceGate enabled={step !== WELCOME_STEP && (!busy || walletRestoring)}>
             <Card
               role="region"
               className="block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl"
@@ -124,6 +127,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   canContinue={canContinue}
                   continueLabel={continueLabel}
                   checkingPartner={checkingPartner}
+                  connectingWallet={connectingWallet}
                   onBack={back}
                 /> : null}
               </div>
@@ -141,7 +145,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                 disabled={busy}
               />
             </div> : null}
-          </>
+          </PerpsWorkspaceGate>
         )}
       </main>
       <ConfirmDialog

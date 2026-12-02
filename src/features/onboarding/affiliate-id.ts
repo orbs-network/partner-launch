@@ -2,7 +2,7 @@
 export const MAX_AFFILIATE_ID_LENGTH = 30;
 
 export function validateAffiliateId(value: string): string | undefined {
-  if (!/^[a-z0-9][a-z0-9_-]{0,29}$/.test(value)) return "Enter a valid affiliate ID.";
+  if (!/^[a-z0-9][a-z0-9_-]{0,29}$/.test(value)) return "Use up to 30 lowercase letters, numbers, underscores or hyphens, starting with a letter or number.";
 }
 
 export function affiliateIdBase(appName: string): string {

@@ -1,4 +1,4 @@
-import { affiliateIdCandidate } from "../src/features/onboarding/affiliate-id.js";
+import { affiliateIdCandidate, validateAffiliateId } from "../src/features/onboarding/affiliate-id.js";
 import { validateDexName } from "../src/features/onboarding/dex-identity.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
@@ -54,11 +54,19 @@ export async function affiliateAvailabilityHandler(request: IncomingMessage, res
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
   if (request.method !== "GET") { response.setHeader("Allow", "GET"); response.writeHead(405).end(); return; }
-  const names = new URL(request.url ?? "/", "http://localhost").searchParams.getAll("name");
-  if (names.length !== 1 || validateDexName(names[0])) { response.writeHead(400).end(JSON.stringify({ error: "Enter a valid DEX name." })); return; }
+  const params = new URL(request.url ?? "/", "http://localhost").searchParams;
+  const names = params.getAll("name"), ids = params.getAll("id");
+  if (ids.length ? ids.length !== 1 || names.length !== 0 || !!validateAffiliateId(ids[0]) : names.length !== 1 || !!validateDexName(names[0])) { response.writeHead(400).end(JSON.stringify({ error: "Enter a valid affiliate ID." })); return; }
   if (!allowAttempt(request)) { response.writeHead(429).end(JSON.stringify({ error: "Too many attempts. Try again shortly." })); return; }
   try {
     const db = database ?? requestDatabase();
+    if (ids.length) {
+      const affiliateId = ids[0];
+      const existing = await db.query("SELECT 1 FROM portal_setup_requests WHERE product = 'perps' AND lower(affiliate_id) = lower($1) LIMIT 1", [affiliateId]);
+      const exists = !!existing.rowCount || await isReferralCodeTaken(affiliateId);
+      response.writeHead(200).end(JSON.stringify({ affiliateId, exists }));
+      return;
+    }
     const deadline = Date.now() + 10_000;
     const affiliateId = await findAvailableAffiliateId(names[0], async id => {
       if (Date.now() > deadline) throw new Error("Availability check timed out.");
@@ -78,8 +86,15 @@ export async function affiliateStatusHandler(request: IncomingMessage, response:
   if (ids.length !== 1 || !/^[a-z0-9][a-z0-9_-]{0,29}$/.test(ids[0])) { response.writeHead(400).end(JSON.stringify({ error: "Invalid affiliate ID." })); return; }
   if (websites.length > 1 || (websites.length && (!websites[0] || validateDexUrl(websites[0])))) { response.writeHead(400).end(JSON.stringify({ error: "Invalid website URL." })); return; }
   try {
+    // The origin probe and referral lookup are independent. Only require the probe
+    // result for a registered affiliate, preserving the unregistered response.
+    const corsCheck = websites[0] ? isCorsOriginAllowed(websites[0]).then(
+      allowed => ({ allowed }), error => ({ error }),
+    ) : undefined;
     const result = await referralCodeStatus(ids[0]);
-    const corsAllowed = result.registered && websites[0] ? await isCorsOriginAllowed(websites[0]) : false;
+    const corsResult = result.registered && corsCheck ? await corsCheck : undefined;
+    if (corsResult && "error" in corsResult) throw corsResult.error;
+    const corsAllowed = corsResult?.allowed ?? false;
     response.writeHead(200).end(JSON.stringify({ ...result, corsAllowed }));
   }
   catch { response.writeHead(503).end(JSON.stringify({ error: "Affiliate status is temporarily unavailable." })); }

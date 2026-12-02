@@ -14,9 +14,9 @@ export const onboardingSteps = [
   },
   {
     id: "partner",
-    name: "DEX name",
-    title: "Name your DEX",
-    intro: "Choose the name people will see in your DEX, and how our team can reach you.",
+    name: "Affiliate ID",
+    title: "Choose your affiliate ID",
+    intro: "Choose a unique affiliate ID for your DEX, and tell us how to reach you.",
   },
   {
     id: "websites",

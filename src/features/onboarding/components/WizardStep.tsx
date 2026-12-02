@@ -57,7 +57,7 @@ export function WizardStep({
     case "revenue":
       return <RevenueStep error={stepError} disabled={busy} onBusyChange={onBusyChange} />;
     case "terms":
-      return <ReviewStep error={stepError} onEdit={onEdit} disabled={busy} onBack={onBack} onContinue={onNext} />;
+      return <ReviewStep error={stepError} onEdit={onEdit} disabled={busy} onBack={onBack} onContinue={onNext} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
     case "funding":
       return <DepositStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
     default:

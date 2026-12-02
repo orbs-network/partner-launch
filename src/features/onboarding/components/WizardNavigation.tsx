@@ -8,6 +8,7 @@ export function WizardNavigation({
   canContinue,
   continueLabel,
   checkingPartner,
+  connectingWallet,
   onBack,
 }: {
   step: number;
@@ -15,6 +16,7 @@ export function WizardNavigation({
   canContinue: boolean;
   continueLabel: string;
   checkingPartner: boolean;
+  connectingWallet: boolean;
   onBack: () => void;
 }) {
   // Review and Deposit render their own navigation and guarded actions.
@@ -39,12 +41,12 @@ export function WizardNavigation({
             form="onboarding-step"
             type="submit"
             disabled={!canContinue}
-            aria-busy={checkingPartner}
+            aria-busy={checkingPartner || connectingWallet}
           >
             {continueLabel}
-            {checkingPartner ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
+            {checkingPartner || connectingWallet ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
         </Button>
-        <span role="status" className="sr-only">{checkingPartner ? "Checking affiliate ID availability." : ""}</span>
+        <span role="status" className="sr-only">{checkingPartner ? "Checking affiliate ID availability." : connectingWallet ? "Connecting wallet." : ""}</span>
       </div>
     </footer>
   );

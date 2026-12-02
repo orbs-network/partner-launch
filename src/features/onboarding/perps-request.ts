@@ -1,7 +1,7 @@
 import { validateDexUrl } from "../../lib/dex-url.js";
 import { chainById } from "../../config/supported-chains.js";
 import { validateDexName } from "./dex-identity.js";
-import { isAffiliateIdForName, validateAffiliateId } from "./affiliate-id.js";
+import { validateAffiliateId } from "./affiliate-id.js";
 import { validateRevenueWallet } from "./revenue-settings.js";
 import { validateBuilderFee } from "./builder-fee.js";
 import { isRecord, TERMS_VERSION } from "./terms-policy.js";
@@ -20,13 +20,12 @@ export function preparePerpsRequest(body: unknown) {
     (body.appUrl !== undefined && typeof body.appUrl !== "string") ||
     (body.ownerWallets !== undefined && !Array.isArray(body.ownerWallets)))
     throw new Error("Check your Perps details and accept the current policy.");
-  const nameError = validateDexName(body.appName);
+  const nameError = body.appName === body.affiliateId ? undefined : validateDexName(body.appName);
   const ownerError = validateRevenueWallet(body.ownerWallet) ? "Enter a valid, non-zero owner wallet address." : undefined;
   const error = (typeof body.appUrl === "string" ? validateDexUrl(body.appUrl) : undefined) ?? nameError ?? validateAffiliateId(body.affiliateId) ?? ownerError ?? validateRevenueWallet(body.revenueWallet)
     ?? validateBuilderFee(body.builderFeeTenthsBps) ?? (typeof body.contact === "string" ? validateContact(body.contact) : undefined)
     ?? validateOwnerWallets(body.ownerWallets ?? []);
   if (error) throw new Error(error);
-  if (!isAffiliateIdForName(body.appName, body.affiliateId)) throw new Error("The affiliate ID does not match this DEX name.");
   return { appName: body.appName.trim(), affiliateId: body.affiliateId, chainIds: [body.chainIds[0] as number],
     ownerWallet: body.ownerWallet, ownerWallets: normalizeOwnerWallets((body.ownerWallets ?? []) as string[]), revenueWallet: body.revenueWallet, builderFeeTenthsBps: body.builderFeeTenthsBps,
     launchPath: body.launchPath, ...(typeof body.appUrl === "string" && body.appUrl.trim() ? { appUrl: body.appUrl.trim() } : {}), ...(body.integrationMode ? { integrationMode: body.integrationMode } : {}), policyAccepted: true, policyVersion: TERMS_VERSION,

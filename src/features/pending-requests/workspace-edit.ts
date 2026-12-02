@@ -19,7 +19,7 @@ export function normalizeWorkspaceEdit(value: unknown): WorkspaceEdit {
     typeof data.url !== "string" || typeof data.wallet !== "string" || typeof data.fee !== "number" || (data.contact !== undefined && typeof data.contact !== "string") ||
     (data.integrationMode !== "ui" && data.integrationMode !== (data.product === "spot" ? "existing" : "api"))) throw new Error("Check your workspace details.");
   if (typeof data.contact === "string" && validateContact(data.contact)) throw new Error(validateContact(data.contact));
-  const nameError = validateDexName(data.appName);
+  const nameError = data.product === "perps" && data.appName === data.partnerId && !validateAffiliateId(data.partnerId) ? undefined : validateDexName(data.appName);
   if (nameError) throw new Error(nameError);
   const id = data.partnerId;
   if (id !== id.trim() || (data.product === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(id) : !!validateAffiliateId(id) && !(id.length >= 3 && id.length <= 40 && isPartnerIdFormat(id)))) throw new Error(data.product === "spot" ? "Enter a valid Partner ID." : "Enter a valid Affiliate ID.");

@@ -4,7 +4,6 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
-import { chainById, chainLogo } from "@/config/chains";
 import { useSearchLocation } from "@/hooks/useSearchLocation";
 import { cn } from "@/lib/utils";
 import { SetupDetail } from "./SetupDetail";
@@ -15,7 +14,9 @@ import { useWalletRequests } from "./wallet-requests-context";
 import { findWorkspace, workspacePartnerId } from "./workspace-location";
 import { WorkspacePreviewRow } from "./WorkspacePreviewRow";
 import { WorkspaceCardSkeleton } from "./WorkspaceCardSkeleton";
-import { WorkspaceStatusBadge } from "./WorkspaceStatusBadge";
+import { SetupHeader } from "./SetupHeader";
+import { SetupTimeline } from "./SetupTimeline";
+import { SetupPrimaryActions } from "./SetupActions";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
 
 /**
@@ -72,12 +73,9 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
       </Button>
     ))}
   </div> : null;
-  const heading = <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold tracking-[-0.3px] wrap-anywhere focus:outline-none max-[767px]:text-base">
-    {address && !loading && !error && selected ? <><span>{selected.appName}</span><span aria-hidden="true" className="text-(--muted)">·</span>{selected.kind === "perps" ? <><span>Perps</span><span aria-hidden="true" className="text-(--muted)">·</span>{selected.chainIds.map(id => {
-      const chain = chainById(id);
-      return <span key={id} className="inline-flex items-center gap-1.5">{chain ? <img src={chainLogo(id)} width={20} height={20} alt="" className="size-5 shrink-0 rounded-full object-contain" /> : null}{chain?.name ?? `Network ${id}`}</span>;
-    })}</> : <span>Spot</span>}{badgeStatus ? <WorkspaceStatusBadge status={badgeStatus} /> : null}</> : "My workspaces"}
-  </h1>;
+  const heading = address && !loading && !error && selected
+    ? <SetupHeader request={selected} headingRef={headingRef} actions={<SetupPrimaryActions request={selected} disabled={cancelling} onBusyChange={onCancelBusyChange} />} />
+    : <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold tracking-[-0.3px] focus:outline-none max-[767px]:text-base">My workspaces</h1>;
   const workspaceLoading = <div className="mt-5"><div className="mb-5">{navigation}</div><WorkspaceCardSkeleton label={reconnecting ? "Connecting your wallet" : "Loading workspace"} /></div>;
   return (
     <main id="main" className="mx-auto mt-8 mb-10 w-[min(900px,calc(100%-40px))] flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]">
@@ -106,8 +104,8 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
               <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button>
             </div>
           ) : (
-            <div className="mt-5">
-              {section !== "analytics" ? <div className="mb-5">{navigation}</div> : null}
+            <div className="mt-7 max-sm:mt-6">
+              {section !== "analytics" ? <><div className="mb-5">{navigation}</div><div className="mb-4"><SetupTimeline request={selected} status={badgeStatus} /></div></> : null}
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {section === "analytics"
                   ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />

@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { readRequest, type PendingRequest } from "./request-record";
-import { formatBuilderFeePercent } from "../onboarding/builder-fee";
+import { walletRequestsOptions } from "./wallet-requests-query";
 import { useAccount } from "wagmi";
 import { WalletRequestsContext } from "./wallet-requests-context";
 
@@ -10,20 +9,9 @@ export function WalletRequestsProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const address = account.isConnected ? account.address ?? null : null;
   const query = useQuery({
-    queryKey: ["wallet-requests", address?.toLowerCase()], enabled: !!address, retry: false, refetchInterval: 30_000,
-    queryFn: async () => {
-      const response = await fetch("/api/wallet-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your workspaces are temporarily unavailable.");
-      if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("Your workspaces could not be read.");
-      return body.requests.map((value: unknown) => {
-        if (!value || typeof value !== "object") return null;
-        const item = value as Record<string, unknown>;
-        return readRequest({ ...item, notification: "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
-      }).filter((value: PendingRequest | null): value is PendingRequest => !!value);
-    },
+    ...walletRequestsOptions(address ?? "0x0000000000000000000000000000000000000000"), enabled: !!address, retry: false, refetchInterval: 30_000,
   });
-  const value = useMemo(() => ({ requests: address ? query.data ?? [] : [], error: address ? query.error?.message ?? null : null, address,
+  const value = useMemo(() => ({ requests: address ? query.data?.requests ?? [] : [], hasPerpsWorkspace: !!address && !!query.data?.perpsIds.length, error: address ? query.error?.message ?? null : null, address,
     loading: !!address && query.isPending, refresh: () => { void client.invalidateQueries({ queryKey: ["wallet-requests"] }); } }), [address, query.data, query.error, query.isPending, client]);
   return <WalletRequestsContext.Provider value={value}>{children}</WalletRequestsContext.Provider>;
 }

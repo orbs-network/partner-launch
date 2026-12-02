@@ -22,26 +22,39 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
     async prepare(body) {
       const setup = preparePerpsRequest(body);
       if (!isRecord(body) || typeof body.requestId !== "string" || typeof body.accessToken !== "string") throw new Error("Check your submission and try again.");
-      if (typeof body.depositTxHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(body.depositTxHash)) throw new NotificationRequestError(400, "A confirmed deposit receipt is required before submitting your setup.");
-      const depositTxHash = body.depositTxHash.toLowerCase() as Hash;
       const chain = chainById(setup.chainIds[0])!;
-      let receipt: string;
-      try { receipt = await (options.verifyReceipt ?? verifyPerpsDepositReceipt)(chain.id, setup.ownerWallet as Address, depositTxHash); if (!receipt) throw new Error("Missing receipt"); }
-      catch { throw new NotificationRequestError(503, "The deposit receipt could not be verified. Check your transaction and try again."); }
+      if (body.depositTxHash !== undefined && (typeof body.depositTxHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(body.depositTxHash))) throw new NotificationRequestError(400, "Enter a valid deposit transaction.");
+      const depositTxHash = typeof body.depositTxHash === "string" && /^0x[0-9a-f]{64}$/i.test(body.depositTxHash) ? body.depositTxHash.toLowerCase() as Hash : undefined;
+      let receiptDetails: Record<string, unknown> | undefined;
+      if (depositTxHash) {
+        try {
+          const receipt = await (options.verifyReceipt ?? verifyPerpsDepositReceipt)(chain.id, setup.ownerWallet as Address, depositTxHash);
+          const parsed: unknown = JSON.parse(receipt);
+          if (!isRecord(parsed)) throw new Error("Invalid receipt");
+          receiptDetails = parsed;
+        } catch { throw new NotificationRequestError(503, "The deposit receipt could not be verified. Check your transaction and try again."); }
+      } else throw new NotificationRequestError(400, "A confirmed deposit receipt is required before submitting your setup.");
       const text = [
-        "New Perps setup request", `DEX name: ${setup.appName}`, `Affiliate ID: ${setup.affiliateId}`,
+        "New Perps setup request",
+        ...[
+          `Deposit transaction: ${depositTxHash}`,
+          `Deposit explorer: ${chain.blockExplorers.default.url.replace(/\/$/, "")}/tx/${depositTxHash}`,
+          ...(typeof receiptDetails?.status === "string" ? [`Deposit status: ${receiptDetails.status}`] : []),
+          ...(typeof receiptDetails?.blockNumber === "string" || typeof receiptDetails?.blockNumber === "number" ? [`Deposit block: ${receiptDetails.blockNumber}`] : []),
+          ...(typeof receiptDetails?.gasUsed === "string" || typeof receiptDetails?.gasUsed === "number" ? [`Deposit gas used: ${receiptDetails.gasUsed}`] : []),
+        ],
+        ...(setup.appName !== setup.affiliateId ? [`DEX name: ${setup.appName}`] : []), `Affiliate ID: ${setup.affiliateId}`,
         ...(setup.integrationMode ? [`Integration: ${setup.integrationMode === "ui" ? "Complete trading DEX" : "API integration"}`] : []),
         ...(setup.appUrl ? [`DEX URL: ${setup.appUrl}`] : []),
         `Network: ${chain.name} (${chain.id})`, `Owner wallet (unverified): ${setup.ownerWallet}`, `Revenue wallet: ${setup.revenueWallet}`,
         ...setup.ownerWallets.map(wallet => `Additional owner wallet (unverified): ${wallet}`),
         `Extra trading fee: ${formatBuilderFeePercent(setup.builderFeeTenthsBps)}%`,
-        `Deposit transaction: ${depositTxHash}`,
         `Contact: ${setup.contact ?? "Not provided"}`,
       ].join("\n");
       return { submittedAt: new Date().toISOString(), text,
-        attachment: { filename: `deposit-${depositTxHash}.json`, content: JSON.stringify({ setup: text, receipt: JSON.parse(receipt) }, null, 2) },
+        ...(depositTxHash ? { attachment: { filename: `deposit-${depositTxHash}.json`, content: JSON.stringify({ setup: text, receipt: receiptDetails }, null, 2) } } : {}),
         record: { id: body.requestId, accessToken: body.accessToken, product: "perps" as const,
-        ownerWallet: setup.ownerWallet, ownerWallets: setup.ownerWallets, partnerId: null, affiliateId: setup.affiliateId, details: { ...withoutContact(setup), depositTxHash, depositChainId: chain.id } } };
+        ownerWallet: setup.ownerWallet, ownerWallets: setup.ownerWallets, partnerId: null, affiliateId: setup.affiliateId, details: { ...withoutContact(setup), ...(depositTxHash ? { depositTxHash, depositChainId: chain.id } : {}) } } };
     },
   });
 }

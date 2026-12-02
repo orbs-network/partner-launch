@@ -15,6 +15,7 @@ test("four prompts preserve setup data, intent and safe authorization boundaries
     const build = createIntegrationPrompt({ partnerName: "example", displayName: "Example", portalOrigin: "https://portal.example/path" });
     assert.match(build, /VITE_PARTNER=global/);
     assert.match(build, /VITE_AFFILIATE_ID=example/);
+    assert.doesNotMatch(createIntegrationPrompt({ partnerName: "example", displayName: "example" }), /DEX name:/);
     assert.ok(build.indexOf("launch-bootstrap.html") < build.indexOf("clone https:"));
     assert.match(build, /check for symlinks/);
     assert.match(build, /design approval before publication/);

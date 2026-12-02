@@ -63,7 +63,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     normalizeContact(draft.contact) !== normalizeContact(initialDraft.contact) ||
     (fee === null || initialFee === null ? draft.fee !== initialDraft.fee : fee !== initialFee);
   const errors: Partial<Record<keyof Draft, string>> = {
-    appName: validateDexName(draft.appName), contact: validateContact(draft.contact),
+    appName: request.kind === "perps" && draft.appName === draft.partnerId && !validateAffiliateId(draft.partnerId) ? undefined : validateDexName(draft.appName), contact: validateContact(draft.contact),
     partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid ${request.kind === "spot" ? "Partner" : "Affiliate"} ID.` : undefined,
     url: draft.url !== draft.url.trim() ? "Remove spaces around the URL." : validateDexUrl(draft.url),
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
