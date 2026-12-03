@@ -80,7 +80,7 @@ All three notification endpoints reject cross-origin browser requests, non-JSON/
 
 Use Node.js 22.12 or a newer supported LTS release.
 
-This standalone project lives at `/Users/denis/Documents/projects/partner-portal` and supports both Spot and Perps. Create `.env.local` with `VITE_WALLETCONNECT_PROJECT_ID=your_walletconnect_project_id`, then run from this project root:
+This standalone project lives at `/Users/denis/Documents/projects/partner-portal` and supports both Spot and Perps. For a new checkout, copy [.env.example](.env.example) to `.env.local` and fill in your WalletConnect project ID and the settings for the services you use. Run from the project root:
 
 ```sh
 npm ci
@@ -298,7 +298,7 @@ The browser saves a signed wallet login in local storage for up to 12 hours. A s
 
 ## Environment configuration
 
-Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes from `VITE_WALLETCONNECT_PROJECT_ID` without a code fallback. Create the local env file directly with that setting. Public links and network definitions remain in code. Set the server-only `RPC_URL` to the RPCman gateway in `.env.local` and in Vercel; never use a public environment prefix. All `VITE_` values are public browser configuration; restart or rebuild after changes. Set the WalletConnect ID in Vercel for production; the deployment runner excludes local env files.
+Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes from `VITE_WALLETCONNECT_PROJECT_ID` without a code fallback. Public links and network definitions remain in code. Set the server-only `RPC_URL` to the RPCman gateway in `.env.local` and in Vercel; never use a public environment prefix. All `VITE_` values are public browser configuration; restart or rebuild after changes. Set the WalletConnect ID in Vercel for production; the deployment runner excludes local env files.
 
 | Variable | Purpose |
 | --- | --- |
