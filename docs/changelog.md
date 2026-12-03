@@ -4,6 +4,7 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-03 | Join words in generated Perps Affiliate IDs | `dex denis` generates `DEXDENIS`. If taken, numbered alternatives start at `DEXDENIS1`. Review still recognizes IDs saved in older drafts. |
 | 2026-12-03 | Declare the Telegram bot token for deployments | The environment template includes the server-only token name used by setup notifications so the deploy runner accepts it from the local environment file. |
 | 2026-12-03 | Specify Perps API affiliate attribution | The copied API prompt and quickstart describe checking the saved Affiliate ID, preserving existing wallet links and sending the code in a lane-bound, wallet-signed referral request. |
 | 2026-12-03 | Use .env.local for Vercel deployments | The deploy runner reads portal settings once and supplies the same values to the local production build and deployed functions. It checks RPC_URL before building and keeps env files outside staged source. |
