@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const sourcePaths = [
@@ -14,6 +15,18 @@ const sourcePaths = [
 
 function pageTitle(html) {
   return html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1].replace(/\s+/g, ' ').trim() ?? '';
+}
+
+async function readPortalEnv(root) {
+  const template = parseEnv(await readFile(path.join(root, '.env.example'), 'utf8'));
+  const local = parseEnv(await readFile(path.join(root, '.env.local'), 'utf8'));
+  const unknown = Object.keys(local).filter(key => !Object.hasOwn(template, key));
+  if (unknown.length) throw new Error(`Undeclared settings in .env.local: ${unknown.join(', ')}. Declare portal settings in .env.example before publishing them.`);
+  if (!URL.canParse(local.RPC_URL) || !['http:', 'https:'].includes(new URL(local.RPC_URL).protocol))
+    throw new Error('Set RPC_URL to an HTTP(S) gateway URL in .env.local before building.');
+
+  // An omitted optional setting must use the app default even if Vercel has an older value.
+  return Object.fromEntries(Object.keys(template).map(key => [key, local[key] ?? '']));
 }
 
 async function confirmProduction(target) {
@@ -50,7 +63,7 @@ export async function deployPartnerPortal(argv, {
   if (target.name !== 'partner-portal' || !/^prj_\w+$/.test(target.vercelProjectId) || !/^team_\w+$/.test(target.vercelOrgId))
     throw new Error('Invalid Partner Portal deployment target.');
   log(`Target: Partner Portal production | Project: ${target.vercelProjectId} | Org: ${target.vercelOrgId}`);
-  log(`Plan: production pull → ${argv.includes('--build-only') ? 'check' : 'configure and verify'} project root/Next.js preset → isolated Next.js build → ${argv.includes('--build-only') ? 'save local output' : 'prebuilt deploy → verify READY and deployed HTML → cleanup → logout'}.`);
+  log(`Plan: load portal settings from .env.local → production pull → ${argv.includes('--build-only') ? 'check' : 'configure and verify'} project root/Next.js preset → isolated Next.js build → ${argv.includes('--build-only') ? 'save local output' : 'prebuilt deploy with the same settings → verify READY and deployed HTML → cleanup → logout'}.`);
   if (argv.includes('--dry-run')) return;
   const buildOnly = argv.includes('--build-only');
   if (!buildOnly && !await confirm(target)) { log('Deployment cancelled.'); return; }
@@ -63,6 +76,8 @@ export async function deployPartnerPortal(argv, {
   commandEnv.VERCEL_ORG_ID = target.vercelOrgId;
   let failed = false;
   try {
+    const portalEnv = await readPortalEnv(root);
+    const appCommandEnv = { ...commandEnv, ...portalEnv };
     try {
       run('vercel', ['whoami', '--non-interactive'], { cwd: root, env: commandEnv, stdio: 'inherit' });
     } catch (error) {
@@ -83,8 +98,8 @@ export async function deployPartnerPortal(argv, {
         try { await cp(path.join(root, file), path.join(stage, file)); }
         catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
-      const vercel = (args, capture = false) => run('vercel', args, {
-        cwd: stage, env: commandEnv,
+      const vercel = (args, capture = false, childEnv = commandEnv) => run('vercel', args, {
+        cwd: stage, env: childEnv,
         ...(capture ? { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] } : { stdio: 'inherit' }),
       });
       const pullProject = async () => {
@@ -108,7 +123,7 @@ export async function deployPartnerPortal(argv, {
       }
       const expectedTitle = pageTitle(await readFile(path.join(stage, 'src/pages/_app.tsx'), 'utf8'));
       if (!expectedTitle) throw new Error('Partner Portal source page is missing its page title.');
-      vercel(['build', '--prod']);
+      vercel(['build', '--prod'], false, appCommandEnv);
       const output = path.join(stage, '.vercel/output');
       const config = JSON.parse(await readFile(path.join(output, 'config.json'), 'utf8'));
       const html = await readFile(path.join(stage, '.next/server/pages/index.html'), 'utf8');
@@ -122,7 +137,9 @@ export async function deployPartnerPortal(argv, {
         await cp(output, destination, { recursive: true });
         log(`Build saved to ${destination}; no deployment created.`);
       } else {
-        const published = JSON.parse(vercel(['deploy', '--prebuilt', '--prod', '--archive=tgz', '--yes', '--json'], true));
+        // With --env NAME, Vercel reads the value from the child environment.
+        const runtimeFlags = Object.keys(portalEnv).flatMap(key => ['--env', key]);
+        const published = JSON.parse(vercel(['deploy', '--prebuilt', '--prod', '--archive=tgz', '--yes', '--json', ...runtimeFlags], true, appCommandEnv));
         // Current CLI interactive and agent modes return different JSON envelopes.
         const deployment = published.deployment ?? published;
         if (typeof deployment.url !== 'string' || !/^dpl_\w+$/.test(deployment.id))

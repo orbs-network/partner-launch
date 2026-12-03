@@ -65,7 +65,7 @@ cd "$DPERPS_APP_DIR"</code></pre>
         <li>The partner handles browser signup, login and MFA. Never ask for passwords, access tokens, private keys, recovery phrases or onboarding signatures/proofs in chat. Keep them out of code, commits, logs, build output, notes and backups.</li>
         <li>Handle routine commands and technical choices yourself; ask only for missing undelegated choices, required account actions or costs outside the authorized scope.</li>
         <li>Do not sign wallet messages, approve tokens, transfer funds or perform financial actions. Use an empty wallet for an optional connection check, or skip it.</li>
-        <li>Keep the exact requested Partner ID and networks. Do not substitute another lane, invent contracts, fake discovery or market data, or treat a public website as trading activation. Use the skill’s real read-only coming-soon UI while activation is pending.</li>
+        <li>For a new Perps setup, use the fixed <code>global</code> trading lane and the numeric chain ID supplied by the portal. Configure the exact submitted referral code as <code>VITE_AFFILIATE_ID</code> in the DEX build environment. Verify that the checked-out frontend reads it before publishing. For an older workspace with a dedicated Partner ID, preserve its assigned lane. Use the skill’s real read-only coming-soon UI while activation is pending.</li>
       </ul>
 
       <h2>6. Hand off the address and return to the Portal</h2>

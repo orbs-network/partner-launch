@@ -5,24 +5,28 @@ import { useOnboardingStore } from "../store";
 import { usePromptClipboard } from "./usePromptClipboard";
 import type { OnboardingDraft } from "../state/types";
 
-export type PromptSetup = Pick<OnboardingDraft, "partnerName" | "chainIds" | "launchPath" | "displayName"> & Partial<Pick<OnboardingDraft, "setupRequestReceipt">>;
+export type PromptSetup = Pick<OnboardingDraft, "partnerName" | "chainIds" | "launchPath" | "displayName" | "setupRequestReceipt" | "affiliateSource"> & { affiliateId?: string };
 
 export function useIntegrationPrompt(draft?: PromptSetup, path?: OnboardingDraft["launchPath"]) {
   const partnerName = useOnboardingStore((state) => state.partnerName);
   const chainIds = useOnboardingStore((state) => state.chainIds);
   const launchPath = useOnboardingStore((state) => state.launchPath);
   const displayName = useOnboardingStore((state) => state.displayName);
+  const receipt = useOnboardingStore(state => state.setupRequestReceipt);
+  const affiliateSource = useOnboardingStore(state => state.affiliateSource);
   // Always subscribe in the same order; an explicit saved copy owns the handoff data.
-  const details = draft ?? { partnerName, chainIds, launchPath, displayName };
+  const details: PromptSetup = draft ?? { partnerName, chainIds, launchPath, displayName, setupRequestReceipt: receipt, affiliateSource };
+  const affiliateId = details.affiliateId ?? details.setupRequestReceipt?.affiliateId ?? (details.affiliateSource ? details.partnerName : undefined);
+  const legacyPartnerId = !affiliateId && (draft || details.setupRequestReceipt) ? details.partnerName : undefined;
   // The integration choice changes the instructions, never the submitted setup.
   const promptPath = path ?? details.launchPath;
-  const scope = JSON.stringify([promptPath, details.partnerName, details.displayName, details.chainIds, draft?.setupRequestReceipt?.requestId]);
+  const scope = JSON.stringify([promptPath, affiliateId, legacyPartnerId, details.displayName, details.chainIds, draft?.setupRequestReceipt?.requestId]);
   const [brandingChoice, setBrandingChoice] = useState({ scope, chosen: false });
   if (brandingChoice.scope !== scope) setBrandingChoice({ scope, chosen: false });
   const chooseBranding = promptPath !== "api" && brandingChoice.scope === scope && brandingChoice.chosen;
   const prompt = createIntegrationPrompt({
-    partnerName: details.partnerName,
-    networks: details.chainIds.flatMap((id) => chainById(id)?.name ?? []),
+    affiliateId, legacyPartnerId,
+    networks: details.chainIds.map(id => `${chainById(id)?.name ?? "Network"} (chain ID ${id})`),
     launchPath: promptPath,
     displayName: details.displayName,
     chooseBranding,

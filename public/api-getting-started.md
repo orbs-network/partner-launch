@@ -1,14 +1,20 @@
 # dPERPS API getting started
 
-Use dPERPS from your own application or service. A frontend fork or hosting project is not required for this path. Your portal setup is a request: confirm your assigned partner ID and activated networks with the team before integration.
+New portal integrations use the `global` Partner ID on the selected network. The Affiliate ID identifies the DEX for referral attribution.
 
-## Prepare your partner setup
+## Prepare your setup
 
-Start with **Set up perps**. Perps has one setup flow: App name → Networks → Earnings → Review setup → Deposit funds. Choose your app name and one network, then provide your revenue wallet and extra trading fee (0%–0.1%, in 0.001% steps, default 0%). There is no separate API setup choice on Welcome.
+Choose **Integrate the trading API** during Perps setup. On Review, reuse the connected wallet’s existing Affiliate ID or confirm the suggested code. After submission, copy the API integration prompt for the exact code and numeric chain ID. Use those values even when the code differs from the DEX name.
 
-The app name generates a requested Partner ID, which remains local until the team confirms it. The revenue wallet and extra fee are configuration requests, not API authentication or a configured payout route. Deposit funds requests one genuine wallet message signature for the mocked 100 USDC deposit step, current setup and terms; its local acknowledgement does not transfer funds or activate trading.
+## Send the Affiliate ID
 
-After submission, open **Add perps to your DEX with our API** for the official API guide, public client references and copyable integration prompt. The prompt uses your submitted Partner ID and selected network without modifying the signed setup. API integration can use your existing app or backend without hosting a new trading interface. Confirm partner/network activation with the team before going live.
+Use the saved Affiliate ID as `code` and the lane’s routing ID as `partnerId` (`global` for new setups). Send the lane headers on all three requests.
+
+1. Call `GET /api/v1/referrals/check/<code>?partnerId=<partnerId>`. Check the response’s `valid` flag. Skip self-referrals when `creatorAddress` matches the trading account wallet.
+2. Read `GET /api/v1/referrals/user/<user>?partnerId=<partnerId>` for that wallet. If it already has a `linkedCode`, preserve it.
+3. For an unlinked account whose owner consents, have the account wallet sign the lane’s EIP-712 `LinkReferralCode` message containing `partnerChainKeyHash`, `user`, `partnerId`, `code` and a fresh Unix timestamp in milliseconds. Send `partnerId`, `user`, `code`, `timestamp` and `signature` as JSON to `POST /api/v1/referrals/link`. Use the same values that the wallet signed.
+
+A successful link returns HTTP 201. If the result is uncertain, read the wallet’s referral summary before retrying. Subsequent orders use the normal order schema.
 
 ## Public implementation references
 
@@ -23,12 +29,12 @@ Read the current definitions before implementing requests; this quickstart does 
 
 ## Identify your partner and network
 
-The public client sends `X-Partner-ID`, `X-Chain-ID`, and `X-Partner-Chain-Key`. The combined key is the assigned partner ID, a colon, and the numeric chain ID. All three must describe the same activated partner-chain lane. A display name or a requested network is not proof that the lane is active.
+The public client sends `X-Partner-ID`, `X-Chain-ID`, and `X-Partner-Chain-Key`. For new portal setups the combined key is `global:<chainId>`. All three must describe the same activated partner-chain lane. A display name or a requested network is not proof that the lane is active.
 
-For a read-only connectivity check, replace both values below with those confirmed by the team:
+For a read-only connectivity check, enter the numeric chain ID from your setup.
 
 ```sh
-PARTNER_ID='YOUR_ASSIGNED_PARTNER_ID'
+PARTNER_ID='global'
 CHAIN_ID='YOUR_ACTIVATED_NUMERIC_CHAIN_ID'
 curl --fail-with-body 'https://perps-api.orbs.network/api/v1/markets' \
   -H "X-Partner-ID: $PARTNER_ID" \
@@ -38,11 +44,11 @@ curl --fail-with-body 'https://perps-api.orbs.network/api/v1/markets' \
 
 These public identifiers select a lane; they are not authentication secrets. Handle unsupported-partner, unavailable-network and service errors explicitly instead of falling back to another partner's configuration.
 
-If the team assigns an existing lane, use its existing Partner ID and matching chain configuration. Requesting your own partner through the portal is separate from using an already assigned, activated lane.
+Older workspaces with a separately assigned Partner ID should keep their confirmed lane and matching chain configuration. A legacy Partner ID alone supplies no referral code.
 
 ## Authentication and signing
 
-The portal confirmation covers the selected network, setup details and terms. That is onboarding evidence, not a trading API login signature. Implement the trading client's current terms/session login and action signing from the public reference. Wallet ownership, session authorization, EIP-712 domain, chain, partner scope, timestamps and request data must match. Never reuse a portal signature as an order or login credential.
+Implement the trading client's current terms/session login and action signing from the public reference. Wallet ownership, session authorization, EIP-712 domain, chain, partner scope, timestamps and request data must match. Never reuse a portal signature as an order or login credential.
 
 Keep wallet and session private keys out of frontend build variables, URLs, logs and shared setup files. A server integration still needs the correct authorized signatures; removing the browser does not remove protocol authentication. Use exact decimal strings and the current request types for quantities, prices and amounts. Do not infer numeric scales or copy display-rounded values into signed requests.
 
@@ -54,6 +60,6 @@ The public client signs a `WebSocketAuth` request and sends a `SUBSCRIBE` messag
 
 ## Activation and chain discovery
 
-Obtain activated network, contract and collateral configuration from the agreed public discovery boundary or the team. Do not guess addresses or copy another partner's lane. The public frontend currently has an explicitly temporary `global` chain-discovery fixture; selecting a new ID alone does not activate it. The requested revenue wallet, partner share and fee cap also remain pending team review.
+Obtain activated network, contract and collateral configuration from the agreed public discovery boundary or the team. Do not guess addresses or copy another partner's lane. Confirm the selected network is enabled in the global lane independently of referral registration. The requested revenue wallet, partner share and fee cap also remain pending team review.
 
 Report connectivity, authentication and order/stream checks separately. When something is unavailable, retain the exact public error and ask the team to confirm lane activation or access policy. Do not publish signatures, keys, private configuration or full wallet payloads in bug reports.

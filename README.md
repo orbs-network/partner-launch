@@ -121,11 +121,16 @@ Build-only does not change remote settings and reports the actual root/preset
 if they need configuration. `vercel.json` specifies the standalone `npm ci` install,
 build command, and Next.js framework preset. Activation status is a local mock function and needs no registry endpoint or rewrite. Authenticated analytics endpoints remain Node functions.
 
-The runner uses your Vercel CLI login, opening login if necessary, and snapshots
-current tracked and non-ignored source edits in a temporary directory. It excludes
-local `.env*`, dependencies, and cached builds. Set production
-`VITE_` values in Vercel; local `.env.local` files are not used by this command.
-`vercel pull` supplies the production environment. Server-only secrets stay in the deployment environment; local environment files are not staged.
+Copy `.env.example` to `.env.local` and fill in the values for the deployment.
+Both build-only and publish read portal settings from that file. An omitted optional
+setting uses the application default. Add new portal setting names to `.env.example`
+so the runner can identify which variables belong to the app.
+
+The runner uses your Vercel CLI login, pulls platform settings and builds a temporary
+snapshot of the current tracked and non-ignored source edits. It passes portal
+settings to the build process and supplies the same values to the published
+deployment through Vercel's runtime environment. The env file stays outside the
+source snapshot. Git and dashboard deployments use the Vercel project's own settings.
 
 Build validation compares the generated page title with the title in the staged
 source `src/pages/_app.tsx`, so branding changes do not invalidate correct output. Publishing
@@ -250,15 +255,15 @@ All new Perps completions include the AI launch prompt and a secondary **Add per
 
 Both AI prompt dialogs focus their headings and offer selectable instructions if clipboard access fails. The Perps ready-made UI flow asks the coding agent to request missing branding and get design approval; it no longer offers an automatic design-choice option. Prompts are copy-only: users paste them into their chosen assistant themselves.
 
-The Creator prompt is a short public brief with app name, exact requested Partner ID/networks, sanitized permanent folder, branding preference and a safe Portal-return URL. A configured actual activation contact is included only when present. Read the bundled public **launch-bootstrap.html** before Git/cloning; only safe folder reuse/official-checkout discovery and explicit AGENTS/partner-launch skill reads stay inline. Bootstrap carries no-admin Git/tooling, dependency preparation, preview/hosting order and account/security rules, and links to the maintained official skill.
+The Creator prompt is a short public brief with app name, submitted Affiliate ID and selected network, sanitized permanent folder, branding preference and a safe Portal-return URL. A configured actual activation contact is included only when present. Read the bundled public **launch-bootstrap.html** before Git/cloning; only safe folder reuse/official-checkout discovery and explicit AGENTS/partner-launch skill reads stay inline. Bootstrap carries no-admin Git/tooling, dependency preparation, preview/hosting order and account/security rules, and links to the maintained official skill.
 
 Every Creator variant says **Free hosting only**. The Perps UI prompt waits for design acceptance; silence is never approval. It requests a real branded preview before hosting, preserves existing addresses/sites, defers missing WalletConnect and keeps publication separate from activation. Browser-only signup/login/MFA, no-chat-secrets, current plan/terms checks and no financial actions remain in bootstrap and the official skill.
 
 The brief reports the published address and returns the creator to the original Portal tab. It does not instruct a website registration/update action. The Portal-return URL is general navigation, not a durable per-partner status record. HTTPS and HTTP loopback origins are accepted for this navigation URL; unsafe values fall back to the public Portal. Displaying/copying the prompt runs no commands or publication.
 
-The public frontend currently has temporary chain discovery for `global` only. A new requested ID needs team activation and the real discovery integration; an unavailable state must not be bypassed by copying another partner's contracts. Provider URLs are sufficient for previews; custom domains can follow later.
+The public frontend currently has temporary chain discovery for `global` only. Check referral registration and network activation separately; an unavailable state must not be bypassed by copying another partner's contracts. Provider URLs are sufficient for previews; custom domains can follow later.
 
-The unified completion offers **Launch your DEX in 2 minutes** (copy instructions on mobile), the official frontend link, collapsed read-only setup details, activation status and coming-soon sharing. Opening **Add perps to your DEX with our API** shows **Start your integration** inside the prompt modal, with [official API getting-started documentation](https://docs.orbs.com/perps/api), public client references, the selectable integration prompt and its copy action. The prompt includes the exact saved Partner ID/network values and keeps activation pending. The API option does not change setup metadata or require frontend hosting; existing API-marked records retain their prior API-only completion presentation. Optional public resource files remain bundled as [API getting started](public/api-getting-started.md), [launch guide](public/launch-guide.md), and the [resource index](public/integration-readme.md); they link to the repo-owned skill.
+The unified completion offers **Launch your DEX in 2 minutes** (copy instructions on mobile), the official frontend link, collapsed read-only setup details, activation status and coming-soon sharing. Opening **Add perps to your DEX with our API** shows **Start your integration** inside the prompt modal, with [official API getting-started documentation](https://docs.orbs.com/perps/api), public client references, the selectable integration prompt and its copy action. The prompt includes the submitted Affiliate ID and numeric chain ID (or the saved Partner ID for an older dedicated lane) and keeps activation pending. The API option does not change setup metadata or require frontend hosting; existing API-marked records retain their prior API-only completion presentation. Optional public resource files remain bundled as [API getting started](public/api-getting-started.md), [launch guide](public/launch-guide.md), and the [resource index](public/integration-readme.md); they link to the repo-owned skill.
 
 The assistant prompt includes the public project name, ID, selected networks, and asks the integrator to confirm UI branding separately. Saved/default portal colors do not become mandatory frontend instructions. Wallet addresses, signatures and embedded logo data stay out of assistant launch URLs. Provider accounts, local source and domains belong to the creator; preparing a handoff does not authorize unrelated deployment, financial actions or posting.
 
@@ -298,7 +303,7 @@ The browser saves a signed wallet login in local storage for up to 12 hours. A s
 
 ## Environment configuration
 
-Next.js reads `.env.local` on startup/build. The WalletConnect project ID comes from `VITE_WALLETCONNECT_PROJECT_ID` without a code fallback. Public links and network definitions remain in code. Set the server-only `RPC_URL` to the RPCman gateway in `.env.local` and in Vercel; never use a public environment prefix. All `VITE_` values are public browser configuration; restart or rebuild after changes. Set the WalletConnect ID in Vercel for production; the deployment runner excludes local env files.
+Next.js reads `.env.local` on startup and build. Set `RPC_URL` to the RPCman gateway and `VITE_WALLETCONNECT_PROJECT_ID` to the public WalletConnect project ID. The RPC credential stays server-side. The `VITE_` settings configure the browser bundle and require a rebuild after edits. Run `npm run deploy` to publish with the values from this file.
 
 | Variable | Purpose |
 | --- | --- |
