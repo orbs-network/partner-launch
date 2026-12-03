@@ -1,3 +1,6 @@
+import type { Address } from "viem";
+import { useMutation } from "@tanstack/react-query";
+import { withTimeout } from "../../lib/abort-signal.js";
 import { useRef, useState } from "react";
 import { LoaderCircle, Pencil } from "lucide-react";
 import { useConfig, useSignMessage } from "wagmi";
@@ -17,7 +20,6 @@ export function PerpsAppUrlEditor({ request, disabled, onBusyChange }: { request
   const [editing, setEditing] = useState(false);
   const [url, setUrl] = useState(request.appUrl ?? "");
   const [attempted, setAttempted] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
   const mounted = useMountedRef();
@@ -25,6 +27,20 @@ export function PerpsAppUrlEditor({ request, disabled, onBusyChange }: { request
   const { signMessageAsync } = useSignMessage();
   const { refresh } = useWalletRequests();
   const validation = !url.trim() ? "Enter your Website URL." : validateDexUrl(url);
+  const saveUrl = useMutation({
+    networkMode: "always", retry: false,
+    mutationFn: async ({ address, appUrl }: { address: Address; appUrl: string }) => {
+      const current = () => { const live = getAccount(config); return live.isConnected && live.address?.toLowerCase() === address.toLowerCase(); };
+      const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID(), requestId: request.id, appUrl, version: request.appUrlVersion ?? 0 };
+      const signature = await signMessageAsync({ account: address, message: appUrlMessage(details) });
+      if (!mounted.current || !current()) throw new Error("Your wallet changed. Try again.");
+      const response = await fetch("/api/perps-app-url", { method: "POST", headers: { "Content-Type": "application/json" }, signal: withTimeout(), body: JSON.stringify({ ...details, signature }) });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Couldn’t save the Website URL. Try again.");
+      if (!current()) throw new Error("Your wallet changed. Reconnect to check your setup.");
+    },
+  });
+  const busy = saveUrl.isPending;
   async function save() {
     if (inFlight.current) return;
     setAttempted(true);
@@ -32,22 +48,15 @@ export function PerpsAppUrlEditor({ request, disabled, onBusyChange }: { request
     const account = getAccount(config);
     if (!account.isConnected || !account.address) { setError("Connect the submitting wallet to update your Website URL."); return; }
     const address = account.address;
-    const current = () => { const live = getAccount(config); return live.isConnected && live.address?.toLowerCase() === address.toLowerCase(); };
-    inFlight.current = true; setBusy(true); onBusyChange(true); setError("");
+    inFlight.current = true; onBusyChange(true); setError("");
     try {
-      const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID(), requestId: request.id, appUrl: url.trim(), version: request.appUrlVersion ?? 0 };
-      const signature = await signMessageAsync({ account: address, message: appUrlMessage(details) });
-      if (!mounted.current || !current()) throw new Error("Your wallet changed. Try again.");
-      const response = await fetch("/api/perps-app-url", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000), body: JSON.stringify({ ...details, signature }) });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Couldn’t save the Website URL. Try again.");
-      if (!current()) throw new Error("Your wallet changed. Reconnect to check your setup.");
+      await saveUrl.mutateAsync({ address, appUrl: url.trim() });
       if (!mounted.current) return;
       refresh(); setEditing(false); setAttempted(false);
       toast.success("Website URL saved");
     } catch (cause) {
       if (mounted.current) setError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "Signature cancelled. Your Website URL was not changed.");
-    } finally { inFlight.current = false; onBusyChange(false); if (mounted.current) setBusy(false); }
+    } finally { inFlight.current = false; onBusyChange(false); }
   }
   return <section className="mt-4 rounded-2xl border border-(--edge) bg-(--surface) p-4" aria-labelledby="perps-app-url-heading">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="perps-app-url-heading" className="text-sm font-semibold">Website URL</h3>

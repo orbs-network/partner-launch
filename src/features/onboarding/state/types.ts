@@ -3,6 +3,8 @@ import type { SetupSubmission } from "../setup-submission";
 import type { SavedSetupRequestReceipt } from "../setup-request-receipt";
 import type { DepositStepConfirmation } from "../deposit-step";
 
+import type { DepositReceiptSummary, DepositReference } from "../deposit-receipt-summary";
+
 export interface Deposit {
   hash: `0x${string}`;
   status: "pending" | "confirmed" | "failed";
@@ -34,12 +36,13 @@ export interface OnboardingDraft {
   depositStepConfirmations?: DepositStepConfirmation[];
   perpsBalanceSkip?: { payer: `0x${string}`; chainId: number };
   perpsDepositScope?: string;
-  perpsDeposit?: { hash: `0x${string}`; payer: `0x${string}`; chainId: number };
+  perpsDeposit?: DepositReference & { receipt?: DepositReceiptSummary };
   step: number;
   launchPath: "creator" | "api" | null;
   /** Prompt preference; undefined on historical setups. */
   integrationMode?: "ui" | "api" | null;
   chainIds: number[];
+  networkSelectionPending?: boolean;
   /** The network currently being viewed in the funding step. */
   chainId: number | null;
   /** Human-facing DEX name; existing saved account IDs remain independent. */
@@ -51,6 +54,7 @@ export interface OnboardingDraft {
   ownerWallets?: string[];
   /** The partner name used by setup, funding targets, and exported configuration. */
   partnerName: string;
+  affiliateSource?: "generated" | "custom" | "wallet";
   brandColor: string;
   logoDataUrl: string;
   /** Requested payout wallet; the team activates it after reviewing setup. */
@@ -84,7 +88,7 @@ export interface OnboardingActions {
   setIntegrationMode: (mode: "ui" | "api") => void;
   setLaunchPath: (path: OnboardingDraft["launchPath"]) => void;
   toggleChain: (chainId: number) => void;
-  setChainIds: (chainIds: number[]) => void;
+  setChainIds: (chainIds: number[], options?: { waitForContinue: boolean }) => void;
   setActiveChainId: (chainId: number) => void;
   /** @deprecated Retained for compatibility with older draft consumers. */
   setDisplayName: (name: string) => void;
@@ -93,7 +97,7 @@ export interface OnboardingActions {
   setAppUrl: (url: string) => void;
   setBranding: (branding: { brandColor?: string; logoDataUrl?: string }) => void;
   setStep: (step: number) => void;
-  setPartnerName: (partnerName: string) => void;
+  setPartnerName: (partnerName: string, source?: OnboardingDraft["affiliateSource"], change?: "edit" | "lookup") => void;
   setRevenueWallet: (revenueWallet: string) => void;
   setFeeCapBps: (feeCapBps: number | null) => void;
   setRequestedCreatorShareBps: (requestedCreatorShareBps: number | null) => void;

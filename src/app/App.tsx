@@ -14,9 +14,10 @@ import type { DemoLogin } from "../features/login/hooks/useDemoLogin";
 import { useLoginConnection } from "../features/login/hooks/useLoginConnection";
 import { toast } from "sonner";
 import { getPendingDeposit, useOnboardingStore } from "../features/onboarding/store";
+import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { safeStorage } from "../features/onboarding/state/storage";
 import { SPOT_DRAFT_KEY } from "../features/onboarding/spot/spot-setup";
-import { PARTNER_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
+import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
 import { HomePage } from "../features/onboarding/HomePage";
 
 // The workspace is only reachable after wallet login; keep it out of the first download.
@@ -50,7 +51,7 @@ function PortalApp() {
       toast.error("Wait for the pending deposit to finish before starting a new setup.");
       return;
     }
-    safeStorage.removeItem(SPOT_DRAFT_KEY);
+    if (SPOT_ONBOARDING_ENABLED) safeStorage.removeItem(SPOT_DRAFT_KEY);
     useOnboardingStore.getState().reset();
     setShowHome(false);
     setSetupInstance(current => current + 1);
@@ -86,7 +87,7 @@ function PortalApp() {
       const draft = useOnboardingStore.getState();
       if (draft.step === WELCOME_STEP && !draft.completed) {
         if (!draft.launchPath) draft.setLaunchPath("creator");
-        useOnboardingStore.getState().setStep(PARTNER_STEP);
+        useOnboardingStore.getState().setStep(INTEGRATION_CHOICE_STEP);
       }
     }
     setShowHome(false);
@@ -142,7 +143,7 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
         <PageSkeleton label={auth.walletConnecting ? "Connecting your wallet" : "Restoring your session"} />
       </AppLayout>
     ) : view === "setup" ? (
-    <SetupRouter key={setupInstance} renderHeaderActions={header} notice={notice} externalBusy={walletBusy} onPendingRequests={onPendingRequests} />
+    <SetupRouter key={setupInstance} onStartPerps={() => onChooseProduct("perps")} renderHeaderActions={header} notice={notice} externalBusy={walletBusy} onPendingRequests={onPendingRequests} />
   ) : (
     <AppLayout headerActions={header()} notice={notice}>
       {auth.isLoggedIn && auth.session ? (

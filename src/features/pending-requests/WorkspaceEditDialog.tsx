@@ -1,3 +1,5 @@
+import type { Address } from "viem";
+import { useMutation } from "@tanstack/react-query";
 import { PERPS_PLATFORM_FEE_HELP, SPOT_PLATFORM_FEE_HELP } from "../onboarding/platform-fee-help";
 import { useRef, useState, type CSSProperties } from "react";
 import { CircleAlert, LoaderCircle, Pencil, Wallet } from "lucide-react";
@@ -49,7 +51,7 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
 
 function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { request: PendingRequest; focusUrl: boolean; onClose: () => void; onBusyChange: (value: boolean) => void }) {
   const [draft, setDraft] = useState(() => draftFor(request));
-  const [busy, setBusy] = useState(false); const [attempted, setAttempted] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const { signMessageAsync } = useSignMessage();
   const [initialDraft] = useState(() => draftFor(request));
@@ -71,6 +73,16 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
     chainId: request.kind === "perps" && !chainById(Number(draft.chainId)) ? "Choose a supported network." : undefined,
   };
+  const saveChanges = useMutation({
+    networkMode: "always", retry: false,
+    mutationFn: async ({ address, edit }: { address: Address; edit: WorkspaceEdit }) => {
+      const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your workspace."); };
+      const response = await postAsWallet("/api/workspace-edit", { requestId: request.id, version: baseVersion, edit }, address, signMessageAsync, assertCurrent);
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "Couldn’t submit your changes. Try again.");
+    },
+  });
+  const busy = saveChanges.isPending;
   async function submit() {
     if (inFlight.current || !changed) return;
     setAttempted(true);
@@ -90,17 +102,14 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     const account = getAccount(config);
     if (!account.isConnected || !account.address) { setSubmitError("Connect the wallet that owns this workspace to save changes."); return; }
     const address = account.address;
-    const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your workspace."); };
-    inFlight.current = true; setBusy(true); onBusyChange(true); setSubmitError("");
+    inFlight.current = true; onBusyChange(true); setSubmitError("");
     try {
-      const response = await postAsWallet("/api/workspace-edit", { requestId: request.id, version: baseVersion, edit }, address, signMessageAsync, assertCurrent);
-      const result: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "Couldn’t submit your changes. Try again.");
+      await saveChanges.mutateAsync({ address, edit });
       refresh(); if (mounted.current) onClose(); toast.success("Workspace updated", { description: "The team has your changes." });
     } catch (cause) {
       if (mounted.current) setSubmitError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "Signature cancelled. Your workspace was not changed.");
     }
-    finally { inFlight.current = false; onBusyChange(false); if (mounted.current) setBusy(false); }
+    finally { inFlight.current = false; onBusyChange(false); }
   }
   const chains = [...selectablePerpsChains];
   const historicalChain = chainById(Number(draft.chainId));

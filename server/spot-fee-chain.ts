@@ -1,5 +1,5 @@
-import { createPublicClient, erc20Abi, getAddress, http, isAddress, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, zeroAddress } from "viem";
-import { rpcUrl } from "./rpc-config.js";
+import { createPublicClient, erc20Abi, getAddress, isAddress, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, zeroAddress } from "viem";
+import { serverReadTransport } from "./rpc-read.js";
 import type { Hex, TransactionReceipt } from "viem";
 import { arbitrum } from "viem/chains";
 import { FUNDING_AMOUNT, FUNDING_TOKEN_ADDRESS, FUNDING_TOKEN_DECIMALS } from "../src/config/funding.js";
@@ -13,7 +13,7 @@ export function feeRecipient() {
 }
 
 function rpc() {
-  return createPublicClient({ chain: arbitrum, transport: http(rpcUrl(arbitrum.id), { timeout: 10000, retryCount: 0 }) });
+  return createPublicClient({ chain: arbitrum, transport: serverReadTransport(arbitrum) });
 }
 
 export async function nextFeeBlock() {

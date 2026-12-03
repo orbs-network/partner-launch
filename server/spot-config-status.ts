@@ -1,3 +1,5 @@
+import { readBoundedJson } from "./bounded-json.js";
+import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 const SOURCE = "https://raw.githubusercontent.com/orbs-network/spot/master/config.json";
@@ -24,19 +26,9 @@ export function spotConfigDexKeys(data: unknown): string[] {
 }
 
 async function loadSpotConfigDexKeys(): Promise<string[]> {
-    const upstream = await fetch(SOURCE, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (!upstream.ok || !upstream.body) throw new Error("Config unavailable");
-    const reader = upstream.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BYTES) { await reader.cancel(); throw new Error("Config too large"); }
-      chunks.push(value);
-    }
-    return spotConfigDexKeys(JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown);
+  const upstream = await fetch(SOURCE, { headers: { Accept: "application/json" }, cache: "no-store", signal: withTimeout() });
+  if (!upstream.ok) throw new Error("Config unavailable");
+  return spotConfigDexKeys(await readBoundedJson(upstream, MAX_BYTES));
 }
 
 // Share successful public configuration briefly; failed fetches are never cached.

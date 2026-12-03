@@ -9,13 +9,13 @@ const legacyStepIds = [
 
 /** Saved IDs survive reordering; drafts without one use the original order. */
 export function restoreStep(value: Record<string, unknown>): number {
-  const identified = value.stepId === "integration"
+  const identified = value.stepId === "integration" || value.stepId === "partner"
     ? TERMS_STEP
     : onboardingSteps.findIndex((step) => step.id === value.stepId);
   if (identified >= 0) return identified === WEBSITES_STEP ? REVENUE_STEP : identified === BUILD_UI_STEP ? TERMS_STEP : identified;
   if (typeof value.step !== "number" || !Number.isFinite(value.step)) return WELCOME_STEP;
   const index = Math.max(0, Math.min(legacyStepIds.length - 1, Math.trunc(value.step)));
-  const restored = legacyStepIds[index] === "integration"
+  const restored = legacyStepIds[index] === "integration" || legacyStepIds[index] === "partner"
     ? TERMS_STEP
     : onboardingSteps.findIndex((step) => step.id === legacyStepIds[index]);
   return restored === WEBSITES_STEP ? REVENUE_STEP : restored;

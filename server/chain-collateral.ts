@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createPublicClient, getAddress, http, isAddress, zeroAddress } from "viem";
+import { createPublicClient, getAddress, isAddress, zeroAddress } from "viem";
 import { chainById } from "../src/config/chains.js";
-import { rpcUrl } from "./rpc-config.js";
+import { serverReadTransport } from "./rpc-read.js";
 import { registryLanes } from "./partner-registry.js";
 
 const tokenAbi = [
@@ -26,7 +26,7 @@ export async function chainCollateralHandler(request: IncomingMessage, response:
     const address = getAddress(candidates[0].collateralAddress as string);
     const decimals = candidates[0].collateralDecimals as number;
     if (candidates.some(lane => (lane.collateralAddress as string).toLowerCase() !== address.toLowerCase() || lane.collateralDecimals !== decimals)) throw new Error("Conflicting collateral");
-    const client = createPublicClient({ chain, transport: http(rpcUrl(id), { timeout: 10000, retryCount: 0 }) });
+    const client = createPublicClient({ chain, transport: serverReadTransport(chain) });
     if (await client.getChainId() !== id) throw new Error("Wrong RPC network");
     const [symbol, actualDecimals] = await Promise.all([
       client.readContract({ address, abi: tokenAbi, functionName: "symbol" }),

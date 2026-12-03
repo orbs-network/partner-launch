@@ -32,25 +32,24 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     progress,
     headingRef,
     activeStep,
-    hasExistingAffiliate,
-    launchPath,
-    integrationMode,
     choosePath,
     selectNetwork,
     back,
     next,
     busy,
     onBusyChange,
+    submitting,
+    onSubmittingChange,
     onFundingConfirmed,
-    editFromReview,
     canContinue,
     continueLabel,
-    checkingPartner,
-    connectingWallet,
+    nextPending,
+    resolvingDepositStep,
+    checkingFunding,
+    depositCheck,
     walletRestoring,
     stepError,
     actionError,
-    partnerCheckUnavailable,
     resetButtonRef,
     openReset,
     resetOpen,
@@ -62,6 +61,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     if (step === TERMS_STEP || step === FUNDING_STEP) void loadSetupComplete();
   }, [step]);
   const storageAvailable = getStorageAvailable();
+  const loadingLabel = resolvingDepositStep ? "Checking deposit requirement" : undefined;
   return (
     <OnboardingLayout
       headerActions={renderHeaderActions?.(busy)}
@@ -71,7 +71,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
       // Signing the deposit confirmation connects the wallet, so setup never shows a second "Connect wallet".
       hideDisconnectedWallet={!showCompletion}
     >
-      <main id="main" className="mx-auto mt-[38px] mb-8 w-[min(640px,calc(100%-40px))] flex-1 min-[1500px]:mt-[50px] max-[767px]:mt-3 max-[767px]:mb-0 max-[767px]:flex max-[767px]:flex-col max-[720px]:w-[calc(100%-24px)] max-[370px]:w-[calc(100%-20px)]">
+      <main id="main" inert={submitting} aria-busy={submitting} className="aria-busy:opacity-70 mx-auto mt-[38px] mb-8 w-[min(640px,calc(100%-40px))] flex-1 min-[1500px]:mt-[50px] max-[767px]:mt-3 max-[767px]:mb-0 max-[767px]:flex max-[767px]:flex-col max-[720px]:w-[calc(100%-24px)] max-[370px]:w-[calc(100%-20px)]">
         {!storageAvailable && !showCompletion ? (
           <p className="mb-5 shrink-0 rounded-[15px] border border-(--warning-border) bg-(--warning-bg) px-4 py-3.5 text-[13px] text-(--warning-text)" role="alert">
             We can’t save progress in this browser. Keep this tab open until
@@ -80,11 +80,11 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
         ) : null}
         {showCompletion ? (
           <Suspense fallback={<ContentSkeleton label="Loading setup details" />}>
-            <SetupComplete onSend={() => navigate(TERMS_STEP)} onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
+            <SetupComplete onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
           </Suspense>
         ) : (
-          <PerpsWorkspaceGate enabled={step !== WELCOME_STEP && (!busy || walletRestoring)}>
-            <Card
+          <PerpsWorkspaceGate enabled={step !== WELCOME_STEP && (!busy || walletRestoring || nextPending)}>
+            {loadingLabel ? <ContentSkeleton label={loadingLabel} /> : <Card
               role="region"
               className="block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl"
               aria-label="Partner setup"
@@ -95,7 +95,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                 onNavigate={navigate}
               /> : null}
               <div key={step}>
-                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} title={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Partner ID" : activeStep.title} intro={launchPath === "api" && activeStep.id === "partner" && !hasExistingAffiliate ? "Enter the Partner ID your integration will use." : activeStep.intro} headingRef={headingRef} contactOnly={integrationMode === "api"} /> : null}
+                {step !== WELCOME_STEP ? <WizardIntro {...activeStep} headingRef={headingRef} /> : null}
                 <form
                   id="onboarding-step"
                   className={`px-8 max-[720px]:px-[21px] max-[370px]:px-[17px] ${step === BUILD_UI_STEP ? "pt-4 pb-3 max-[720px]:pt-3 max-[720px]:pb-2" : "pt-[27px] pb-6 max-[720px]:pt-[23px] max-[720px]:pb-[18px]"}`}
@@ -110,12 +110,12 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   <WizardStep
                     step={step}
                     busy={busy}
+                    checkingFunding={checkingFunding}
+                    depositCheck={depositCheck}
                     stepError={stepError}
-                    partnerCheckUnavailable={partnerCheckUnavailable}
                     onBack={back}
-                    onNext={next}
                     onBusyChange={onBusyChange}
-                    onEdit={editFromReview}
+                    onSubmittingChange={onSubmittingChange}
                     onSelectNetwork={selectNetwork}
                     onFundingConfirmed={onFundingConfirmed}
                     onCreator={() => choosePath("creator")}
@@ -128,13 +128,12 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   busy={busy}
                   canContinue={canContinue}
                   continueLabel={continueLabel}
-                  checkingPartner={checkingPartner}
-                  connectingWallet={connectingWallet}
+                  nextPending={nextPending}
                   onBack={back}
                 /> : null}
               </div>
-            </Card>
-            {step !== WELCOME_STEP ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
+            </Card>}
+            {step !== WELCOME_STEP && !loadingLabel ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
               <span className="flex items-center gap-1.5 text-[13px] leading-normal text-(--muted) max-[720px]:max-w-[230px] max-[720px]:leading-[1.5] max-[370px]:max-w-[180px]">
                 <Check size={14} className="text-(--icon-accent)" aria-hidden="true" />
                 {storageAvailable

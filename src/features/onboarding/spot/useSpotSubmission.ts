@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { toast } from "sonner";
+import { walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
@@ -29,7 +30,13 @@ export function useSpotSubmission(
   const delivered = useRef<{ scope: string; snapshot: SpotSetupSnapshot } | null>(null);
   const submissionToast = useRef<{ id: string | number; succeeded: boolean } | null>(null);
   const [saved, setSaved] = useState<SpotSetupSnapshot | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const submission = useMutation({
+    networkMode: "always",
+    retry: false,
+    mutationFn: ({ draft, ownerWallet, scope }: { draft: SpotDraft; ownerWallet: string; scope: string }) =>
+      trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet },
+        () => submitSpot(draft, ownerWallet, requestAttempt.current(scope))),
+  });
   useEffect(() => () => {
     const current = submissionToast.current;
     if (current && !current.succeeded) toast.dismiss(current.id);
@@ -54,7 +61,6 @@ export function useSpotSubmission(
       return;
     }
     inFlightRef.current = true;
-    setSubmitting(true);
     dismissSaveError();
     const ownerWallet = account.address;
     const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}`;
@@ -62,11 +68,14 @@ export function useSpotSubmission(
     submissionToast.current = attempt;
     try {
       // A storage-only retry in this mounted form must not send the message again.
-      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await trackSetupSubmission(
-        { product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet }, () => submitSpot(draft, ownerWallet, requestAttempt.current(scope)));
+      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, scope });
+      void queryClient.invalidateQueries({ queryKey: walletRequestsOptions(ownerWallet).queryKey });
       if (!mounted.current) return;
       delivered.current = { scope, snapshot };
-      void queryClient.invalidateQueries({ queryKey: ["wallet-requests"] });
+      const live = getAccount(config);
+      if (!live.isConnected || live.address?.toLowerCase() !== ownerWallet.toLowerCase()) {
+        throw new Error("Your Spot setup was submitted. Reconnect the wallet you used to view its confirmation.");
+      }
       setSaved(snapshot);
       if (window.location.pathname !== "/setups") {
         const url = new URL(window.location.href);
@@ -88,8 +97,7 @@ export function useSpotSubmission(
         { id: attempt.id, duration: 6000, dismissible: true, closeButton: true });
     } finally {
       inFlightRef.current = false;
-      if (mounted.current) setSubmitting(false);
     }
   }
-  return { saved, submitting, submit, dismissSaveError, resetSubmission };
+  return { saved, submitting: submission.isPending, submit, dismissSaveError, resetSubmission };
 }

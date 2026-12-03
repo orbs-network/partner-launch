@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import { isAddress, zeroAddress, type Address } from "viem";
 
 export interface Collateral { chainId: number; symbol: "USDC" | "USDT"; address: Address; decimals: number }
@@ -12,7 +13,7 @@ export function sameCollateral(a: Collateral, b: Collateral): boolean {
   return a.chainId === b.chainId && a.symbol === b.symbol && a.address.toLowerCase() === b.address.toLowerCase() && a.decimals === b.decimals;
 }
 export async function fetchCollateral(chainId: number, signal?: AbortSignal): Promise<Collateral> {
-  const response = await fetch(`/api/chain-collateral?chainId=${chainId}`, { cache: "no-store", signal });
+  const response = await fetch(`/api/chain-collateral?chainId=${chainId}`, { cache: "no-store", signal: withTimeout(signal) });
   if (!response.ok) throw new Error("Collateral is unavailable for this network. Please try again.");
   const data: unknown = await response.json();
   if (!isCollateral(data) || data.chainId !== chainId) throw new Error("Collateral could not be verified. Please try again.");

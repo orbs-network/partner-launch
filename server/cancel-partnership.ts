@@ -24,14 +24,14 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         const db = database ?? requestDatabase();
         const token = removalToken(incoming, body.requestId);
         const owner = body.address.toLowerCase();
-        const session = await authenticateWallet(incoming, response, body.proof, "wallet", db);
+        const session = await authenticateWallet(incoming, body.proof);
         const ownerSession = session?.toLowerCase() === owner;
         if (!token && !ownerSession) throw new NotificationRequestError(401, "Sign in with the owner wallet, then try cancelling again.");
         transaction = await db.connect();
         await transaction.query("BEGIN");
         const deleted = await transaction.query(
-          `UPDATE portal_setup_requests SET status = 'cancelled' WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
-           AND ($4::boolean OR access_token_hash = $5)
+          `UPDATE portal_setup_requests SET status = 'cancelled', approved_at = NULL, approved_by = NULL WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
+           AND ($4::boolean OR (access_token_hash = $5 AND COALESCE(details->>'unsignedSubmission', 'false') <> 'true'))
            AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 RETURNING partner_id, affiliate_id, details`,
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;

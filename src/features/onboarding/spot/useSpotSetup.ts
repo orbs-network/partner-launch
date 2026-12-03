@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
@@ -21,7 +22,14 @@ export function useSpotSetup(disabled: boolean) {
   const [draft, setDraft] = useState(readDraft);
   const [tried, setTried] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
-  const [checkingAppId, setCheckingAppId] = useState(false);
+  const appId = useQuery({
+    queryKey: ["spot-app-id-availability", draft.appName],
+    queryFn: ({ signal }) => spotAppIdExists(draft.appName, signal),
+    enabled: false,
+    retry: false,
+    networkMode: "always",
+  });
+  const checkingAppId = appId.isFetching;
   const [appIdCheck, setAppIdCheck] = useState<{ name: string; kind: "taken" | "unavailable" } | null>(null);
   // Set by Review's Edit links so Next returns straight to Review instead of walking every step.
   const [returnToReview, setReturnToReview] = useState(false);
@@ -91,11 +99,11 @@ export function useSpotSetup(disabled: boolean) {
       const canReturn = returnToReview && !spotSteps.slice(0, review).some((item) => spotStepError(item.id, draft));
       if (draft.step === "app") {
         inFlight.current = true;
-        setCheckingAppId(true);
         setAppIdCheck(null);
         try {
-          const exists = await spotAppIdExists(draft.appName);
+          const exists = (await appId.refetch({ throwOnError: true })).data;
           if (!mounted.current) return;
+          if (typeof exists !== "boolean") throw new Error("Spot availability is unavailable.");
           if (exists) {
             setTried(true);
             setAppIdCheck({ name: draft.appName, kind: "taken" });
@@ -107,7 +115,7 @@ export function useSpotSetup(disabled: boolean) {
           }
         } catch {
           if (mounted.current) setAppIdCheck({ name: draft.appName, kind: "unavailable" });
-        } finally { inFlight.current = false; if (mounted.current) setCheckingAppId(false); }
+        } finally { inFlight.current = false; }
         return;
       }
       navigate(canReturn ? review : index + 1); return;

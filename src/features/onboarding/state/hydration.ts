@@ -1,7 +1,8 @@
+import { readDepositReceipt } from "../deposit-receipt-summary";
 import { normalizeOrigin } from "../../../lib/website-origin";
 import { MAX_CONTACT_LENGTH } from "../../../lib/contact";
 import { restoreOwnerWallets } from "../owner-wallets";
-import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
+import { FUNDING_STEP, NETWORKS_STEP, TERMS_STEP, onboardingStepOrder } from "../onboarding-steps";
 import { FUNDING_AMOUNT, FUNDING_CHAIN_ID } from "../../../config/funding";
 import { launchStepOrder, needsUrlRecovery } from "../launch-flow";
 import { getStepId, restoreStep, type OnboardingStepId } from "./step-position";
@@ -128,8 +129,11 @@ export function sanitizeDraft(value: unknown): SavedDraft {
           : undefined;
     if (isCurrentTermsSignature(signature, id)) termsSignatures[id] = signature;
   }
+  const step = restoreStep(value);
   const draft: OnboardingDraft = {
-    step: restoreStep(value),
+    step,
+    networkSelectionPending: value.networkSelectionPending === true || (value.networkSelectionPending === undefined &&
+      chainIds.length === 1 && onboardingStepOrder.indexOf(step) <= onboardingStepOrder.indexOf(NETWORKS_STEP)),
     launchPath: value.launchPath === "creator" || value.launchPath === "api" ? value.launchPath : null,
     integrationMode: value.integrationMode === "ui" || value.integrationMode === "api" ? value.integrationMode : value.integrationMode === null ? null : undefined,
     chainIds: normalizeChainIds(chainIds),
@@ -146,6 +150,7 @@ export function sanitizeDraft(value: unknown): SavedDraft {
     appUrl: typeof value.appUrl === "string" ? value.appUrl.slice(0, 2049) : "",
     contact: typeof value.contact === "string" ? value.contact.slice(0, MAX_CONTACT_LENGTH + 1) : "",
     ownerWallets: restoreOwnerWallets(value.ownerWallets),
+    affiliateSource: value.affiliateSource === "generated" || value.affiliateSource === "wallet" || value.affiliateSource === "custom" ? value.affiliateSource : undefined,
     partnerName:
       typeof value.partnerName === "string"
         ? value.partnerName.slice(0, 200)
@@ -185,7 +190,11 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   };
   if (isRecord(value.perpsBalanceSkip) && isAddress(value.perpsBalanceSkip.payer) && typeof value.perpsBalanceSkip.chainId === "number" && isSupported(value.perpsBalanceSkip.chainId)) draft.perpsBalanceSkip = { payer: value.perpsBalanceSkip.payer, chainId: value.perpsBalanceSkip.chainId };
   if (typeof value.perpsDepositScope === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value.perpsDepositScope)) draft.perpsDepositScope = value.perpsDepositScope;
-  if (isRecord(value.perpsDeposit) && typeof value.perpsDeposit.hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.perpsDeposit.hash) && isAddress(value.perpsDeposit.payer) && typeof value.perpsDeposit.chainId === "number" && isSupported(value.perpsDeposit.chainId) && draft.perpsDepositScope) draft.perpsDeposit = { hash: value.perpsDeposit.hash as `0x${string}`, payer: value.perpsDeposit.payer, chainId: value.perpsDeposit.chainId };
+  if (isRecord(value.perpsDeposit) && typeof value.perpsDeposit.hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.perpsDeposit.hash) && isAddress(value.perpsDeposit.payer) && typeof value.perpsDeposit.chainId === "number" && isSupported(value.perpsDeposit.chainId) && draft.perpsDepositScope) {
+    const deposit = { hash: value.perpsDeposit.hash as `0x${string}`, payer: value.perpsDeposit.payer, chainId: value.perpsDeposit.chainId };
+    const receipt = readDepositReceipt(value.perpsDeposit.receipt, deposit);
+    draft.perpsDeposit = receipt ? { ...deposit, receipt } : deposit;
+  }
   draft.fundingConfirmations = getFundingConfirmations({
     partnerName: draft.partnerName,
     fundingConfirmation: value.fundingConfirmation,
@@ -196,13 +205,14 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   const depositStepConfirmations = sanitizeDepositStepConfirmations(value.depositStepConfirmations);
   if (depositStepConfirmations) draft.depositStepConfirmations = depositStepConfirmations;
   const order = launchStepOrder(draft.integrationMode, needsUrlRecovery(draft));
+  if (draft.integrationMode === "api" && !order.includes(draft.step)) draft.step = TERMS_STEP;
   for (const step of order.slice(0, order.indexOf(draft.step))) {
     if (getStepError(step, draft)) {
       draft.step = step;
       break;
     }
   }
-  if (order.slice(0, order.indexOf(TERMS_STEP)).some((step) => getStepError(step, draft))) {
+  if (order.slice(0, order.indexOf(TERMS_STEP)).some((step) => step !== FUNDING_STEP && getStepError(step, draft))) {
     draft.termsAcceptedVersion = null;
     draft.termsSignatures = {};
   }
@@ -219,6 +229,7 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   if (pending && !draft.setupSubmission) {
     draft.chainId = pending.chainId;
     draft.step = FUNDING_STEP;
+    draft.networkSelectionPending = false;
     draft.completed = false;
   }
   return selectDraft(draft);
@@ -238,12 +249,14 @@ export function selectDraft(state: OnboardingDraft): SavedDraft {
     launchPath: state.launchPath,
     integrationMode: state.integrationMode,
     chainIds: state.chainIds,
+    networkSelectionPending: state.networkSelectionPending === true,
     chainId: state.chainId,
     displayName: state.displayName,
     appUrl: state.appUrl ?? "",
     contact: state.contact ?? "",
     ownerWallets: state.ownerWallets ?? [],
     partnerName: state.partnerName,
+    affiliateSource: state.affiliateSource,
     brandColor: state.brandColor,
     logoDataUrl: state.logoDataUrl,
     revenueWallet: state.revenueWallet,

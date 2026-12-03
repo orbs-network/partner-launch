@@ -1,3 +1,4 @@
+import { withTimeout } from "../abort-signal.js";
 type Product = "perps" | "spot";
 type StoryEvent = "app-visit" | "deposit-step-submit-request" | "submission-success" | "submission-failed";
 export type StoryFields = { launchPath?: "creator" | "api"; policyVersion?: string; appName?: string; appUrl?: string; partnerId?: string; chainId?: number; dexUrl?: string;
@@ -51,14 +52,14 @@ async function trackStory(event: StoryEvent, details: Partial<EventDetails> = {}
   };
   try {
     await fetch(endpoint, { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(payload), keepalive: true });
+      body: JSON.stringify(payload), keepalive: true, signal: withTimeout() });
   } catch { /* Analytics must never interrupt setup. */ }
 }
 
-export function trackAppVisit(): void {
+export async function trackAppVisit(): Promise<void> {
   if (visitReported) return;
   visitReported = true;
-  void trackStory("app-visit");
+  await trackStory("app-visit");
 }
 
 /** The deposit step submits setup details. Its request event does not indicate a payment. */

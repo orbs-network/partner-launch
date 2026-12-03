@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useOnboardingStore } from "../store";
 import { hasAcceptedTerms } from "../terms-review";
 
-export function TermsStep({ error: submittedError, disabled, actionLabel = "Next", actionLoading = false, actionDisabled = false, onFinish, onBack, actionRef, children }: {
+export function TermsStep({ error: submittedError, disabled, actionLabel = "Submit", actionLoading = false, actionDisabled = false, onFinish, onBack, actionRef, children }: {
   error?: string;
   disabled: boolean;
   actionLabel?: ReactNode;
@@ -24,7 +24,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
   const acceptance = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
   const error = (tried || submittedError) && !accepted ? "Accept the terms before continuing." : undefined;
-  function continueToDeposit() {
+  function continueFromReview() {
     if (disabled || actionDisabled || actionLoading) return;
     if (!accepted) {
       setTried(true);
@@ -36,7 +36,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
     onFinish();
   }
   return (
-    <div className="mt-5">
+    <div className="mt-3">
       <Label className={`flex cursor-pointer items-start gap-3 rounded-[14px] border bg-(--control-bg) px-4 py-3.5 text-[13px] leading-[1.75] font-normal text-(--secondary-text) max-[720px]:px-3.5 ${error ? "border-(--status-danger)" : "border-(--edge)"}`} htmlFor="terms-accepted">
         <Checkbox
           id="terms-accepted"
@@ -72,7 +72,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
       </Label>
       <FieldError id="terms-error" message={error} />
       {children}
-      <div className="mt-5 flex items-center gap-3 max-[720px]:gap-2.5">
+      <div className="mt-3 flex items-center gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button
             variant="ghost"
@@ -89,7 +89,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Next
           ref={actionRef}
           type="button"
           className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
-          onClick={continueToDeposit}
+          onClick={continueFromReview}
           disabled={disabled || actionDisabled || actionLoading}
           aria-busy={actionLoading}
         >

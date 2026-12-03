@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import type { LoginSession } from "../login";
 import { analyticsScope } from "@/config/analytics";
 import type { WorkspaceContext } from "@/types/workspace";
@@ -16,7 +17,7 @@ async function request<T>(path: string, body: object, signal: AbortSignal): Prom
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal,
+    signal: withTimeout(signal),
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new AnalyticsRequestError(

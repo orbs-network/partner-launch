@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import type { SpotRequest } from "./request-record";
 import type { SpotCancelProof } from "./spot-cancel-proof";
 
@@ -7,7 +8,7 @@ export async function cancelSpotRequest(request: SpotRequest, proof: SpotCancelP
   try {
     response = await fetch("/api/spot-cancel", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(15_000),
+      signal: withTimeout(),
       body: JSON.stringify({ requestId: request.id, proof, appName: request.appName, partnerId: request.partnerId, feesWallet: request.feesWallet, dexUrl: request.dexUrl }),
     });
   } catch {

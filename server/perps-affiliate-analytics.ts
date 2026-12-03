@@ -1,3 +1,5 @@
+import { readBoundedJson } from "./bounded-json.js";
+import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAddress, isAddress, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
@@ -26,12 +28,10 @@ function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid referral response");
   return value as Record<string, unknown>;
 }
-async function json(url: string, init: RequestInit = {}, timeout = 8_000): Promise<unknown> {
-  const response = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeout) });
+async function json(url: string, init: RequestInit = {}): Promise<unknown> {
+  const response = await fetch(url, { ...init, cache: "no-store", signal: withTimeout() });
   if (!response.ok) throw new Error("Analytics service unavailable");
-  const text = await response.text();
-  if (text.length > 2_000_000) throw new Error("Analytics response too large");
-  return JSON.parse(text);
+  return readBoundedJson(response, 2_000_000);
 }
 
 async function loadReferrals(id: string, chainId: number, now: number): Promise<AffiliateReferral[]> {
@@ -59,7 +59,7 @@ async function loadActivity(chainId: number, referrals: AffiliateReferral[], now
   if (!referrals.length) return { recordedVolume: 0, volume24h: 0, activity: { volume: 0, trades: 0, traders: 0, average: null, deposits: 0, withdrawals: 0, liquidations: 0, markets: [] } };
   if (referrals.length > MAX_ANALYTICS_REFERRALS) return null;
   try {
-    return parseAffiliateAnalytics(await json(BI, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(buildAffiliateAnalyticsQuery(chainId, referrals, now, range)) }, 12_000));
+    return parseAffiliateAnalytics(await json(BI, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(buildAffiliateAnalyticsQuery(chainId, referrals, now, range)) }));
   } catch { return null; }
 }
 

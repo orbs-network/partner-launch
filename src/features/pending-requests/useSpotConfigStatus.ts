@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import { useQuery } from "@tanstack/react-query";
 import { validateDexName } from "../onboarding/dex-identity";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
@@ -9,7 +10,7 @@ export function useSpotConfigStatus(request: SpotRequest | undefined) {
     queryKey: ["spot-config-status"],
     enabled: eligible,
     queryFn: async ({ signal }) => {
-      const response = await fetch("/api/spot-config-status", { signal, cache: "no-store" });
+      const response = await fetch("/api/spot-config-status", { signal: withTimeout(signal), cache: "no-store" });
       if (!response.ok) throw new Error("Spot configuration unavailable");
       const data: unknown = await response.json();
       if (!data || typeof data !== "object" || !("keys" in data) || !Array.isArray(data.keys) ||

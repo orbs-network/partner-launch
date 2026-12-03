@@ -1,3 +1,4 @@
+import { API_TIMEOUT_MS } from "../../config/api-timeout.js";
 import { activityQuery, executedTrades } from "./activity-query.js";
 import { parseActivity, type Activity } from "./analytics-details.js";
 import type { PerpsAnalyticsRange } from "./range.js";
@@ -8,7 +9,7 @@ export type AffiliateActivity = { recordedVolume: number; volume24h: number; act
 /** Attribute only recorded activity after each direct referral linked on this network. */
 export function buildAffiliateAnalyticsQuery(chainId: number, referrals: AffiliateReferral[], now: number, range: PerpsAnalyticsRange) {
   return {
-    size: 0, track_total_hits: false, timeout: "10s",
+    size: 0, track_total_hits: false, timeout: `${API_TIMEOUT_MS}ms`,
     query: { bool: { filter: [
       { term: { "partnerId.keyword": "global" } }, { term: { "chainId.keyword": String(chainId) } },
       { range: { timestamp: { lte: now } } },

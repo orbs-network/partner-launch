@@ -26,7 +26,7 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
     return res.status(400).json({ error: "Invalid fee request." });
   if (!allowAttempt(req)) return res.status(429).json({ error: "Too many requests. Wait a minute before checking again." });
   try {
-    const owner = (await authenticateWallet(req, res, proof))?.toLowerCase();
+    const owner = (await authenticateWallet(req, proof))?.toLowerCase();
     if (!owner || address.toLowerCase() !== owner) return res.status(401).json({ error: "Verify your wallet to check its payment." });
     const db = requestDatabase();
     const open = () => db.query<FeeRow>("SELECT * FROM portal_partner_payments WHERE product='spot' AND owner_wallet=$1 AND partner_id=$2", [owner, partnerId.toLowerCase()]);

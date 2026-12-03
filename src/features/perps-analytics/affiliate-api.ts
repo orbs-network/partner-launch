@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import { validateAffiliateId } from "../onboarding/affiliate-id";
 import type { Activity } from "./analytics-details";
 import type { PerpsAnalytics } from "./api";
@@ -20,7 +21,7 @@ function validateActivity(value: unknown): Activity {
 export async function fetchAffiliateAnalytics(affiliateId: string, chainId: number, range: PerpsAnalyticsRange, signal?: AbortSignal): Promise<PerpsAnalytics> {
   if (validateAffiliateId(affiliateId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid affiliate analytics scope");
   const params = new URLSearchParams({ affiliateId, chainId: String(chainId), range });
-  const response = await fetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
+  const response = await fetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: withTimeout(signal) });
   if (!response.ok) throw new Error("Affiliate analytics is unavailable");
   const data = record(await response.json());
   if (data.affiliateId !== affiliateId || data.chainId !== chainId || data.range !== range || !Number.isSafeInteger(data.referralCount) || Number(data.referralCount) < 0 || !Number.isSafeInteger(data.updatedAt) || Number(data.updatedAt) <= 0) throw new Error("Invalid analytics response");

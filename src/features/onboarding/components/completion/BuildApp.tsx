@@ -5,7 +5,6 @@ import { IntegrationPrompt } from "../integration/IntegrationPrompt";
 import { InlineLaunchInstructions } from "../integration/InlineLaunchInstructions";
 import { API_GUIDE_URL } from "@/config/links";
 import { PromptDocsLink } from "../integration/PromptDocsLink";
-import { ApiIntegrationOption } from "./ApiIntegrationOption";
 
 export function BuildApp({ launchPath, draft }: Pick<OnboardingDraft, "launchPath"> & { draft?: OnboardingDraft }) {
   const path = draft?.integrationMode === "api" ? "api" : draft?.integrationMode === "ui" ? "creator" : draft ? draft.launchPath : launchPath;
@@ -15,10 +14,5 @@ export function BuildApp({ launchPath, draft }: Pick<OnboardingDraft, "launchPat
     <div className="mt-4"><IntegrationPrompt guided launchPath="api" draft={draft} trigger={<Button type="button" className="w-full"><Code2 size={17} aria-hidden="true" />Integrate the API<ArrowRight size={17} aria-hidden="true" /></Button>} /></div>
     <div className="mt-1 flex justify-center"><PromptDocsLink href={API_GUIDE_URL}>View API documentation</PromptDocsLink></div>
   </section>;
-  return (
-    <>
-      <InlineLaunchInstructions draft={draft} />
-      {draft?.integrationMode === "ui" ? null : <ApiIntegrationOption draft={draft} />}
-    </>
-  );
+  return <InlineLaunchInstructions draft={draft} />;
 }

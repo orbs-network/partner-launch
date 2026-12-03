@@ -4,6 +4,7 @@ import { ExpandableSection } from "@/components/ExpandableSection";
 import { Card } from "@/components/ui/card";
 import { CompletionSummary } from "./components/completion/CompletionSummary";
 import { BuildApp } from "./components/completion/BuildApp";
+import { hasSetupRequestReceipt } from "./setup-request-receipt";
 import { useSetupExport } from "./hooks/useSetupExport";
 import { SharePreviewDialog } from "./components/completion/SharePreviewDialog";
 import { ActivationChecklist } from "./components/completion/ActivationChecklist";
@@ -11,14 +12,14 @@ import { SetupActions } from "./components/completion/SetupActions";
 import { SetupLabel } from "./components/SetupLabel";
 
 
-export function SetupComplete({ onSend, onCreateNew, onOpenSetups, createNewButtonRef, busy = false }: {
-  onSend: () => void;
+export function SetupComplete({ onCreateNew, onOpenSetups, createNewButtonRef, busy = false }: {
   onCreateNew: () => void;
   onOpenSetups?: () => void;
   createNewButtonRef: RefObject<HTMLButtonElement | null>;
   busy?: boolean;
 }) {
   const { draft } = useSetupExport();
+  const receipt = hasSetupRequestReceipt(draft) ? draft.setupRequestReceipt : undefined;
   const creator = draft.integrationMode ? draft.integrationMode === "ui" : draft.launchPath !== "api";
   const displayName = draft.displayName || draft.partnerName;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -31,10 +32,10 @@ export function SetupComplete({ onSend, onCreateNew, onOpenSetups, createNewButt
       <header className="flex items-center gap-3.5 max-[720px]:gap-[11px]">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-[18px] bg-(--friendly-mint-bg) text-(--friendly-mint) max-[720px]:size-[42px]"><Check size={25} aria-hidden="true" /></span>
         <div className="min-w-0">
-          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1} aria-describedby="team-approval-description">Setup submitted</h1>
+          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1} aria-describedby={receipt ? "activation-description" : undefined}>Setup submitted</h1>
         </div>
       </header>
-      <ActivationChecklist draft={draft} onSend={onSend} busy={busy} />
+      <ActivationChecklist draft={draft} receipt={receipt} />
       <BuildApp launchPath={draft.launchPath} draft={draft} />
       <ExpandableSection title="Setup details" id="completion-details" headingId="setup-details-title" contentId="completion-summary" disabled={busy}>
         <CompletionSummary

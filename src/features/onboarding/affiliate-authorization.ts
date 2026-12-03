@@ -1,13 +1,35 @@
-import { keccak256, stringToHex, type Address, type Hex } from "viem";
+import { sha256, keccak256, stringToHex, type Address, type Hex } from "viem";
 
 const referralTypes = { CreateReferralCode: [
   { name: "user", type: "address" }, { name: "partnerId", type: "string" },
   { name: "code", type: "string" }, { name: "timestamp", type: "uint256" },
 ] } as const;
 
-export type AffiliateCreationProof = { kind: "affiliate"; timestamp: number; signature: Hex };
 export type SetupConfirmationProof = { kind: "setup"; timestamp: number; signature: Hex };
-export type PerpsSubmissionProof = AffiliateCreationProof | SetupConfirmationProof;
+
+export interface RegistrationProof {
+  sessionPublicKey: Hex;
+  sessionExpiresAt: number;
+  timestamp: number;
+  signature: Hex;
+  setupSignature: Hex;
+}
+
+export type AffiliateSetupProof = {
+  kind: "affiliate-setup";
+  registration: RegistrationProof;
+  timestamp: number;
+  signature: Hex;
+};
+export type SubmissionProof = SetupConfirmationProof | AffiliateSetupProof;
+
+const loginTypes = { Login: [
+  { name: "partnerChainKeyHash", type: "bytes32" }, { name: "user", type: "address" },
+  { name: "sessionPublicKey", type: "string" }, { name: "sessionExpiresAt", type: "uint256" }, { name: "timestamp", type: "uint256" },
+] } as const;
+export function tradingTypedData(chainId: number, rollup: Address, payer: Address, publicKey: string, expiresAt: number, timestamp: number) {
+  return { domain: { name: "ProtocolTEE", version: "1", chainId: BigInt(chainId), verifyingContract: rollup }, types: loginTypes, primaryType: "Login", message: { partnerChainKeyHash: sha256(stringToHex(`partner_chain:global:${chainId}`)), user: payer, sessionPublicKey: publicKey, sessionExpiresAt: BigInt(expiresAt), timestamp: BigInt(timestamp) } } as const;
+}
 
 export function referralTypedData(chainId: number, rollup: Address, payer: Address, code: string, timestamp: number) {
   return { domain: { name: "ProtocolTEE", version: "1", chainId: BigInt(chainId), verifyingContract: rollup }, types: referralTypes, primaryType: "CreateReferralCode", message: { user: payer, partnerId: "global", code, timestamp: BigInt(timestamp) } } as const;

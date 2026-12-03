@@ -8,16 +8,17 @@ import { useEffect, useRef, useState } from "react";
 import { adminSignInMessage, type AdminProof } from "./admin-proof";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
-import { revokeServerSessions } from "../login/revoke-session";
+import { clearAdminProof, readAdminProof, saveAdminProof } from "./admin-proof-storage";
 
-interface ReviewRow { request: PendingRequest; previous?: PendingRequest; approvedAt?: string; ownerWallet?: string; contact?: string; partnerId?: string }
+interface ReviewRow { unsignedSubmission?: boolean; request: PendingRequest; previous?: PendingRequest; approvedAt?: string; ownerWallet?: string; contact?: string; partnerId?: string }
 
-/** The server has no admin session for this wallet; one signature starts an 8-hour session. */
+/** The browser needs a current admin signature for this wallet. */
 export class AdminSignInRequired extends Error {}
 
 async function adminCall(address: string, action: "list" | "approve", requestId?: string, proof?: AdminProof, version?: number, signal?: AbortSignal) {
-  const response = await fetch("/api/admin-requests", { signal: signal ? withTimeout(signal, 15_000) : AbortSignal.timeout(15_000), method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address, action, requestId, ...(proof ? { proof } : {}), ...(version !== undefined ? { version } : {}) }) });
+  const authorization = proof ?? readAdminProof(address);
+  const response = await fetch("/api/admin-requests", { signal: withTimeout(signal), method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address, action, requestId, ...(authorization ? { proof: authorization } : {}), ...(version !== undefined ? { version } : {}) }) });
   const body: unknown = await response.json().catch(() => null);
   if (response.status === 401) throw new AdminSignInRequired("Sign in with an authorized admin wallet.");
   if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Requests are unavailable.");
@@ -33,7 +34,7 @@ function parseRows(value: unknown): ReviewRow[] {
     const build = (fields: Record<string, unknown>, status: unknown) => readRequest({ ...fields, ...(row.product === "perps" && typeof fields.affiliateId === "string" ? { partnerId: "global" } : {}), id: row.id, kind: row.product, status, ownerWallets: owners,
       savedAt: row.created_at, notification: "telegram", ...(typeof fields.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(fields.builderFeeTenthsBps) } : {}) });
     const request = build(details, row.status);
-    return request ? [{ request, ...(typeof row.approved_at === "string" ? { approvedAt: row.approved_at } : {}),
+    return request ? [{ request, unsignedSubmission: details.unsignedSubmission === true, ...(typeof row.approved_at === "string" ? { approvedAt: row.approved_at } : {}),
       ...(typeof row.partner_id === "string" ? { partnerId: row.partner_id } : {}),
       ...(typeof row.owner_wallet === "string" ? { ownerWallet: row.owner_wallet } : {}),
       ...(typeof details.contact === "string" ? { contact: details.contact } : {}) }] : [];
@@ -48,29 +49,37 @@ export function useAdminRequests() {
   const loadingToast = useRef<string | number | null>(null);
   useEffect(() => () => { if (loadingToast.current !== null) toast.dismiss(loadingToast.current); }, []);
   useEffect(() => watchAccount(config, { onChange(next, prior) {
-    if ((prior.address && prior.address.toLowerCase() !== next.address?.toLowerCase()) || (prior.isConnected && !next.isConnected)) revokeServerSessions();
+    if ((prior.address && prior.address.toLowerCase() !== next.address?.toLowerCase()) || (prior.isConnected && !next.isConnected)) clearAdminProof();
   } }), [config]);
   const address = account.isConnected ? account.address : undefined;
   const queryKey = ["admin-requests", address?.toLowerCase()] as const;
   const query = useQuery({ queryKey, enabled: !!address, retry: false,
     queryFn: async ({ signal }) => parseRows(await adminCall(address!, "list", undefined, undefined, undefined, signal)) });
-  const [signingIn, setSigningIn] = useState(false);
+  const signInRequest = useMutation({
+    networkMode: "always", retry: false,
+    mutationFn: async (address: `0x${string}`) => {
+      const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
+      const signature = await signMessage(config, { account: address, message: adminSignInMessage(details) });
+      const current = getAccount(config);
+      if (!mounted.current || !current.isConnected || current.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Sign in again.");
+      const proof = { ...details, signature };
+      return { proof, rows: parseRows(await adminCall(address, "list", undefined, proof)) };
+    },
+  });
   const signingRef = useRef(false);
   const [signInError, setSignInError] = useState("");
   async function signIn() {
     if (!address || signingRef.current) return;
-    signingRef.current = true; setSigningIn(true); setSignInError("");
+    signingRef.current = true; setSignInError("");
     try {
-      const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
-      const signature = await signMessage(config, { account: address, message: adminSignInMessage(details) });
-      const current = getAccount(config);
-      if (!current.isConnected || current.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Sign in again.");
-      // The first signed call starts the session cookie; later calls use it.
-      client.setQueryData(queryKey, parseRows(await adminCall(address, "list", undefined, { ...details, signature })));
+      const { rows, proof } = await signInRequest.mutateAsync(address);
+      if (!mounted.current || getAccount(config).address?.toLowerCase() !== address.toLowerCase()) return;
+      saveAdminProof(proof);
+      client.setQueryData(queryKey, rows);
       mutation.reset();
     } catch (cause) {
       if (mounted.current) setSignInError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "");
-    } finally { signingRef.current = false; if (mounted.current) setSigningIn(false); }
+    } finally { signingRef.current = false; }
   }
   const mutation = useMutation({
     onMutate: () => {
@@ -100,7 +109,7 @@ export function useAdminRequests() {
     onSettled: () => { inFlight.current = false; },
   });
   const needsSignIn = !!address && (query.error instanceof AdminSignInRequired || mutation.error instanceof AdminSignInRequired);
-  return { connected: !!address, needsSignIn, signIn, signingIn, rows: address && !needsSignIn ? query.data ?? [] : [], loading: !!address && query.isPending,
+  return { connected: !!address, needsSignIn, signIn, signingIn: signInRequest.isPending, rows: address && !needsSignIn ? query.data ?? [] : [], loading: !!address && query.isPending,
     error: signInError || (needsSignIn ? "" : query.error?.message ?? ""), retry: () => { setSignInError(""); mutation.reset(); void query.refetch(); },
     refreshing: query.isFetching, refresh: () => { if (!query.isFetching && !mutation.isPending) { setSignInError(""); mutation.reset(); void query.refetch({ cancelRefetch: false }); } },
     busy: mutation.isPending, approvingId: mutation.isPending ? mutation.variables : undefined,

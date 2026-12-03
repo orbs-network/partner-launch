@@ -1,9 +1,10 @@
 import { ArrowLeftRight, ArrowRight, Rocket } from "lucide-react";
+import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { Button } from "@/components/ui/button";
 
 export function WelcomeStep({ onCreator, onSpot }: {
   onCreator: () => void;
-  onSpot: () => void;
+  onSpot?: () => void;
 }) {
   return (
     <section aria-labelledby="creator-welcome-title" className="py-1">
@@ -12,7 +13,7 @@ export function WelcomeStep({ onCreator, onSpot }: {
         <span className="text-(--link)">Earn trading fees.</span>
       </h1>
       <p className="mt-4 max-w-[440px] text-[15px] leading-[1.75] text-(--secondary-text) max-[480px]:text-sm">
-        Add spot and perpetual trading under your brand. Set your fees and earn from every trade.
+        Launch a DEX under your brand. Set your fees and earn from every trade.
       </p>
       <div className="mt-8 grid gap-3 max-[480px]:mt-7">
         <Button
@@ -34,16 +35,19 @@ export function WelcomeStep({ onCreator, onSpot }: {
           type="button"
           variant="secondary"
           className="min-h-[78px] w-full justify-between gap-3 rounded-[20px] bg-(--control-bg) px-5 py-4 text-left whitespace-normal max-[720px]:px-4"
-          aria-label="Launch spot"
+          disabled={!SPOT_ONBOARDING_ENABLED}
+          aria-label={SPOT_ONBOARDING_ENABLED ? "Launch spot" : "Spot, coming soon"}
           aria-describedby="spot-path-description"
           onClick={onSpot}
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--primary-soft) text-(--link)"><ArrowLeftRight size={21} aria-hidden="true" /></span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] leading-[1.5] font-semibold text-(--text) max-[370px]:text-sm">Launch spot</span>
+            <span className="block text-[15px] leading-[1.5] font-semibold text-(--text) max-[370px]:text-sm">{SPOT_ONBOARDING_ENABLED ? "Launch spot" : "Spot"}</span>
             <span id="spot-path-description" className="mt-1 block text-sm leading-[1.5] font-normal text-(--muted)">Bring advanced spot trading to your DEX.</span>
           </span>
-          <ArrowRight size={18} className="text-(--muted)" aria-hidden="true" />
+          {SPOT_ONBOARDING_ENABLED ? <ArrowRight size={18} className="text-(--muted)" aria-hidden="true" /> : (
+            <span className="shrink-0 rounded-full bg-(--surface) px-2.5 py-1 text-[13px] font-medium text-(--secondary-text)">Coming soon</span>
+          )}
         </Button>
       </div>
     </section>

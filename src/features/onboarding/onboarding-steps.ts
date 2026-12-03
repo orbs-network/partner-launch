@@ -1,3 +1,4 @@
+import { FUNDING_AMOUNT } from "../../config/funding.js";
 export const onboardingSteps = [
   {
     id: "welcome",
@@ -14,9 +15,9 @@ export const onboardingSteps = [
   },
   {
     id: "partner",
-    name: "Affiliate ID",
-    title: "Create your affiliate ID",
-    intro: "Choose a unique affiliate ID. We’ll check its availability and submit your setup.",
+    name: "Reserved",
+    title: "Reserved",
+    intro: "",
   },
   {
     id: "websites",
@@ -34,17 +35,18 @@ export const onboardingSteps = [
     id: "terms",
     name: "Review setup",
     title: "Review your setup",
-    intro: "Check your details and accept the terms. You’ll choose your affiliate ID after the deposit step.",
+    intro: "",
   },
   {
     id: "funding",
     name: "Deposit",
     title: "Deposit to your trading account",
-    intro: "Deposit 100 USDC into your Perps trading account, or continue with an eligible existing balance.",
+    intro: `Deposit ${FUNDING_AMOUNT} USDC into your Perps trading account, or continue with an eligible existing balance.`,
   },
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
-  { id: "app-url", name: "Contact and URL", title: "Contact and DEX URL", intro: "Tell us how to reach you and add your DEX URL if it is ready." },
+  { id: "app-url", name: "DEX URL", title: "DEX URL", intro: "Add your DEX URL if it’s ready." },
   { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "" },
+  { id: "dex-name", name: "DEX name", title: "Name your DEX", intro: "We’ll suggest an Affiliate ID from this name. You can edit it on Review." },
 ] as const;
 
 export const WELCOME_STEP = 0;
@@ -58,9 +60,10 @@ export const FUNDING_STEP = 6;
 export const INTEGRATION_CHOICE_STEP = 7;
 export const APP_URL_STEP = 8;
 export const BUILD_UI_STEP = 9;
+export const DEX_NAME_STEP = 10;
 /** Navigation order is separate from the stable saved step IDs above. */
 export const onboardingStepOrder: readonly number[] = [
-  WELCOME_STEP, INTEGRATION_CHOICE_STEP, NETWORKS_STEP, REVENUE_STEP, APP_URL_STEP, TERMS_STEP, FUNDING_STEP, PARTNER_STEP,
+  WELCOME_STEP, INTEGRATION_CHOICE_STEP, DEX_NAME_STEP, NETWORKS_STEP, REVENUE_STEP, APP_URL_STEP, FUNDING_STEP, TERMS_STEP,
 ];
 export type OnboardingStepId = (typeof onboardingSteps)[number]["id"];
 

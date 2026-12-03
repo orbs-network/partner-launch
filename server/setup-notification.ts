@@ -1,10 +1,11 @@
+import { withTimeout } from "../src/lib/abort-signal.js";
 import { setRemovalCookie } from "./workspace-removal-cookie.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { requestDatabase } from "./request-database.js";
-import { getRequestStatus, markRequestDelivered, saveSetupRequest, type NewSetupRequest } from "./request-repository.js";
+import { markRequestDelivered, saveSetupRequest, type NewSetupRequest } from "./request-repository.js";
 import { lockPerpsWorkspace, PerpsWorkspaceExistsError } from "./perps-workspace-lock.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -50,7 +51,7 @@ export class NotificationRequestError extends Error {
 
 export async function setupNotificationHandler(request: IncomingMessage, response: ServerResponse, options: {
   unavailable: string;
-  prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } } | Promise<{ text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } }>;
+  prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest } | Promise<{ text: string; submittedAt: string; record?: NewSetupRequest }>;
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
@@ -86,7 +87,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     reply(tooLarge ? 413 : 400, { error: tooLarge ? "Request is too large." : "Send valid JSON." });
     return;
   }
-  let notification: { text: string; submittedAt: string; record?: NewSetupRequest; attachment?: { filename: string; content: string } };
+  let notification: { text: string; submittedAt: string; record?: NewSetupRequest };
   try { notification = await options.prepare(body); }
   catch (cause) {
     reply(cause instanceof NotificationRequestError ? cause.status : 400, { error: cause instanceof Error ? cause.message : "Check your setup details." });
@@ -114,13 +115,13 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       await transaction.query("BEGIN");
       await lockPerpsWorkspace(transaction, notification.record);
       // The upsert locks the ID until delivery is recorded, serializing retries.
-      await saveSetupRequest(transaction, notification.record);
-      if (await getRequestStatus(transaction, notification.record.id, notification.record.accessToken)) {
+      const deliveredAt = await saveSetupRequest(transaction, notification.record);
+      if (deliveredAt) {
         await transaction.query("COMMIT");
         transaction.release();
         transaction = undefined;
-        setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
-        reply(200, { delivered: true, submittedAt: notification.submittedAt });
+        if (!notification.record.details.unsignedSubmission) setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
+        reply(200, { delivered: true, submittedAt: deliveredAt.toISOString() });
         return;
       }
     } catch (cause) {
@@ -134,7 +135,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
-        reply(409, { code: "affiliate_id_taken", error: "This affiliate ID was just claimed. Go back and choose another affiliate ID." });
+        reply(409, { code: "affiliate_id_taken", error: "This Affiliate ID was just claimed. Go back and choose another Affiliate ID." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {
@@ -146,29 +147,24 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     }
   }
   try {
-    const attachment = notification.attachment;
-    const form = attachment ? new FormData() : undefined;
-    if (form && attachment) {
-      form.set("chat_id", chatId);
-      form.set("caption", notification.text.length <= 1024 ? notification.text : `${notification.text.slice(0, 950)}\nFull setup details are in the attachment.`);
-      form.set("document", new Blob([attachment.content], { type: "application/json" }), attachment.filename);
-    }
-    const upstream = await fetch(`https://api.telegram.org/bot${token}/${attachment ? "sendDocument" : "sendMessage"}`, {
-      method: "POST", ...(form ? {} : { headers: { "Content-Type": "application/json" } }),
-      signal: AbortSignal.timeout(5_000), redirect: "error",
-      body: form ?? JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
+    const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      signal: withTimeout(), redirect: "error",
+      body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
     const result: unknown = await upstream.json();
     if (!upstream.ok || !isRecord(result) || result.ok !== true || !isRecord(result.result) ||
       !Number.isSafeInteger(result.result.message_id) || (result.result.message_id as number) <= 0) throw new Error("delivery");
+    let submittedAt = notification.submittedAt;
     if (notification.record && transaction) {
-      await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken);
+      const delivery = await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken);
+      submittedAt = delivery.toISOString();
       await transaction.query("COMMIT");
-      setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
+      if (!notification.record.details.unsignedSubmission) setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
     }
     if (options.afterDelivery) await options.afterDelivery();
     // Never return Telegram's response, token, destination or error description.
-    reply(200, { delivered: true, submittedAt: notification.submittedAt });
+    reply(200, { delivered: true, submittedAt });
   } catch {
     if (transaction) await transaction.query("ROLLBACK").catch(() => {});
     reply(502, { error: "We couldn’t confirm delivery to the team. Your details are kept here. Try again; if delivery was delayed, a retry may send another message." });

@@ -1,10 +1,11 @@
+import type { DepositCheck } from "../hooks/usePerpsFundingRequirement";
 import { useOnboardingStore } from "../store";
 import { InlineApiInstructions } from "./integration/InlineApiInstructions";
 import { InlineLaunchInstructions } from "./integration/InlineLaunchInstructions";
+import { DexNameStep } from "../steps/DexNameStep";
 import { AppUrlStep } from "../steps/AppUrlStep";
 import { IntegrationChoiceStep } from "../steps/IntegrationChoiceStep";
 import { ChainStep } from "../steps/ChainStep";
-import { PartnerSubmitStep } from "../steps/PartnerSubmitStep";
 import { RevenueStep } from "../steps/RevenueStep";
 import { ReviewStep } from "../steps/ReviewStep";
 import { DepositStep } from "../steps/DepositStep";
@@ -15,10 +16,11 @@ export function WizardStep({
   step,
   busy,
   stepError = "",
+  checkingFunding,
+  depositCheck,
   onBack,
-  onNext,
   onBusyChange,
-  onEdit,
+  onSubmittingChange,
   onSelectNetwork,
   onFundingConfirmed,
   onCreator,
@@ -28,12 +30,11 @@ export function WizardStep({
   busy: boolean;
   /** Validation message for this step, set only after the user pressed Next. */
   stepError?: string;
-  partnerCheckUnavailable?: boolean;
+  checkingFunding: boolean;
+  depositCheck: DepositCheck;
   onBack?: () => void;
-  onNext: () => void;
   onBusyChange: (busy: boolean) => void;
-  /** Review's Edit links: open a step that returns to Review on Next. */
-  onEdit: (step: number, field?: string) => void;
+  onSubmittingChange: (busy: boolean) => void;
   onSelectNetwork: (chainId: number) => void;
   onFundingConfirmed: () => void;
   onCreator: () => void;
@@ -45,20 +46,20 @@ export function WizardStep({
       return <WelcomeStep onCreator={onCreator} onSpot={onSpot} />;
     case "build-ui":
       return integrationMode === "api" ? <InlineApiInstructions /> : <InlineLaunchInstructions compact />;
+    case "dex-name":
+      return <DexNameStep error={stepError} disabled={busy} />;
     case "app-url":
       return <AppUrlStep error={stepError} disabled={busy} />;
     case "integration-choice":
       return <IntegrationChoiceStep error={stepError} disabled={busy} />;
     case "networks":
       return <ChainStep error={stepError} disabled={busy} onSelect={onSelectNetwork} />;
-    case "partner":
-      return <PartnerSubmitStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} onComplete={onFundingConfirmed} />;
     case "revenue":
       return <RevenueStep error={stepError} disabled={busy} onBusyChange={onBusyChange} />;
     case "terms":
-      return <ReviewStep error={stepError} onEdit={onEdit} disabled={busy} onBack={onBack} onContinue={onNext} />;
+      return <ReviewStep onSubmittingChange={onSubmittingChange} checkingFunding={checkingFunding} error={stepError} onBusyChange={onBusyChange} disabled={busy} onBack={onBack} onComplete={onFundingConfirmed} />;
     case "funding":
-      return <DepositStep disabled={busy} onBack={onBack} onBusyChange={onBusyChange} />;
+      return <DepositStep check={depositCheck} disabled={busy} onBack={onBack} onBusyChange={onBusyChange} />;
     default:
       return null;
   }

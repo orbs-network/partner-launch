@@ -19,7 +19,7 @@ export function createSetupExport(
     displayName: draft.displayName,
     ...(draft.integrationMode !== "api" && draft.appUrl ? { appUrl: draft.appUrl } : {}),
     platformName: draft.displayName || draft.partnerName,
-    ...(draft.setupRequestReceipt?.affiliateId ? { affiliateId: draft.setupRequestReceipt.affiliateId } : { partnerId: draft.partnerName }),
+    ...(draft.setupRequestReceipt?.affiliateId ? { affiliateId: draft.setupRequestReceipt.affiliateId.toUpperCase() } : { partnerId: draft.partnerName }),
     branding: { brandColor: draft.brandColor, logoDataUrl: draft.logoDataUrl },
     revenueWallet: draft.revenueWallet,
     ...(draft.builderFeeTenthsBps === undefined ? {

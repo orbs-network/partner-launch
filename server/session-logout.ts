@@ -1,9 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Pool } from "pg";
 import { servingOrigin } from "./request-origin.js";
-import { endWalletSession } from "./wallet-session.js";
 
-export async function sessionLogoutHandler(request: IncomingMessage, response: ServerResponse, database?: Pool): Promise<void> {
+export function sessionLogoutHandler(request: IncomingMessage, response: ServerResponse): void {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
   if (request.method !== "POST") { response.setHeader("Allow", "POST"); response.writeHead(405).end(JSON.stringify({ error: "Use POST." })); return; }
@@ -11,9 +9,8 @@ export async function sessionLogoutHandler(request: IncomingMessage, response: S
   if (!origin || request.headers.origin !== origin || (request.headers["sec-fetch-site"] && request.headers["sec-fetch-site"] !== "same-origin")) {
     response.writeHead(403).end(JSON.stringify({ error: "Use the partner portal." })); return;
   }
-  try {
-    await endWalletSession(request, response, "wallet", database);
-    await endWalletSession(request, response, "admin", database);
-    response.writeHead(200).end(JSON.stringify({ ok: true }));
-  } catch { response.writeHead(503).end(JSON.stringify({ error: "Could not revoke the session. Try again." })); }
+  // Expire cookies issued by deployments that used database-backed sessions.
+  response.setHeader("Set-Cookie", ["portal_wallet_session", "portal_admin_session"].map(name =>
+    `${name}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0${origin.startsWith("https://") ? "; Secure" : ""}`));
+  response.writeHead(200).end(JSON.stringify({ ok: true }));
 }

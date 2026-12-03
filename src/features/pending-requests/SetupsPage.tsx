@@ -8,8 +8,7 @@ import { useSearchLocation } from "@/hooks/useSearchLocation";
 import { cn } from "@/lib/utils";
 import { SetupDetail } from "./SetupDetail";
 import { SetupAnalytics } from "./SetupAnalytics";
-import { useSetupStatus } from "./useSetupStatus";
-import { useSetupCounts } from "./useSetupCounts";
+import { useRegistryStatus } from "./useRegistryStatus";
 import { useWalletRequests } from "./wallet-requests-context";
 import { findWorkspace, workspacePartnerId } from "./workspace-location";
 import { WorkspacePreviewRow } from "./WorkspacePreviewRow";
@@ -26,8 +25,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   onCancellationBusyChange?: (busy: boolean) => void;
   onCreateSetup: () => void;
 }) {
-  const { requests, error, statusOf } = useSetupCounts();
-  const { loading: requestsLoading, address, refreshError } = useWalletRequests();
+  const { requests, error, loading: requestsLoading, address, refreshError } = useWalletRequests();
   // A returning wallet is still reconnecting: show loading instead of empty lists or the connect prompt.
   const { status: walletStatus } = useAccount();
   const reconnecting = walletStatus === "connecting" || walletStatus === "reconnecting";
@@ -39,12 +37,12 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const requested = findWorkspace(requests, requestedId, params.get("product"));
   const selected = requestedId ? requested : undefined;
-  const selectedReviewStatus = selected ? statusOf(selected) : "pending";
-  const selectedStatus = useSetupStatus(selected, selectedReviewStatus);
-  const spotStatus = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
-  const configPending = selected?.kind === "spot" ? spotStatus.eligible && !spotStatus.data && !spotStatus.isError : selectedStatus.configurationPending;
-  const configError = selected?.kind === "spot" ? spotStatus.eligible && spotStatus.isError : selectedStatus.configurationError;
-  const badgeStatus = !selected || configPending ? null : configError ? "error" : (selected.kind === "spot" ? spotStatus.ready : selectedStatus.live) ? "ready" : selectedStatus.registryStatus;
+  const perps = useRegistryStatus(selected?.kind === "perps" ? selected : undefined);
+  const spot = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
+  const config = selected?.kind === "spot" ? spot : perps;
+  const configPending = config.eligible && !config.data && !config.isError;
+  const badgeStatus = configPending ? null : config.isError ? "error" : config.ready ? "ready"
+    : selected?.kind === "spot" && selected.status === "approved" ? "approved" : "pending";
   const section = params.get("section") === "analytics" ? "analytics" : "overview";
   const onCancelBusyChange = useCallback((busy: boolean) => { setCancelling(busy); onCancellationBusyChange?.(busy); }, [onCancellationBusyChange, setCancelling]);
   useEffect(() => {
@@ -110,7 +108,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {section === "analytics"
                   ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />
-                  : <SetupDetail key={selected.id} request={selected} status={selectedReviewStatus} live={selectedStatus} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
+                  : <SetupDetail key={selected.id} request={selected} configurationPending={configPending} showReviewNote={selected.kind === "spot" && selected.status === "pending" && !spot.ready && !spot.isError && selected.notification === "telegram"} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
               </section>
             </div>
           )}

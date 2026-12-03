@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 import {
   getAddress,
   isAddress,
@@ -186,7 +187,7 @@ export async function verifyFundingRegistry(
     `${target.apiBaseUrl}/api/v1/admin/partner-chains`,
     {
       cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
+      signal: withTimeout(),
     },
   );
   if (!response.ok)

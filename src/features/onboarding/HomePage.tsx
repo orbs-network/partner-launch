@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { WelcomeStep } from "./steps/WelcomeStep";
 
-export function HomePage({ onSpot, onPerps }: { onSpot: () => void; onPerps: () => void }) {
+export function HomePage({ onSpot, onPerps }: { onSpot?: () => void; onPerps: () => void }) {
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });

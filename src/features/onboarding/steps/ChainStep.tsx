@@ -5,6 +5,12 @@ import { useOnboardingStore } from "../store";
 
 export function ChainStep({ error = "", disabled, onSelect }: { error?: string; disabled: boolean; onSelect: (chainId: number) => void }) {
   const selected = useOnboardingStore((state) => state.chainIds);
+  return <NetworkField selected={selected} error={error} disabled={disabled} onSelect={onSelect} />;
+}
+
+export function NetworkField({ selected, error, disabled, onSelect }: {
+  selected: number[]; error?: string; disabled: boolean; onSelect: (chainId: number) => void;
+}) {
   return (
     <>
       <p id="chain-scope-hint" className="mb-4 text-sm font-medium text-(--secondary-text)">Each Partner ID supports one network.</p>

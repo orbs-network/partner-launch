@@ -1,5 +1,6 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 /** Local activation placeholder until the partner API is connected. */
-export type PartnerActivationStatus = "pending" | "approved" | "active" | "unconfirmed";
+export type PartnerActivationStatus = "pending" | "registered" | "active" | "unconfirmed";
 
 export async function mockActivationStatus(partnerId: string): Promise<PartnerActivationStatus> {
   if (!partnerId.trim()) throw new Error("Status unavailable");
@@ -12,7 +13,7 @@ export async function fetchEnabledChainIds(partnerId: string, signal?: AbortSign
 }
 
 export async function fetchPartnerRegistryStatus(partnerId: string, signal?: AbortSignal, checkAvailability = false): Promise<{ exists: boolean; enabledChainIds: number[] }> {
-  const response = await fetch(`/api/partner-registry-status?${new URLSearchParams({ partner: partnerId, ...(checkAvailability ? { availability: "1" } : {}) })}`, { signal, cache: "no-store" });
+  const response = await fetch(`/api/partner-registry-status?${new URLSearchParams({ partner: partnerId, ...(checkAvailability ? { availability: "1" } : {}) })}`, { signal: withTimeout(signal), cache: "no-store" });
   if (!response.ok) throw new Error(checkAvailability ? "Partner ID availability unavailable" : "Registry status unavailable");
   const data: unknown = await response.json();
   if (!data || typeof data !== "object" || !("partnerId" in data) || data.partnerId !== partnerId ||

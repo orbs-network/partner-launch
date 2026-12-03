@@ -1,17 +1,15 @@
+import { readBoundedJson } from "./bounded-json.js";
+import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
+import { referralCodeStatus, referralHeaders, rememberReferralOwner, walletCreatedCode } from "./referral-registry.js";
 import { servingOrigin } from "./request-origin.js";
 
 const API = "https://perps-api.orbs.network";
 const addressPattern = /^0x[0-9a-f]{40}$/i;
 const signaturePattern = /^0x[0-9a-f]{130}$/i;
 const codePattern = /^[A-Z0-9_-]{1,30}$/;
-async function boundedJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.length > 16_384) throw new Error("Response too large");
-  return JSON.parse(text);
-}
 const attempts = new Map<string, { count: number; until: number }>();
 
 function allowReferralAttempt(req: IncomingMessage): boolean {
@@ -49,24 +47,17 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
   const chainId = typeof data.chainId === "string" && /^[1-9]\d*$/.test(data.chainId) ? Number(data.chainId) : 0;
   const address = typeof data.address === "string" ? data.address : "";
   if (!chainById(chainId) || !addressPattern.test(address) || !isAddress(address) || address.toLowerCase() === zeroAddress) { reply(400, { error: "Invalid wallet or network." }); return; }
-  const headers: Record<string, string> = { Accept: "application/json", "X-Partner-Chain-Key": `global:${chainId}`, "X-Partner-ID": "global", "X-Chain-ID": String(chainId) };
+  const headers = referralHeaders(chainId);
   try {
     if (req.method === "GET") {
       const code = typeof data.code === "string" ? data.code.toUpperCase() : "";
-      if (code && !codePattern.test(code)) { reply(400, { error: "Invalid affiliate ID." }); return; }
-      const [codeResponse, userResponse] = await Promise.all([
-        code ? fetch(`${API}/api/v1/referrals/check/${encodeURIComponent(code)}?partnerId=global`, { headers, redirect: "error", signal: AbortSignal.timeout(8000) }) : Promise.resolve(undefined),
-        fetch(`${API}/api/v1/referrals/user/${address}?partnerId=global`, { headers, redirect: "error", signal: AbortSignal.timeout(8000) }),
+      if (code && !codePattern.test(code)) { reply(400, { error: "Invalid Affiliate ID." }); return; }
+      const [status, created] = await Promise.all([
+        code ? referralCodeStatus(code, fetch, chainId) : undefined,
+        walletCreatedCode(chainId, address),
       ]);
-      if ((codeResponse && !codeResponse.ok) || !userResponse.ok) throw new Error("Unavailable");
-      const codeInfo: unknown = codeResponse ? await boundedJson(codeResponse) : undefined, userInfo: unknown = await boundedJson(userResponse);
-      if ((codeResponse && (!codeInfo || typeof codeInfo !== "object" || !("valid" in codeInfo) || typeof codeInfo.valid !== "boolean" || !("code" in codeInfo) || codeInfo.code !== code || !("partnerId" in codeInfo) || codeInfo.partnerId !== "global")) || !userInfo || typeof userInfo !== "object" || Array.isArray(userInfo)) throw new Error("Invalid response");
-      const creator = codeInfo && typeof codeInfo === "object" && "creatorAddress" in codeInfo && typeof codeInfo.creatorAddress === "string" ? codeInfo.creatorAddress : undefined;
-      if (codeInfo && typeof codeInfo === "object" && "valid" in codeInfo && codeInfo.valid && (!creator || !addressPattern.test(creator))) throw new Error("Invalid creator");
-      const created = "createdCode" in userInfo && userInfo.createdCode && typeof userInfo.createdCode === "object" && "code" in userInfo.createdCode && typeof userInfo.createdCode.code === "string" ? userInfo.createdCode.code : undefined;
-      if ("createdCode" in userInfo && userInfo.createdCode != null && !created) throw new Error("Invalid code");
-      if (created && !codePattern.test(created)) throw new Error("Invalid code");
-      reply(200, { ...(codeInfo && typeof codeInfo === "object" && "valid" in codeInfo ? { registered: codeInfo.valid } : {}), ...(creator ? { creatorAddress: creator } : {}), ...(created ? { createdCode: created } : {}) });
+      if (status?.registered && status.creatorAddress) rememberReferralOwner(chainId, code, status.creatorAddress);
+      reply(200, { ...status, ...(created ? { createdCode: created } : {}) });
       return;
     }
     const action = data.action;
@@ -76,17 +67,18 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       if (typeof data.sessionPublicKey !== "string" || !/^0x04[0-9a-f]{128}$/i.test(data.sessionPublicKey) || !Number.isSafeInteger(data.sessionExpiresAt) || Number(data.sessionExpiresAt) <= Date.now() || Number(data.sessionExpiresAt) > Date.now() + 14 * 86400_000) { reply(400, { error: "Invalid trading session." }); return; }
       body = { address, partnerId: "global", chainId: String(chainId), partnerChainKey: `global:${chainId}`, sessionPublicKey: data.sessionPublicKey, sessionExpiresAt: data.sessionExpiresAt, timestamp: data.timestamp, signature: data.signature };
     } else {
-      if (typeof data.code !== "string" || !codePattern.test(data.code)) { reply(400, { error: "Invalid affiliate ID." }); return; }
+      if (typeof data.code !== "string" || !codePattern.test(data.code)) { reply(400, { error: "Invalid Affiliate ID." }); return; }
       body = { user: address, partnerId: "global", code: data.code, timestamp: data.timestamp, signature: data.signature };
     }
-    const upstream = await fetch(`${API}${action === "login" ? "/api/v1/auth/login" : "/api/v1/referrals/code"}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(20_000) });
-    const result: unknown = await boundedJson(upstream);
+    const upstream = await fetch(`${API}${action === "login" ? "/api/v1/auth/login" : "/api/v1/referrals/code"}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: withTimeout() });
+    const result: unknown = await readBoundedJson(upstream, 16_384);
     if (!upstream.ok) {
       const code = result && typeof result === "object" && "code" in result && typeof result.code === "string" ? result.code : "";
-      reply(upstream.status === 403 && code === "TRADING_NOT_ENABLED" ? 403 : upstream.status === 409 ? 409 : 503, { error: code === "TRADING_NOT_ENABLED" ? "Register a session before creating your affiliate ID." : "The Perps server could not complete this request. Please try again.", ...(code === "TRADING_NOT_ENABLED" ? { code } : {}) });
+      reply(upstream.status === 403 && code === "TRADING_NOT_ENABLED" ? 403 : upstream.status === 409 ? 409 : 503, { error: code === "TRADING_NOT_ENABLED" ? "Register a session before creating your Affiliate ID." : "The Perps server could not complete this request. Please try again.", ...(code === "TRADING_NOT_ENABLED" ? { code } : {}) });
       return;
     }
     if (!result || typeof result !== "object" || (action === "login" ? !("success" in result) || result.success !== true : !("code" in result) || result.code !== data.code || !("partnerId" in result) || result.partnerId !== "global" || !("creatorAddress" in result) || typeof result.creatorAddress !== "string" || result.creatorAddress.toLowerCase() !== address.toLowerCase())) throw new Error("Invalid response");
+    if (action === "create") rememberReferralOwner(chainId, String(data.code), address);
     reply(200, { success: true });
   } catch { reply(503, { error: "The Perps server is temporarily unavailable. Please try again." }); }
 }

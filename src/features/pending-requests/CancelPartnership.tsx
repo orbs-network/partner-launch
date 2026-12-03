@@ -1,12 +1,14 @@
+import type { Address } from "viem";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useMountedRef } from "@/hooks/useMountedRef";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfig, useSignMessage } from "wagmi";
 import { getAccount } from "wagmi/actions";
+import { walletRequestsOptions } from "./wallet-requests-query";
 import { postAsWallet } from "./workspace-auth";
 import { useWalletRequests } from "./wallet-requests-context";
 import type { PendingRequest } from "./request-record";
@@ -17,7 +19,6 @@ export function CancelPartnership({ request, onBusyChange, onCancelled }: {
   onCancelled: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [confirmationName, setConfirmationName] = useState("");
   const inFlight = useRef(false);
   const keepRef = useRef<HTMLButtonElement>(null);
@@ -27,14 +28,9 @@ export function CancelPartnership({ request, onBusyChange, onCancelled }: {
   const config = useConfig();
   const { signMessageAsync } = useSignMessage();
   useEffect(() => () => onBusyChange(false), [onBusyChange]);
-  async function cancel() {
-    if (inFlight.current || !address || confirmationName !== request.appName) return;
-    inFlight.current = true;
-    setOpen(false);
-    setBusy(true);
-    onBusyChange(true);
-    const id = toast.loading("Cancelling partnership…", { duration: 30000 });
-    try {
+  const removeWorkspace = useMutation({
+    networkMode: "always", retry: false,
+    mutationFn: async ({ address, confirmationName, id }: { address: Address; confirmationName: string; id: string | number }) => {
       const assertCurrent = () => {
         if (!mounted.current || getAccount(config).address?.toLowerCase() !== address.toLowerCase())
           throw new Error("Reconnect the owner wallet and try cancelling again.");
@@ -56,10 +52,24 @@ export function CancelPartnership({ request, onBusyChange, onCancelled }: {
       if (!response.ok || result?.delivered !== true) {
         throw new Error(result?.error ?? `The portal couldn’t confirm removal (HTTP ${response.status}). Refresh My workspaces before retrying.`);
       }
-      const key = ["wallet-requests", address.toLowerCase()];
+    },
+  });
+  const busy = removeWorkspace.isPending;
+  async function cancel() {
+    if (inFlight.current || !address || confirmationName !== request.appName) return;
+    inFlight.current = true;
+    setOpen(false);
+    onBusyChange(true);
+    const id = toast.loading("Cancelling partnership…", { duration: 30000 });
+    try {
+      await removeWorkspace.mutateAsync({ address, confirmationName, id });
+      const key = walletRequestsOptions(address).queryKey;
       await client.cancelQueries({ queryKey: key, exact: true });
       if (mounted.current) onCancelled();
-      client.setQueryData<PendingRequest[]>(key, rows => rows?.filter(row => row.id !== request.id));
+      client.setQueryData(key, data => data && ({
+        requests: data.requests.filter(row => row.id !== request.id),
+        perpsIds: data.perpsIds.filter(id => id !== request.id),
+      }));
       refresh();
       toast.success("Partnership cancelled", { id, description: `${request.appName} was removed from My workspaces.`, duration: 30000 });
     } catch (cause) {
@@ -68,7 +78,7 @@ export function CancelPartnership({ request, onBusyChange, onCancelled }: {
       toast.error(message, { id, duration: 30000 });
     } finally {
       inFlight.current = false;
-      if (mounted.current) { setBusy(false); onBusyChange(false); }
+      if (mounted.current) onBusyChange(false);
     }
   }
   return (

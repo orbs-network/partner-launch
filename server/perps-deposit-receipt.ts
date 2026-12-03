@@ -1,8 +1,8 @@
-import { createPublicClient, decodeFunctionData, erc20Abi, http, padHex, parseUnits, type Address, type Hash, type Transaction, type TransactionReceipt } from "viem";
+import { createPublicClient, decodeFunctionData, erc20Abi, padHex, parseUnits, type Address, type Hash, type Transaction, type TransactionReceipt } from "viem";
 import { chainById } from "../src/config/chains.js";
 import { depositAbi } from "../src/features/onboarding/perps-deposit-abi.js";
 import { PERPS_DEPOSIT_AMOUNT } from "../src/features/onboarding/perps-deposit-amount.js";
-import { rpcUrl } from "./rpc-config.js";
+import { serverReadTransport } from "./rpc-read.js";
 import { resolvePerpsDepositTarget } from "./perps-deposit-target.js";
 
 export function assertPerpsDepositMatches(receipt: Pick<TransactionReceipt, "status" | "transactionHash">, transaction: Pick<Transaction, "from" | "to" | "input">, target: { rollup: Address; decimals: number }, payer: Address, hash: Hash) {
@@ -16,7 +16,7 @@ export function assertPerpsDepositMatches(receipt: Pick<TransactionReceipt, "sta
 export async function verifyPerpsDepositReceipt(chainId: number, payer: Address, hash: Hash): Promise<string> {
   const chain = chainById(chainId);
   if (!chain) throw new Error("Invalid deposit network.");
-  const client = createPublicClient({ chain, transport: http(rpcUrl(chainId), { timeout: 10000, retryCount: 0 }) });
+  const client = createPublicClient({ chain, transport: serverReadTransport(chain) });
   const [target, rpcChainId, receipt, transaction] = await Promise.all([
     resolvePerpsDepositTarget(chainId), client.getChainId(), client.getTransactionReceipt({ hash }), client.getTransaction({ hash }),
   ]);

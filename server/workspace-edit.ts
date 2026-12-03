@@ -1,3 +1,4 @@
+import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isAddress } from "viem";
@@ -19,12 +20,9 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-/**
- * Save workspace changes and notify the team. The owner is the wallet proven by the HttpOnly session cookie or a
- * fresh signed login proof (exchanged for a session); a claimed address alone is never trusted.
- */
+/** Verify the browser-held owner signature before saving changes and notifying the team. */
 export async function workspaceEditHandler(request: IncomingMessage, response: ServerResponse, database?: Pool,
-  authenticate: Authenticate = (req, res, proof) => authenticateWallet(req, res, proof)): Promise<void> {
+  authenticate: Authenticate = (req, _res, proof) => authenticateWallet(req, proof)): Promise<void> {
   response.setHeader("Content-Type", "application/json; charset=utf-8"); response.setHeader("Cache-Control", "private, no-store");
   const reply = (status: number, body: object) => { response.writeHead(status).end(JSON.stringify(body)); };
   if (request.method !== "POST") { response.setHeader("Allow", "POST"); reply(405, { error: "Use POST." }); return; }
@@ -69,7 +67,7 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
     }
     await transaction.query("UPDATE portal_setup_requests SET details = $2::jsonb, partner_id = CASE WHEN product = 'spot' THEN COALESCE(partner_id, $3) ELSE partner_id END WHERE id = $1", [claim.requestId, JSON.stringify(next), partnerId]);
     const text = [`Workspace updated`, `Product: ${edit.product}`, `DEX name: ${edit.appName}`, `${edit.product === "spot" ? "Partner" : "Affiliate"} ID: ${edit.partnerId}`, `Integration: ${edit.integrationMode}`, ...(edit.product === "perps" && edit.integrationMode === "api" ? [] : [`DEX URL: ${edit.url || "Not provided"}`]), `${edit.product === "spot" ? "Fees" : "Revenue"} wallet: ${edit.wallet}`, `${edit.product === "spot" ? "Trading fee" : "Additional fees"}: ${(edit.fee / 1000).toFixed(3)}%`, ...(edit.chainId ? [`Network: ${edit.chainId}`] : []), `Contact: ${contact || "Unchanged"}`, `Owner wallet: ${claim.address}`, `Request ID: ${claim.requestId}`].join("\n");
-    const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "error", body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text }) });
+    const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: withTimeout(), redirect: "error", body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text }) });
     const sent: unknown = await upstream.json();
     if (!upstream.ok || !sent || typeof sent !== "object" || !("ok" in sent) || sent.ok !== true || !("result" in sent) || !sent.result || typeof sent.result !== "object" || !("message_id" in sent.result) || !Number.isSafeInteger(sent.result.message_id) || Number(sent.result.message_id) <= 0) throw new Error("delivery");
     await transaction.query("COMMIT"); reply(200, { submitted: true });

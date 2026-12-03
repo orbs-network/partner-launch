@@ -12,6 +12,7 @@ import {
 import { http } from "wagmi";
 import type { Chain } from "viem";
 
+import { RPC_TIMEOUT_MS } from "./rpc-timeout.js";
 import { supportedChains } from "./supported-chains.js";
 export { supportedChains, selectablePerpsChains, chainById } from "./supported-chains.js";
 
@@ -38,4 +39,4 @@ export const legacyChainNames: Record<number, readonly string[]> = {
 export const chainLogo = (id: number) =>
   `/chain-logos/${id}.${({ 137: "png", 143: "png", 146: "png", 4663: "jpg" } as Record<number, string>)[id] ?? "svg"}`;
 export const getTransport = (chain: Chain) =>
-  http(`/api/rpc?chainId=${chain.id}`, { timeout: 15_000, retryCount: 1, batch: { batchSize: 50, wait: 10 } });
+  http(`/api/rpc?chainId=${chain.id}`, { timeout: RPC_TIMEOUT_MS, retryCount: 1, batch: { batchSize: 50, wait: 10 } });

@@ -2,7 +2,7 @@ import { verifyWalletMessage } from "./verify-wallet-signature.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
 import { isAddress, type Address, type Hex } from "viem";
-import { adminSignInMessage } from "../src/features/admin/admin-proof.js";
+import { ADMIN_PROOF_TTL_MS, adminSignInMessage } from "../src/features/admin/admin-proof.js";
 export { adminSignInMessage } from "../src/features/admin/admin-proof.js";
 
 /** The allowlist is re-checked on every request, so removing a wallet ends its admin access. */
@@ -20,7 +20,7 @@ export async function verifyAdminProof(value: unknown, request: IncomingMessage,
       typeof proof.signature !== "string" || !/^0x(?:[\da-f]{2})+$/i.test(proof.signature) ||
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(proof.nonce)) return;
   const issuedAt = Date.parse(proof.issuedAt);
-  if (!Number.isFinite(issuedAt) || new Date(issuedAt).toISOString() !== proof.issuedAt || issuedAt > now + 30000 || now - issuedAt > 5 * 60_000) return;
+  if (!Number.isFinite(issuedAt) || new Date(issuedAt).toISOString() !== proof.issuedAt || issuedAt > now + 30000 || now - issuedAt > ADMIN_PROOF_TTL_MS) return;
   const host = request.headers.host;
   if (!host || /[\s,/@?#]/.test(host)) return;
   const origin = servingOrigin(request);

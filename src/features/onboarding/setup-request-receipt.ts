@@ -6,7 +6,7 @@ import { isAddress, zeroAddress, type Address } from "viem";
 export interface SetupRequestReceipt {
   requestId: string;
   partnerId: string;
-  status: "pending-review";
+  status: "created" | "pending-review";
   receivedAt: string;
   mock: true;
   transport?: "local";
@@ -25,7 +25,7 @@ export function isSetupRequestReceipt(value: unknown, partnerId: string): value 
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const receipt = value as Record<string, unknown>;
   if (typeof receipt.requestId !== "string" || !receipt.requestId.trim() || receipt.requestId.length > 200 ||
-    receipt.partnerId !== partnerId || receipt.status !== "pending-review" || receipt.mock !== true ||
+    receipt.partnerId !== partnerId || (receipt.status !== "pending-review" && receipt.status !== "created") || receipt.mock !== true ||
     (receipt.transport !== undefined && receipt.transport !== "local") ||
     (receipt.notification !== undefined && receipt.notification !== "telegram") ||
     (receipt.verification !== undefined && receipt.verification !== "unsigned") ||

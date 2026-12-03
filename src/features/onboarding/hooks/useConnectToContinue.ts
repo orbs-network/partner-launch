@@ -1,46 +1,48 @@
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount, useConfig } from "wagmi";
-import { getAccount } from "wagmi/actions";
+import { getAccount, watchAccount } from "wagmi/actions";
 import { useOnboardingStore } from "../store";
 
 /** Resume only the navigation that explicitly opened the wallet picker. */
 export function useConnectToContinue(onError: (message: string) => void) {
   const config = useConfig();
-  const { status, address } = useAccount();
+  const { status } = useAccount();
   const { openConnectModal, connectModalOpen } = useConnectModal();
   const [pending, setPending] = useState(false);
-  const [ready, setReady] = useState<{ target: number; source: number; revision: number; address: string; integrationMode: string | null | undefined } | null>(null);
-  const intent = useRef<{ target: number; source: number; revision: number; integrationMode: string | null | undefined; modalSeen: boolean } | null>(null);
-  useEffect(() => () => { intent.current = null; }, []);
+  const intent = useRef<{ modalSeen: boolean; unsubscribe: () => void } | null>(null);
+  useEffect(() => () => {
+    intent.current?.unsubscribe();
+    intent.current = null;
+  }, []);
   useEffect(() => {
-    const currentIntent = intent.current;
-    if (!currentIntent) return;
-    const account = getAccount(config);
-    if (account.isConnected && account.address) {
-      intent.current = null;
-      // Wagmi can complete a connection before its onConnect callback is observed.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPending(false);
-      const current = useOnboardingStore.getState();
-      if (current.step !== currentIntent.source || current.revision !== currentIntent.revision || current.integrationMode !== currentIntent.integrationMode) return;
-      setReady({ target: currentIntent.target, source: currentIntent.source, revision: currentIntent.revision, integrationMode: currentIntent.integrationMode, address: account.address });
-      return;
-    }
-    if (connectModalOpen) currentIntent.modalSeen = true;
-    else if (currentIntent.modalSeen && status === "disconnected") {
+    const current = intent.current;
+    if (!current) return;
+    if (connectModalOpen) current.modalSeen = true;
+    else if (current.modalSeen && status === "disconnected") {
+      current.unsubscribe();
       intent.current = null;
       setPending(false);
     }
-  }, [connectModalOpen, config, status, address, pending]);
+  }, [connectModalOpen, status]);
 
-  function connect(target: number, revision: number) {
+  function connect(onConnected: () => void) {
     if (intent.current) return;
     if (!openConnectModal) { onError("Wallet connection isn’t ready. Please try again."); return; }
-    const current = useOnboardingStore.getState();
-    intent.current = { target, source: current.step, revision, integrationMode: current.integrationMode, modalSeen: false };
+    const source = useOnboardingStore.getState();
+    if (getAccount(config).isConnected) { onConnected(); return; }
+    // Subscribe before opening the picker so an immediate connection is observed.
+    const unsubscribe = watchAccount(config, { onChange(wallet) {
+      if (!wallet.isConnected || !wallet.address || intent.current?.unsubscribe !== unsubscribe) return;
+      unsubscribe();
+      intent.current = null;
+      setPending(false);
+      const current = useOnboardingStore.getState();
+      if (current.step === source.step && current.revision === source.revision && current.integrationMode === source.integrationMode) onConnected();
+    } });
+    intent.current = { modalSeen: false, unsubscribe };
     setPending(true);
     openConnectModal();
   }
-  return { pending, connect, ready, clearReady: () => setReady(null) };
+  return { pending, connect };
 }

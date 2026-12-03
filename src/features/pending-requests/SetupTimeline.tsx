@@ -10,29 +10,28 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 function liveDetail(request: PendingRequest, status: WorkspaceStatus) {
   if (status === "ready") return request.kind === "perps" ? "Trading enabled" : "Configuration found";
   if (status === "error") return "Status unavailable";
-  if (status !== "approved") return "After approval";
-  if (request.kind === "spot") return "Being configured";
+  if (request.kind === "spot") return status === "approved" ? "Being configured" : "After approval";
   if (request.integrationMode === "api") return "Waiting for network";
   return request.appUrl ? "Website origin pending" : "Add your website URL";
 }
 
-/** Submitted → Approved → Live, replacing a single status badge so “approved but not live” reads as progress. */
+/** Only Spot goes through team review between submission and activation. */
 export function SetupTimeline({ request, status }: { request: PendingRequest; status: WorkspaceStatus | null }) {
   const checking = status === null || status === "checking";
   const live = status === "ready";
-  const approved = live || status === "approved";
-  const reviewHint = request.kind === "spot" && request.notification === "telegram" ? "Usually within 48 hours" : "In review";
+  const approved = request.status === "approved";
+  const reviewHint = request.kind === "spot" && request.notification === "telegram" ? "Up to 48 hours" : "In review";
   const steps = [
     { label: "Submitted", done: true, detail: dateFormat.format(new Date(request.savedAt)) },
-    { label: "Approved", done: approved, detail: approved ? "By the Orbs team" : status === "changes-pending" ? "Changes in review" : reviewHint },
+    ...(request.kind === "spot" ? [{ label: "Approved", done: approved, detail: approved ? "By the Orbs team" : status === "changes-pending" ? "Changes in review" : reviewHint }] : []),
     { label: request.kind === "perps" ? "Trading live" : "Live", done: live, detail: liveDetail(request, status ?? "checking") },
   ];
   const current = checking ? -1 : steps.findIndex(step => !step.done);
   return (
-    <ol className="m-0 grid list-none grid-cols-3 rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5" aria-label="Setup progress" aria-busy={checking || undefined}>
+    <ol className={cn("m-0 grid list-none rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5", request.kind === "spot" ? "grid-cols-3" : "grid-cols-2")} aria-label="Setup progress" aria-busy={checking || undefined}>
       {steps.map((step, index) => {
         const isCurrent = index === current;
-        const failed = isCurrent && status === "error";
+        const failed = index === steps.length - 1 && status === "error";
         const last = index === steps.length - 1;
         return (
           <li key={step.label} aria-current={isCurrent ? "step" : undefined} className="min-w-0">

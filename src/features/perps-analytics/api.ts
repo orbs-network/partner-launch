@@ -1,3 +1,5 @@
+import { API_TIMEOUT_MS } from "../../config/api-timeout.js";
+import { withTimeout } from "../../lib/abort-signal.js";
 import { activityQuery, executedTrades } from "./activity-query";
 import type { PerpsAnalyticsRange } from "./range";
 import { parseActivity, parsePlatform, type Activity, type Platform } from "./analytics-details";
@@ -19,7 +21,7 @@ export function buildAnalyticsQuery(partnerId: string, chainId: number, now: num
   return {
     size: 0,
     track_total_hits: false,
-    timeout: "10s",
+    timeout: `${API_TIMEOUT_MS}ms`,
     query: { bool: { filter: [
       { term: { "partnerId.keyword": partnerId } },
       { term: { "chainId.keyword": String(chainId) } },
@@ -123,13 +125,12 @@ export function parseAnalyticsResponse(value: unknown, now: number): PerpsAnalyt
 export async function fetchPerpsAnalytics(partnerId: string, chainId: number, signal?: AbortSignal, range: PerpsAnalyticsRange = "30d"): Promise<PerpsAnalytics> {
   if (!/^(?:[a-z0-9-]{1,64}|QuickSwap1)$/.test(partnerId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid analytics scope");
   const now = Date.now();
-  const timeout = AbortSignal.timeout(15_000);
   const response = await fetch(ANALYTICS_BI_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    signal: withTimeout(signal),
     body: JSON.stringify(buildAnalyticsQuery(partnerId, chainId, now, range)),
   });
   if (!response.ok) throw new Error("Analytics service is unavailable");

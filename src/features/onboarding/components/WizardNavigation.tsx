@@ -1,26 +1,24 @@
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FUNDING_STEP, PARTNER_STEP, TERMS_STEP } from "../onboarding-steps";
+import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
 
 export function WizardNavigation({
   step,
   busy,
   canContinue,
   continueLabel,
-  checkingPartner,
-  connectingWallet,
+  nextPending,
   onBack,
 }: {
   step: number;
   busy: boolean;
   canContinue: boolean;
   continueLabel: string;
-  checkingPartner: boolean;
-  connectingWallet: boolean;
+  nextPending: boolean;
   onBack: () => void;
 }) {
   // Review and Deposit render their own navigation and guarded actions.
-  if (step === TERMS_STEP || step === FUNDING_STEP || step === PARTNER_STEP) return null;
+  if (step === TERMS_STEP || step === FUNDING_STEP) return null;
   return (
     <footer className="px-8 pt-1 pb-[29px] max-[720px]:px-[21px] max-[720px]:pb-[23px] max-[370px]:px-[17px]">
       <div className="flex items-center gap-3 max-[720px]:gap-2.5">
@@ -41,12 +39,12 @@ export function WizardNavigation({
             form="onboarding-step"
             type="submit"
             disabled={!canContinue}
-            aria-busy={checkingPartner || connectingWallet}
+            aria-busy={nextPending}
           >
             {continueLabel}
-            {checkingPartner || connectingWallet ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
+            {nextPending ? <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
         </Button>
-        <span role="status" className="sr-only">{checkingPartner ? "Checking affiliate ID availability." : connectingWallet ? "Connecting wallet." : ""}</span>
+        <span role="status" className="sr-only">{nextPending ? "Preparing the next step." : ""}</span>
       </div>
     </footer>
   );

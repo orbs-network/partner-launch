@@ -35,6 +35,10 @@ export function useDepositReceipt(deposit: Deposit) {
           );
         },
       });
+      const current = getChainFunding(useOnboardingStore.getState(), deposit.chainId).deposit;
+      if (current?.status === "pending" && current.hash === result.transactionHash) {
+        void queryClient.invalidateQueries({ queryKey: ["onboarding", "funding-token"] });
+      }
       return { hash: result.transactionHash, status: result.status };
     },
   });
@@ -53,9 +57,6 @@ export function useDepositReceipt(deposit: Deposit) {
       },
       deposit.chainId,
     );
-    void queryClient.invalidateQueries({
-      queryKey: ["onboarding", "funding-token"],
-    });
-  }, [receipt.data, deposit.chainId, setDeposit, queryClient]);
+  }, [receipt.data, deposit.chainId, setDeposit]);
   return receipt.error && deposit.status === "pending";
 }

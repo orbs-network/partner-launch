@@ -7,7 +7,7 @@ import { fetchDepositPreflight } from "../perps-deposit";
 export function depositPreflightOptions(config: Config, chainId: number, address: Address) {
   return queryOptions({
     queryKey: ["perps-deposit-preflight", chainId, address.toLowerCase()] as const,
-    queryFn: () => fetchDepositPreflight(config, chainId, address),
+    queryFn: ({ client }) => fetchDepositPreflight(client, config, chainId, address),
     staleTime: 30_000,
     retry: 1,
   });

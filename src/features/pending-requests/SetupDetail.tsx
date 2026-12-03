@@ -1,7 +1,5 @@
 import { CircleAlert, Globe, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { useSetupStatus } from "./useSetupStatus";
-import { useSpotConfigStatus } from "./useSpotConfigStatus";
 import { WorkspaceEditDialog } from "./WorkspaceEditDialog";
 import { WorkspaceCardSkeleton } from "./WorkspaceCardSkeleton";
 import { RequestCard } from "./RequestCard";
@@ -11,30 +9,21 @@ import type { PendingRequest } from "./request-record";
 type Note = { tone: "info" | "warning"; text: string };
 
 /** One status message for the selected setup, most actionable first. */
-function statusNote(request: PendingRequest, status: "pending" | "approved", live: boolean): Note | null {
+function statusNote(request: PendingRequest, showReviewNote: boolean): Note | null {
   if (request.pendingEdit) return { tone: "warning", text: "Your earlier changes weren’t saved. Open Edit to submit them again." };
-  // Approved and live states are shown by the header progress, so only review guidance needs a note.
-  if (live || status === "approved") return null;
-  const reviewed = request.kind === "perps" || request.notification === "telegram";
-  if (reviewed) return { tone: "info", text: request.kind === "spot" ? "The Orbs team is reviewing your setup. Approval can take up to 48 hours. You can build your DEX while you wait." : "The Orbs team is reviewing your setup. You can build your DEX while you wait." };
+  if (showReviewNote) return { tone: "info", text: "The Orbs team is reviewing your setup. Approval can take up to 48 hours. You can build your DEX while you wait." };
   return null;
 }
 
 /** Overview of one setup: status, details and integration actions. */
-export function SetupDetail({ request, status, live, cancelling, onCancelBusyChange }: {
+export function SetupDetail({ request, configurationPending, showReviewNote, cancelling, onCancelBusyChange }: {
   request: PendingRequest;
-  status: "pending" | "approved";
-  live: ReturnType<typeof useSetupStatus>;
+  configurationPending: boolean;
+  showReviewNote: boolean;
   cancelling: boolean;
   onCancelBusyChange: (busy: boolean) => void;
 }) {
-  const spot = useSpotConfigStatus(request.kind === "spot" ? request : undefined);
-  const isLive = request.kind === "perps" ? live.live : spot.ready && !spot.isError;
-  const effectiveStatus = request.kind === "perps" && request.affiliateId ? live.registryStatus === "approved" || live.registryStatus === "ready" ? "approved" : "pending" : status;
-  const configurationPending = request.kind === "spot" ? spot.eligible && !spot.data && !spot.isError : live.configurationPending;
-  const configurationError = request.kind === "spot" ? spot.eligible && spot.isError : live.configurationError;
-  const hideStatus = configurationPending || configurationError;
-  const note = !request.pendingEdit && hideStatus ? null : statusNote(request, effectiveStatus, isLive);
+  const note = statusNote(request, showReviewNote);
   const showUrlBanner = request.kind === "perps" && request.integrationMode !== "api" && !request.appUrl;
   const showUrl = request.kind !== "perps" || request.integrationMode !== "api";
   if (configurationPending) return <WorkspaceCardSkeleton label="Loading workspace configuration" />;

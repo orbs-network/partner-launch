@@ -2,7 +2,6 @@ import { ChevronDown, Inbox } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useSetupCounts } from "./useSetupCounts";
 import { useWalletRequests } from "./wallet-requests-context";
 import { useSearchLocation } from "@/hooks/useSearchLocation";
 import { WorkspacePreview } from "./WorkspacePreview";
@@ -26,8 +25,10 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
   function cancelClose() { if (closeTimer.current !== null) { clearTimeout(closeTimer.current); closeTimer.current = null; } }
   function closePreview() { cancelClose(); setPreviewOpen(false); }
   useEffect(() => () => cancelClose(), []);
-  const { requests, error, pendingCount, approvedCount } = useSetupCounts();
-  const { address, loading } = useWalletRequests();
+  const { requests, error, address, loading } = useWalletRequests();
+  const spot = requests.filter(request => request.kind === "spot");
+  const pending = spot.filter(request => request.status === "pending").length;
+  const reviewCounts = spot.length ? `, ${pending} Spot pending, ${spot.length - pending} Spot approved` : "";
   useEffect(() => {
     function releasePreview(event: PointerEvent) {
       if (event.pointerType !== "mouse" || !suppressPreview) return;
@@ -45,7 +46,7 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
       className="relative h-11 min-h-11 gap-2 rounded-full border-0 px-[15px] py-2.5 text-[13px] font-medium max-[767px]:size-11 max-[767px]:min-h-11 max-[767px]:p-0 max-[720px]:min-h-11 max-[720px]:p-0">
       <a href="/setups" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); if (disabled) return; suppressPreview = event.detail !== 0; closePreview(); onOpen(); }} aria-current={active ? "page" : undefined}
       aria-disabled={disabled || undefined}
-      aria-label={error ? "My workspaces: check saved requests" : `My workspaces, ${pendingCount} pending, ${approvedCount} approved`}
+      aria-label={error ? "My workspaces: check saved requests" : `My workspaces, ${requests.length} total${reviewCounts}`}
       >
       <Inbox size={16} aria-hidden="true" />
       <span className="max-[767px]:sr-only">My workspaces</span>

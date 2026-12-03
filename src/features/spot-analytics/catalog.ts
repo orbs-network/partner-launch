@@ -1,3 +1,4 @@
+import { withTimeout } from "../../lib/abort-signal.js";
 const catalogCache = new Map<string, { expires: number; entries: [string, string][] }>();
 const CATALOG_TTL_MS = 30_000;
 const CONFIG = "https://raw.githubusercontent.com/orbs-network/spot/master/config.json";
@@ -12,7 +13,7 @@ const canonical = (value: string) => {
 };
 
 async function getJson(url: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  const response = await fetch(url, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Spot partner catalog is unavailable.");
   return response.json();
 }

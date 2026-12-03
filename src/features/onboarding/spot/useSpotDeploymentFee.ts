@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { erc20Abi, getAddress, isAddress, parseUnits, type Address, type Hex } from "viem";
 import { useAccount, useConfig } from "wagmi";
@@ -67,5 +68,6 @@ export function useSpotDeploymentFee(partnerId: string) {
     if (current.state !== "paid") throw new Error("Payment sent. Check again after Arbitrum confirms it.");
     return current;
   }
-  return { payment, hash, setHash, prepare, assertCurrent };
+  const preparation = useMutation({ mutationFn: prepare, networkMode: "always", retry: false });
+  return { payment, hash, setHash, prepare: preparation.mutateAsync, assertCurrent };
 }

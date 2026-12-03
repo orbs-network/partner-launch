@@ -1,3 +1,4 @@
+import { withTimeout } from "../../../lib/abort-signal.js";
 import { isLocalTestPartner } from "../local-test-partner";
 import { parseSpotFeePercent } from "./spot-fee";
 import { normalizeContact } from "@/lib/contact";
@@ -11,7 +12,7 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
   try {
     response = await fetch("/api/spot-submit", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(15_000),
+      signal: withTimeout(),
       body: JSON.stringify({ integrationMode: draft.integrationMode, appName: draft.appName, contact: draft.contact, dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeePercent: draft.tradingFeePercent,
         ...(isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? { localTestPartnerId: draft.localTestPartnerId } : {}), policyAccepted: draft.policyAccepted, policyVersion: draft.policyVersion, ownerWallet, ...attempt }),
     });

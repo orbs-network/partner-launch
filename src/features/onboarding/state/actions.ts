@@ -31,7 +31,9 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
   setPerpsDepositScope(perpsDepositScope) { set({ perpsDepositScope }); },
   setPerpsDeposit(perpsDeposit) { set({ perpsDeposit }); },
   setIntegrationMode(integrationMode) {
-    if ((integrationMode === "ui" || integrationMode === "api") && get().integrationMode !== integrationMode) set({ integrationMode });
+    const current = get();
+    if ((integrationMode === "ui" || integrationMode === "api") && current.integrationMode !== integrationMode)
+      set({ integrationMode, ...invalidateSetup(current) });
   },
   setSetupSubmission(setupSubmission) {
     const current = get();
@@ -54,11 +56,16 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (!isSupported(chainId)) return;
     get().setChainIds([chainId]);
   },
-  setChainIds(ids) {
+  setChainIds(ids, options) {
     const chainIds = normalizeChainIds(ids);
     const current = get();
-    if (JSON.stringify(chainIds) === JSON.stringify(current.chainIds)) return;
+    const networkSelectionPending = options?.waitForContinue === true;
+    if (JSON.stringify(chainIds) === JSON.stringify(current.chainIds)) {
+      if (current.networkSelectionPending && !networkSelectionPending) set({ networkSelectionPending });
+      return;
+    }
     set({
+      networkSelectionPending,
       chainIds,
       chainId:
         current.chainId !== null && chainIds.includes(current.chainId)
@@ -71,12 +78,7 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     if (get().chainIds.includes(chainId)) set({ chainId });
   },
   setDisplayName(displayName) {
-    const current = get();
-    if (displayName !== current.displayName)
-      set({
-        displayName,
-        ...invalidateSetup(current),
-      });
+    get().setDexName(displayName);
   },
   setAppUrl(appUrl) {
     const current = get();
@@ -97,15 +99,21 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
         if (getStepError(previous, current)) return;
     set({ step: target, completed: false });
   },
-  setPartnerName(partnerName) {
+  setPartnerName(partnerName, affiliateSource = "custom", change = "edit") {
     const current = get();
-    if (partnerName === current.partnerName || getPendingDeposit(current))
+    if (partnerName === current.partnerName) {
+      if (current.affiliateSource !== affiliateSource) set({ affiliateSource });
+      return;
+    }
+    if (getPendingDeposit(current))
       return;
     set({
       partnerName,
+      affiliateSource,
       fundingConfirmation: null,
       fundingConfirmations: [],
       ...invalidateSetup(current),
+      termsAcceptedVersion: change === "lookup" ? current.termsAcceptedVersion : null,
     });
   },
   setRevenueWallet(value) {

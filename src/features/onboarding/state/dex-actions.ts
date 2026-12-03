@@ -3,8 +3,6 @@ import { validateBrandColor, validateLogoDataUrl } from "../dex-identity";
 import { validateCreatorShareBps } from "../creator-revenue";
 import { DEFAULT_FEE_CAP_BPS } from "../revenue-settings";
 import { retainDepositStepConfirmations } from "../deposit-step";
-import { PARTNER_STEP } from "../onboarding-steps";
-import { getPendingDeposit } from "./draft";
 import { invalidateSetup } from "./invalidate-setup";
 import type { OnboardingActions, OnboardingState } from "./types";
 
@@ -33,19 +31,7 @@ export function createDexActions(
     },
     setDexName(displayName) {
       const current = get();
-      const partnerName = displayName;
-      const identityChanged = partnerName !== current.partnerName;
-      if (
-        (displayName === current.displayName && !identityChanged) ||
-        (identityChanged && getPendingDeposit(current))
-      ) return;
-      set({
-        displayName,
-        partnerName,
-        ...(identityChanged ? { fundingConfirmation: null, fundingConfirmations: [] } : {}),
-        ...invalidateSetup(current),
-        ...(current.step === PARTNER_STEP ? { termsAcceptedVersion: current.termsAcceptedVersion } : {}),
-      });
+      if (displayName !== current.displayName) set({ displayName, ...invalidateSetup(current) });
     },
     setBranding(branding) {
       const current = get();

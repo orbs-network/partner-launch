@@ -1,3 +1,4 @@
+import { withTimeout } from "../../../src/lib/abort-signal.js";
 import type { PartnerOperationalConfig } from "./partner-scope";
 import { hasPartnerAdminAccess, PartnerAdminProxyError } from "./auth.js";
 import { buildStatsQuery, parseStatsResponse } from "../src/elasticsearch.js";
@@ -92,6 +93,7 @@ export async function loadPartnerAnalytics(
           `${baseUrl.replace(/\/$/, "")}/${index}/_search`,
           {
             method: "POST",
+            signal: withTimeout(),
             headers: {
               Accept: "application/json",
               "Content-Type": "application/json",

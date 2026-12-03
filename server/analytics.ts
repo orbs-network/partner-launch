@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Pool } from "pg";
 import { isIP } from "node:net";
 import { isAddress } from "viem";
 import { servingOrigin } from "./request-origin.js";
@@ -62,7 +61,7 @@ function errorResponse(response: ServerResponse, status: number, error: string) 
   response.writeHead(status).end(JSON.stringify({ error }));
 }
 
-async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage, response: ServerResponse, database?: Pool) {
+async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage, response: ServerResponse) {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "private, no-store");
   if (request.method !== "POST") {
@@ -91,7 +90,7 @@ async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage,
   const claim = item.session && typeof item.session === "object" && "address" in item.session ? item.session.address : item.address;
   if (typeof claim !== "string" || !isAddress(claim)) { errorResponse(response, 401, "Sign in to view analytics."); return; }
   let address: string | undefined;
-  try { address = await authenticateWallet(request, response, item.session, "wallet", database); }
+  try { address = await authenticateWallet(request, item.session); }
   catch { errorResponse(response, 503, "Wallet verification is temporarily unavailable."); return; }
   if (!address || address.toLowerCase() !== claim.toLowerCase()) {
     errorResponse(response, 401, "Sign in to view analytics.");
@@ -125,10 +124,10 @@ async function analyticsHandler(route: AnalyticsRoute, request: IncomingMessage,
   }
 }
 
-export function analyticsAccessHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
-  return analyticsHandler("access", request, response, database);
+export function analyticsAccessHandler(request: IncomingMessage, response: ServerResponse) {
+  return analyticsHandler("access", request, response);
 }
 
-export function analyticsStatsHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
-  return analyticsHandler("stats", request, response, database);
+export function analyticsStatsHandler(request: IncomingMessage, response: ServerResponse) {
+  return analyticsHandler("stats", request, response);
 }

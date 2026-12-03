@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAddress, isAddress, zeroAddress } from "viem";
-import { chainById } from "../src/config/chains.js";
+import { chainById } from "../src/config/supported-chains.js";
 import { registryLanes } from "./partner-registry.js";
 
 export async function resolvePerpsDepositTarget(chainId: number) {

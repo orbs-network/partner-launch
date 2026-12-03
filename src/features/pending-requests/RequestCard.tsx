@@ -21,7 +21,7 @@ export function RequestCard({ request, urlAction, children }: { request: Pending
   const label = "Revenue wallet";
   const websiteUrl = request.kind === "spot" ? request.dexUrl : request.appUrl;
   const owners = request.ownerWallets ?? [];
-  const workspaceId = request.kind === "perps" ? request.affiliateId : request.partnerId;
+  const workspaceId = request.kind === "perps" ? request.affiliateId?.toUpperCase() : request.partnerId;
   const workspaceIdLabel = request.kind === "perps" ? "Affiliate ID" : "Partner ID";
   const rows: { label: string; value: ReactNode; help?: string }[] = [
     ...(workspaceId ? [{ label: workspaceIdLabel, ...(request.kind === "perps" ? { help: AFFILIATE_ID_HELP } : {}), value: <span className="inline-flex min-w-0 items-center gap-1"><span className="select-text [overflow-wrap:anywhere]">{workspaceId}</span><Button type="button" variant="ghost" size="icon" className="-my-2 size-11 shrink-0 bg-transparent text-(--link) hover:bg-transparent hover:text-(--link-hover)" aria-label={`Copy ${workspaceIdLabel}`} onClick={() => { void copyWorkspaceId(workspaceId, workspaceIdLabel); }}><Copy size={16} aria-hidden="true" /></Button></span> }] : []),

@@ -24,13 +24,13 @@ export interface IntegrationPromptDetails {
 }
 
 export function createIntegrationPrompt({ partnerName, networks = [], launchPath, displayName, chooseBranding = false, portalOrigin }: IntegrationPromptDetails = {}): string {
-  const fields = [displayName && displayName !== partnerName && `DEX name: ${JSON.stringify(displayName)}`, partnerName && `Affiliate ID (referral code): ${JSON.stringify(partnerName)}`, networks.length && `Requested networks: ${JSON.stringify(networks)}`].filter(Boolean).join("\n");
-  const safeAffiliate = partnerName && !validateAffiliateId(partnerName) ? partnerName : undefined;
-  const affiliateConfig = `Use the global Perps partner lane. Set VITE_PARTNER=global${safeAffiliate ? ` and VITE_AFFILIATE_ID=${safeAffiliate}` : " and set VITE_AFFILIATE_ID after confirming the affiliate ID"} in the DEX project's environment configuration. The affiliate ID is a referral code: check the current frontend implementation and wire this setting into its referral flow. Preserve the wallet owner's consent and existing referral-link signing requirements. The portal requests registration during setup; verify the existing code and reuse it rather than registering a duplicate. If registration is not confirmed, use the supported signed referral-code flow before relying on attribution.`;
-  const activationUi = "In the deployed app UI, show a clear, non-blocking status banner while activation is incomplete: ‘Pending team approval’ when the affiliate ID is not registered, or ‘Website approval pending’ when it is registered but the deployed website origin is not allowed. Check the configured affiliate ID and actual browser origin through a trusted status service, refresh the status, and remove the banner when both are confirmed. If status cannot be verified, show ‘Status unavailable’; do not infer a CORS rejection from a generic network error or hardcode a pending status. If no suitable status service is available, report the missing integration rather than inventing one.";
+  const safeAffiliate = partnerName && !validateAffiliateId(partnerName) ? partnerName.toUpperCase() : undefined;
+  const fields = [displayName && displayName !== partnerName && `DEX name: ${JSON.stringify(displayName)}`, partnerName && `Affiliate ID: ${JSON.stringify(safeAffiliate ?? partnerName)}`, networks.length && `Requested networks: ${JSON.stringify(networks)}`].filter(Boolean).join("\n");
+  const affiliateConfig = `Use the global Perps partner lane. Set VITE_PARTNER=global${safeAffiliate ? ` and VITE_AFFILIATE_ID=${safeAffiliate}` : " and set VITE_AFFILIATE_ID after confirming the Affiliate ID"} in the DEX project's environment configuration. Use the Affiliate ID in the frontend’s referral flow. Preserve the wallet owner's consent and existing referral-link signing requirements. The portal requests registration during setup. Verify and reuse any existing Affiliate ID. If registration is not confirmed, use the supported wallet signing flow for Affiliate ID registration before relying on attribution.`;
+  const activationUi = "In the deployed app UI, show a clear, non-blocking status banner while activation is incomplete: ‘Affiliate ID registration pending’ when the Affiliate ID is not registered, or ‘Website access pending’ when it is registered but the deployed website origin is not allowed. Check the configured Affiliate ID and actual browser origin through a trusted status service, refresh the status, and remove the banner when both are confirmed. If status cannot be verified, show ‘Status unavailable’; do not infer a CORS rejection from a generic network error or hardcode a pending status. If no suitable status service is available, report the missing integration rather than inventing one.";
   if (launchPath === "api") return `Integrate dPERPS into my existing DEX or server.
 
-${fields}${fields ? "\n" : ""}Activation is pending team review unless confirmed by Orbs. Requested values do not establish assignment or activation. After integration, report the website origins that need CORS access and contact the Orbs team through the Partner Portal.
+${fields}${fields ? "\n" : ""}Verify Affiliate ID registration and the selected trading network before reporting that trading is live. After integration, report the website origins that need CORS access and contact the Orbs team through the Partner Portal.
 
 The API guide currently describes a partner-controlled account; do not assume a per-user wallet model is supported. Inspect my project and read the official perpetual-hub-api-integration SKILL.md and its linked references: ${PERPS_API_SKILL_URL}/SKILL.md
 ${affiliateConfig}
@@ -47,7 +47,7 @@ ${integrationGuidance}`;
     : "Use available branding; ask about missing preferences together and show the actual preview for my design approval before publication.";
   return `Build and publish my branded dPERPS website.
 
-${fields}${fields ? "\n" : ""}Activation is pending team review unless confirmed by Orbs; do not claim it is active based on the preview or publication.
+${fields}${fields ? "\n" : ""}Verify Affiliate ID registration and deployed website access before reporting that trading is live.
 Permanent project folder: ${JSON.stringify(folder)}
 Resolve this folder within ~/Documents/dPERPS and check for symlinks. Preserve existing work; do not overwrite unrelated files.
 

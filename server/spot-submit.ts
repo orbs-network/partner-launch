@@ -1,3 +1,4 @@
+import { SPOT_ONBOARDING_ENABLED } from "../src/config/spot-onboarding.js";
 import { formatSpotFeePercent } from "../src/features/onboarding/spot/spot-fee.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PoolClient } from "pg";
@@ -61,7 +62,12 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
         ...(setup.dexUrl ? { dexUrl: setup.dexUrl } : {}) } } } : {}) };
 }
 
-export function spotSubmitHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+export async function spotSubmitHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  if (!SPOT_ONBOARDING_ENABLED && request.method === "POST") {
+    response.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
+      .end(JSON.stringify({ error: "Spot setup is coming soon." }));
+    return;
+  }
   return setupNotificationHandler(request, response, {
     unavailable: "Spot submission is not available yet. Your details are kept here; please try again later.",
     prepare: body => prepareSpotNotification(body, false, process.env.NODE_ENV === "development" && !process.env.VERCEL && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(`http://${request.headers.host ?? ""}`).hostname)),

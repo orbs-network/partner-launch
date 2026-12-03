@@ -1,3 +1,4 @@
+import { withTimeout } from "../../../src/lib/abort-signal.js";
 import type { PartnerOperationalConfig } from "./partner-scope";
 import { isIP } from "node:net";
 const DEFAULT_BACKEND_URL = "https://perps-api.orbs.network";
@@ -99,6 +100,7 @@ async function checkPartnerAdminAccess(
       partnerAdminUrl(`/api/v1/partner-admin/check?${query.toString()}`),
       {
         cache: "no-store",
+        signal: withTimeout(),
         headers: partnerAdminHeaders(partner, requestHeaders),
       },
     );

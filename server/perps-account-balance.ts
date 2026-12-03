@@ -1,3 +1,5 @@
+import { readBoundedJson } from "./bounded-json.js";
+import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, parseUnits, zeroAddress, type Address } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
@@ -6,21 +8,23 @@ import { isRecord } from "../src/features/onboarding/terms-policy.js";
 
 const attempts = new Map<string, { count: number; until: number }>();
 
-/** The live account balance is not a deposit receipt or a record of historical deposits. */
-export async function hasPerpsTradingBalance(chainId: number, address: Address, fetcher: typeof fetch = fetch): Promise<boolean> {
+/** One lane-scoped portfolio snapshot covers both prior deposits and current collateral. */
+export async function getPerpsFundingStatus(chainId: number, address: Address, fetcher: typeof fetch = fetch) {
   if (!chainById(chainId) || !isAddress(address) || address.toLowerCase() === zeroAddress) throw new Error("Invalid account.");
-  const response = await fetcher(`https://perps-api.orbs.network/api/v1/user/${address}`, {
+  const response = await fetcher(`https://perps-api.orbs.network/api/v1/user/${address}/portfolio`, {
     headers: { Accept: "application/json", "X-Partner-Chain-Key": `global:${chainId}`, "X-Partner-ID": "global", "X-Chain-ID": String(chainId) },
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+    cache: "no-store", redirect: "error", signal: withTimeout(),
   });
-  if (!response.ok) throw new Error("Trading balance unavailable.");
-  const text = await response.text();
-  if (text.length > 1_000_000) throw new Error("Invalid account response.");
-  const data: unknown = JSON.parse(text);
-  if (!isRecord(data) || !isRecord(data.user) || typeof data.user.address !== "string" || data.user.address.toLowerCase() !== address.toLowerCase() ||
-    typeof data.user.balance !== "string" || !/^-?\d{1,78}$/.test(data.user.balance)) throw new Error("Invalid account response.");
-  // The Perps account API reports balances in millionths of a collateral unit.
-  return BigInt(data.user.balance) >= parseUnits(PERPS_DEPOSIT_AMOUNT, 6);
+  const data = await readBoundedJson(response, 1_000_000);
+  if (response.status === 404 && isRecord(data) && data.code === "USER_NOT_FOUND") return { hasBalance: false, hasDeposited: false };
+  if (!response.ok) throw new Error("Trading portfolio unavailable.");
+  if (!isRecord(data) || typeof data.userAddress !== "string" || data.userAddress.toLowerCase() !== address.toLowerCase() ||
+    typeof data.walletBalance !== "string" || !/^-?\d{1,78}$/.test(data.walletBalance) ||
+    typeof data.totalDeposits !== "string" || !/^\d{1,78}$/.test(data.totalDeposits)) throw new Error("Invalid portfolio response.");
+  return {
+    hasBalance: BigInt(data.walletBalance) >= parseUnits(PERPS_DEPOSIT_AMOUNT, 6),
+    hasDeposited: BigInt(data.totalDeposits) > 0n,
+  };
 }
 
 export async function perpsAccountBalanceHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -40,6 +44,6 @@ export async function perpsAccountBalanceHandler(request: IncomingMessage, respo
   const attempt = attempts.get(key);
   if (attempt ? ++attempt.count > 60 : attempts.size >= 10_000) { reply(429, { error: "Too many attempts. Try again shortly." }); return; }
   if (!attempt) attempts.set(key, { count: 1, until: now + 60_000 });
-  try { reply(200, { hasBalance: await hasPerpsTradingBalance(chainId, address as Address) }); }
-  catch { reply(503, { error: "Trading balance is temporarily unavailable. Try again." }); }
+  try { reply(200, await getPerpsFundingStatus(chainId, address as Address)); }
+  catch { reply(503, { error: "Deposit history is temporarily unavailable. Try again." }); }
 }

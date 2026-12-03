@@ -1,1 +1,1 @@
-export const AFFILIATE_ID_HELP = "Your DEX’s unique affiliate ID is used as a referral code in your integration to attribute referral activity to your DEX.";
+export const AFFILIATE_ID_HELP = "Your integration uses the Affiliate ID to credit referred trading activity to your DEX.";
