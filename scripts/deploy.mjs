@@ -24,6 +24,8 @@ async function readPortalEnv(root) {
   if (unknown.length) throw new Error(`Undeclared settings in .env.local: ${unknown.join(', ')}. Declare portal settings in .env.example before publishing them.`);
   if (!URL.canParse(local.RPC_URL) || !['http:', 'https:'].includes(new URL(local.RPC_URL).protocol))
     throw new Error('Set RPC_URL to an HTTP(S) gateway URL in .env.local before building.');
+  if (!/^[a-f\d]{64}$/i.test(local.SPOT_PAYMENT_RECEIPT_KEY ?? ''))
+    throw new Error('Set a stable 64-character hexadecimal SPOT_PAYMENT_RECEIPT_KEY in .env.local before building.');
 
   // An omitted optional setting must use the app default even if Vercel has an older value.
   return Object.fromEntries(Object.keys(template).map(key => [key, local[key] ?? '']));

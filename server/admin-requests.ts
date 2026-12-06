@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { verifyAdminProof } from "./admin-session.js";
 import { requestDatabase } from "./request-database.js";
-import { approveSetupRequest, listReviewRequests } from "./request-repository.js";
+import { addDexChange } from "./dex-changes.js";
 
 async function jsonBody(request: IncomingMessage): Promise<unknown> {
   const parsed = (request as IncomingMessage & { body?: unknown }).body;
@@ -40,19 +40,13 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
   const admin = await verifyAdminProof(data.proof, request);
   if (!admin) { reply(401, { error: "Sign in with an authorized admin wallet.", signIn: true }); return; }
   if (typeof data.address !== "string" || data.address.toLowerCase() !== admin.toLowerCase()) { reply(403, { error: "Reconnect the signed admin wallet." }); return; }
-  if (data.action !== "list" && data.action !== "approve") { reply(400, { error: "Invalid action." }); return; }
-  if (data.action === "approve" && (typeof data.requestId !== "string" || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(data.requestId))) {
-    reply(400, { error: "Invalid request." }); return;
-  }
-  if (data.action === "approve" && (!Number.isSafeInteger(data.version) || Number(data.version) < 0)) { reply(400, { error: "Refresh the request and try again." }); return; }
+  if (data.action !== "add-dex-change" && data.action !== "session") { reply(400, { error: "Invalid action." }); return; }
+  if (data.action === "session") { reply(200, { authorized: true }); return; }
   try {
     const db = database ?? requestDatabase();
-    if (data.action === "list") { reply(200, { requests: await listReviewRequests(db) }); return; }
-    const approved = await approveSetupRequest(db, data.requestId as string, admin, data.version as number);
-    if (!approved) { reply(409, { error: "This request is no longer pending." }); return; }
-    reply(200, { approved: true });
-  } catch (cause) {
-    if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505") { reply(409, { error: "This Partner ID is already in use. Ask the owner to choose another ID." }); return; }
-    reply(503, { error: "Request storage is unavailable. Please try again." });
+    if (!await addDexChange(db, data, admin)) { reply(400, { error: "Enter a valid product, title and description." }); return; }
+    reply(201, { created: true });
+  } catch {
+    reply(503, { error: "DEX change storage is unavailable. Please try again." });
   }
 }

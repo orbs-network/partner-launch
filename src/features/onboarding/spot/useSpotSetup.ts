@@ -9,6 +9,8 @@ import { safeStorage } from "../state/storage";
 import { emptySpotDraft, restoreSpotDraft, SPOT_DRAFT_KEY, spotStepError, spotStepsForMode } from "./spot-setup";
 import { spotAppIdExists } from "./spot-app-id-availability";
 import { useSpotSubmission } from "./useSpotSubmission";
+import { useSpotDeploymentFee } from "./useSpotDeploymentFee";
+import { generateSpotAppId } from "./app-id";
 import type { SpotDraft, SpotStep } from "./spot-setup";
 
 function readDraft(): SpotDraft {
@@ -26,19 +28,21 @@ export function useSpotSetup(disabled: boolean) {
     queryKey: ["spot-app-id-availability", draft.appName],
     queryFn: ({ signal }) => spotAppIdExists(draft.appName, signal),
     enabled: false,
-    retry: false,
+    retry: 1,
     networkMode: "always",
   });
   const checkingAppId = appId.isFetching;
   const [appIdCheck, setAppIdCheck] = useState<{ name: string; kind: "taken" | "unavailable" } | null>(null);
   // Set by Review's Edit links so Next returns straight to Review instead of walking every step.
   const [returnToReview, setReturnToReview] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   // Field to focus after an Edit link opens a step whose first field is a different one.
   const editFocus = useRef<string | null>(null);
   const inFlight = useRef(false);
   const mounted = useMountedRef();
   const { saved, submitting, submit, dismissSaveError, resetSubmission } = useSpotSubmission(inFlight, setDraft, setTried, setReturnToReview, setAppIdCheck);
-  const busy = disabled || walletBusy || submitting || checkingAppId;
+  const fee = useSpotDeploymentFee(draft.localTestPartnerId ?? generateSpotAppId(draft.appName));
+  const busy = disabled || walletBusy || submitting || checkingAppId || fee.busy;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const spotSteps = spotStepsForMode(draft.integrationMode, draft.integrationMode === "existing" && (draft.step === "url" || !!validateDexUrl(draft.dexUrl)));
   const index = spotSteps.findIndex((step) => step.id === draft.step);
@@ -50,7 +54,7 @@ export function useSpotSetup(disabled: boolean) {
     else safeStorage.setItem(SPOT_DRAFT_KEY, JSON.stringify(draft));
   }, [draft, saved]);
   useEffect(() => {
-    if (window.location.pathname === "/setups") return;
+    if (window.location.pathname === "/workspaces") return;
     const field = editFocus.current ?? `spot-${draft.step}`;
     editFocus.current = null;
     focusStepStart(saved || draft.step === "review" ? null : document.getElementById(field), headingRef.current);
@@ -120,7 +124,14 @@ export function useSpotSetup(disabled: boolean) {
       }
       navigate(canReturn ? review : index + 1); return;
     }
-    await submit(draft);
+    if (fee.payment?.state !== "paid" || !fee.payment.id || !fee.payment.token) {
+      inFlight.current = true; setPaymentError("");
+      try { await fee.prepare(); }
+      catch (cause) { if (mounted.current) setPaymentError(cause instanceof Error ? cause.message : "Couldn’t check your payment. Try again."); }
+      finally { inFlight.current = false; }
+      return;
+    }
+    await submit(draft, { id: fee.payment.id, token: fee.payment.token });
   }
 
   function acceptPolicy(accepted: boolean) {
@@ -160,7 +171,7 @@ export function useSpotSetup(disabled: boolean) {
     setDraft((current) => current.step === "wallet" && JSON.stringify(current) === scope
       ? { ...current, feesWallet: address, policyAccepted: false } : current);
   }
-  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, checkingAppId,
+  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, checkingAppId, fee, paymentError,
     appIdUnavailable: draft.step === "app" && appIdCheck?.name === draft.appName && appIdCheck.kind === "unavailable",
     fillWallet, onWalletBusyChange: setWalletBusy, returnToReview: returnToReview && draft.step !== "review",
     // While editing from Review, Back returns there once the edited step is valid again.

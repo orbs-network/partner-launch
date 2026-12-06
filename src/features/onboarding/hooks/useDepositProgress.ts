@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { DepositProgress } from "../perps-deposit";
 
+const creatingDexId = "Preparing your DEX ID request…";
 const messages: Record<DepositProgress["step"], string> = {
   connecting: "Connect your wallet to continue…",
   checking: "Checking your account…",
@@ -10,14 +11,15 @@ const messages: Record<DepositProgress["step"], string> = {
   "approval-confirm": "Confirming USDC approval…",
   "deposit-sign": "Confirm the deposit in your wallet…",
   "deposit-confirm": "Confirming your deposit…",
-  "affiliate-sign": "Sign to create your Affiliate ID…",
-  "trading-sign": "Sign to register a session…",
-  "trading-submit": "Registering your session…",
+  "affiliate-sign": creatingDexId,
+  "affiliate-submit": creatingDexId,
+  "trading-sign": creatingDexId,
+  "trading-submit": creatingDexId,
 };
 
 function showsProgressDialog(progress: DepositProgress | null) {
   return !!progress && (progress.step === "checking" || progress.step === "switching" ||
-    progress.step.endsWith("-sign") || progress.step === "approval-confirm" || progress.step === "trading-submit");
+    progress.step.endsWith("-sign") || progress.step === "approval-confirm" || progress.step.endsWith("-submit"));
 }
 
 /** Keep one attempt's progress available while its dialog is hidden. */
@@ -56,6 +58,11 @@ export function useDepositProgress(attemptId: () => string | undefined) {
     current.current = value;
     setProgressState(value);
     if (!value) { setOpen(false); dismissProgressToast(); return; }
+    if (value.step === "deposit-confirm") {
+      setOpen(false);
+      dismissProgressToast();
+      return;
+    }
     if (hidden.current || !showsProgressDialog(value)) {
       setOpen(false);
       showToast(value);

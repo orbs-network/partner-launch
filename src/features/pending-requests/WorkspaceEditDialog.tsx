@@ -38,13 +38,13 @@ function draftFor(request: PendingRequest): Draft {
     chainId: request.kind === "perps" && request.chainIds.length === 1 ? String(request.chainIds[0]) : "" };
 }
 
-export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl = false, bannerAction = false }: { request: PendingRequest; disabled: boolean; onBusyChange: (value: boolean) => void; focusUrl?: boolean; bannerAction?: boolean }) {
+export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl = false, recoveryAction = false }: { request: PendingRequest; disabled: boolean; onBusyChange: (value: boolean) => void; focusUrl?: boolean; recoveryAction?: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openCount, setOpenCount] = useState(0);
   const busyRef = useRef(false);
   return <Dialog open={open} dismissible={!busy} onOpenChange={next => { if (!busyRef.current) { if (next) setOpenCount(count => count + 1); setOpen(next); } }}>
-    <DialogTrigger asChild><Button type="button" variant={bannerAction ? "default" : focusUrl ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl ? undefined : "Edit workspace"} className={bannerAction ? "min-h-11 rounded-xl px-4 text-sm" : focusUrl ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{focusUrl ? bannerAction ? "Add URL" : "+ Add URL" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button type="button" variant={focusUrl || recoveryAction ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl || recoveryAction ? undefined : "Edit workspace"} className={focusUrl || recoveryAction ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{recoveryAction ? "Review unsaved changes" : focusUrl ? "+ Add URL" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button></DialogTrigger>
     {openCount ? <WorkspaceEditForm key={openCount} request={request} focusUrl={focusUrl} onClose={() => setOpen(false)} onBusyChange={value => { busyRef.current = value; setBusy(value); onBusyChange(value); }} /> : null}
   </Dialog>;
 }
@@ -56,7 +56,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   const { signMessageAsync } = useSignMessage();
   const [initialDraft] = useState(() => draftFor(request));
   const [baseVersion] = useState(() => request.workspaceVersion ?? 0);
-  const showUrl = request.kind !== "perps" || request.integrationMode !== "api";
+  const showUrl = request.kind === "spot" || request.integrationMode !== "api";
   const inFlight = useRef(false); const mounted = useMountedRef(); const config = useConfig();
   const account = useAccount(); const { refresh } = useWalletRequests();
   const set = (key: keyof Draft, value: string) => setDraft(current => ({ ...current, [key]: value }));
@@ -86,7 +86,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   async function submit() {
     if (inFlight.current || !changed) return;
     setAttempted(true);
-    if (focusUrl && request.pendingEdit) { setSubmitError("Finish your pending workspace changes in Edit before adding a URL."); return; }
+    if (focusUrl && request.pendingEdit) { setSubmitError("Review your unsaved workspace changes before adding a URL."); return; }
     const fields: (keyof Draft)[] = ["appName", "contact", "url", "chainId", "wallet", "fee"];
     const firstError = fields.find(key => errors[key]);
     if (firstError) {

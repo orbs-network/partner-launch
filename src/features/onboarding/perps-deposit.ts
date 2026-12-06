@@ -9,7 +9,7 @@ import { PERPS_DEPOSIT_AMOUNT } from "./perps-deposit-amount";
 export { PERPS_DEPOSIT_AMOUNT } from "./perps-deposit-amount";
 
 interface Target { chainId: number; rollup: Address; token: Address; decimals: number }
-export type DepositProgress = { approvalRequired: boolean; affiliateRequired?: boolean; tradingRequired?: boolean; depositRequired?: boolean; step: "connecting" | "checking" | "switching" | "approval-sign" | "approval-confirm" | "deposit-sign" | "deposit-confirm" | "affiliate-sign" | "trading-sign" | "trading-submit" };
+export type DepositProgress = { approvalRequired: boolean; affiliateRequired?: boolean; tradingRequired?: boolean; depositRequired?: boolean; step: "connecting" | "checking" | "switching" | "approval-sign" | "approval-confirm" | "deposit-sign" | "deposit-confirm" | "affiliate-sign" | "affiliate-submit" | "trading-sign" | "trading-submit" };
 interface DepositOptions { queryClient: QueryClient; config: Config; chainId: number; payer: Address; scope: string; assertCurrent: () => void; setPhase: (value: string) => void; onProgress: (progress: DepositProgress) => void; getPreflight: () => Promise<DepositPreflight>; onTarget?: (target: Target) => void }
 export interface DepositPreflight { target: Target; balance: bigint; allowance: bigint }
 
@@ -23,6 +23,11 @@ function depositKey(chainId: number, payer: Address, scope: string) {
 export function hasDepositRecovery(chainId: number, payer: Address, scope: string): boolean {
   try { return !!localStorage.getItem(depositKey(chainId, payer, scope)); }
   catch { throw new Error("Deposit recovery storage is unavailable. Enable browser storage and try again."); }
+}
+
+export function recoveryTransactionHash(chainId: number, payer: Address, scope: string): Hash | undefined {
+  const value = localStorage.getItem(depositKey(chainId, payer, scope));
+  return value && /^0x[0-9a-f]{64}$/i.test(value) ? value as Hash : undefined;
 }
 
 /** Do not bypass a submitted or uncertain deposit, including legacy recovery keys. */
@@ -54,9 +59,9 @@ export function depositTargetOptions(chainId: number) {
   return queryOptions({
     queryKey: ["perps-deposit-target", chainId] as const,
     queryFn: () => targetFor(chainId),
-    staleTime: Infinity,
+    staleTime: "static",
     gcTime: Infinity,
-    retry: false,
+    retry: 1,
   });
 }
 
@@ -71,10 +76,9 @@ async function targetFor(chainId: number): Promise<Target> {
 export async function fetchDepositPreflight(queryClient: QueryClient, config: Config, chainId: number, payer: Address): Promise<DepositPreflight> {
   const client = getPublicClient(config, { chainId });
   if (!client) throw new Error("The selected network is unavailable.");
-  // A new deposit must use the currently enabled lane, even after an earlier successful lookup.
   const [rpcChainId, target] = await Promise.all([
     client.getChainId(),
-    queryClient.fetchQuery({ ...depositTargetOptions(chainId), staleTime: 0 }),
+    queryClient.ensureQueryData(depositTargetOptions(chainId)),
   ]);
   if (rpcChainId !== chainId) throw new Error("The selected network is unavailable.");
   const [symbol, decimals, balance, allowance, bytecode] = await Promise.all([
@@ -108,7 +112,7 @@ export async function depositToTradingAccount({ queryClient, config, chainId, pa
     // Preflight verifies the network for new deposits; recovery has no preflight.
     if (hash && await client.getChainId() !== chainId) throw new Error("The RPC is connected to the wrong network.");
     const preflight = hash ? undefined : await getPreflight();
-    const target = preflight?.target ?? await queryClient.fetchQuery(depositTargetOptions(chainId));
+    const target = preflight?.target ?? await queryClient.ensureQueryData(depositTargetOptions(chainId));
     const amount = parseUnits(PERPS_DEPOSIT_AMOUNT, target.decimals);
     const accountId = padHex(payer, { size: 32 });
     const verifyReceipt = async (txHash: Hash) => {

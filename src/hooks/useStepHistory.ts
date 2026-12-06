@@ -37,7 +37,7 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
   useEffect(() => {
     stepRef.current = step;
     // A setup stays mounted behind the dashboard or welcome view without rewriting their history.
-    if (window.location.pathname === "/setups" || window.history.state?.portalWelcome) return;
+    if (window.location.pathname === "/workspaces" || window.history.state?.portalWelcome) return;
     if (step === null) {
       completionEntry.current = { url: window.location.href, state: window.history.state };
       return;
@@ -62,7 +62,7 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
   useEffect(() => {
     function onPopState(event: PopStateEvent) {
       if ((event.state as { portalHome?: boolean } | null)?.portalHome) return;
-      if (window.location.pathname === "/setups") return;
+      if (window.location.pathname === "/workspaces") return;
       if (restoringCompletion.current) return;
       const entry = readEntry<T>(event.state, flow);
       const current = stepRef.current;

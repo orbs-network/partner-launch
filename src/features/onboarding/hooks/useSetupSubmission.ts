@@ -10,7 +10,8 @@ import { perpsStoryDetails } from "../story-details";
 import { useOnboardingStore } from "../store";
 import { setupHash } from "../setup-submission";
 import { submitPerps } from "../submit-perps";
-import { createRequestAttempt } from "../request-attempt";
+import { clearPerpsRequestAttempt, perpsRequestAttempt } from "../perps-request-attempt";
+import type { ReferralAuthorization } from "../affiliate-authorization";
 import { TERMS_VERSION } from "../terms-policy";
 import { FUNDING_STEP, onboardingStepOrder } from "../onboarding-steps";
 import { getStepError } from "../validation";
@@ -18,8 +19,9 @@ import type { FundingIntent } from "../funding-execution";
 import { useFundingConnection } from "./useFundingConnection";
 import { useMountedRef } from "./useMountedRef";
 import { fundingError } from "../funding";
-import { hasExactDepositRecovery, depositTargetOptions, PERPS_DEPOSIT_AMOUNT } from "../perps-deposit";
-import { AffiliateIdError, checkAffiliateAvailability, createWorkspaceAffiliate } from "../perps-affiliate";
+import { perpsAccountBalanceOptions } from "./usePerpsAccountBalance";
+import { depositTargetOptions, PERPS_DEPOSIT_AMOUNT } from "../perps-deposit";
+import { AffiliateIdError, checkAffiliateAvailability, signWorkspaceReferral } from "../perps-affiliate";
 import { walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
 import { useDepositProgress } from "./useDepositProgress";
 
@@ -31,7 +33,6 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
   const [phase, setPhase] = useState<string | null>(null);
   const [affiliateError, setAffiliateError] = useState<{ id: string; message: string } | null>(null);
   const inFlight = useRef(false);
-  const requestAttempt = useRef(createRequestAttempt());
   const registration = useRef<{ requestId: string; rollup: string; expiresAt: number } | null>(null);
   const delivered = useRef<{ scope: string; submittedAt: string } | null>(null);
   const toastPrefix = useId();
@@ -54,8 +55,6 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
     if (cause instanceof AffiliateIdError) {
       if (attempt.current.id) toast.dismiss(attempt.current.id);
       setAffiliateError({ id: useOnboardingStore.getState().partnerName, message });
-      const draft = useOnboardingStore.getState();
-      void queryClient.invalidateQueries({ queryKey: ["existing-perps-affiliate", wallet.address?.toLowerCase(), draft.chainId] });
       return;
     }
     const feedback = { id: attempt.current.id, duration: 6000, dismissible: true, closeButton: true, action: undefined };
@@ -64,7 +63,7 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
       return;
     }
     toast.error(message.length > 220 ? "We couldn’t submit your setup. Please try again." : message, feedback);
-  }, [mounted, depositProgress, queryClient, wallet.address]);
+  }, [mounted, depositProgress]);
   const mutation = useMutation({
     retry: false, networkMode: "always",
     mutationFn: async (intent: FundingIntent) => {
@@ -72,6 +71,7 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
       const account = getAccount(config);
       if (account.status !== "connected" || !account.address) throw new Error("Connect your wallet to continue.");
       const address = account.address;
+      if (draft.revenueWallet.toLowerCase() !== address.toLowerCase()) throw new Error("Your connected wallet changed. Review your revenue wallet and try again.");
       const expectedHash = attempt.current.hash;
       const assertCurrent = () => {
         const current = useOnboardingStore.getState();
@@ -87,9 +87,8 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
       const invalid = onboardingStepOrder.filter(step => step !== FUNDING_STEP).map(step => getStepError(step, draft)).find(Boolean);
       if (invalid) throw new Error(invalid);
       if (draft.termsAcceptedVersion !== TERMS_VERSION) throw new Error("Accept the terms before saving your setup.");
-      const scope = JSON.stringify([expectedHash, address.toLowerCase(), draft.contact, draft.integrationMode, draft.appUrl,
-        draft.perpsDeposit?.hash, draft.perpsBalanceSkip?.payer]);
-      const request = requestAttempt.current(scope);
+      const scope = JSON.stringify([expectedHash, address.toLowerCase(), draft.contact, draft.integrationMode, ...(draft.integrationMode !== "api" && draft.appUrl ? [draft.appUrl] : [])]);
+      const request = perpsRequestAttempt(scope);
       function saveReceipt(submittedAt: string) {
         useOnboardingStore.getState().setSetupRequestReceipt({
           requestId: request.requestId, partnerId: draft.partnerName, status: "created", mock: true,
@@ -102,51 +101,47 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
         return;
       }
       depositProgress.start(null);
-      // Refresh stale workspaces and always recheck referral availability before signing.
+      // Refresh workspaces and check whether this wallet already registered the ID.
       const workspaceOptions = walletRequestsOptions(address);
       const workspaceCheck = queryClient.fetchQuery(workspaceOptions);
-      const [workspaces, alreadyRegistered] = await Promise.all([
+      const savedDeposit = draft.perpsDeposit;
+      const depositTxHash = savedDeposit?.chainId === selectedChain.id && savedDeposit.payer.toLowerCase() === address.toLowerCase()
+        ? savedDeposit.hash : undefined;
+      const [workspaces, alreadyRegistered, funding] = await Promise.all([
         workspaceCheck,
-        checkAffiliateAvailability(selectedChain.id, address, draft.partnerName),
+        checkAffiliateAvailability(queryClient, selectedChain.id, address, draft.partnerName),
+        queryClient.fetchQuery({ ...perpsAccountBalanceOptions(selectedChain.id, address, depositTxHash), staleTime: 0 }),
       ]);
       assertCurrent();
       if (queryClient.getQueryState(workspaceOptions.queryKey)?.status === "error")
         throw new Error("Couldn’t check your workspaces. Refresh and try again.");
       if (workspaces.perpsIds.some(id => id !== request.requestId))
         throw new Error("This wallet already has a Perps workspace. Open it from My workspaces.");
-      const savedDeposit = draft.perpsDeposit;
-      const useBalance = !!draft.perpsBalanceSkip && draft.perpsBalanceSkip.chainId === selectedChain.id && draft.perpsBalanceSkip.payer.toLowerCase() === address.toLowerCase();
-      const confirmedDeposit = savedDeposit && draft.perpsDepositScope && savedDeposit.chainId === selectedChain.id &&
-        savedDeposit.payer.toLowerCase() === address.toLowerCase() &&
-        hasExactDepositRecovery(selectedChain.id, address, draft.perpsDepositScope, savedDeposit.hash);
-      if (!useBalance && !confirmedDeposit)
-        throw new Error("Reconnect the wallet used for the deposit or return to the deposit step to recover it.");
-      const depositTxHash = confirmedDeposit ? savedDeposit.hash : undefined;
+      if (!funding.hasDeposited) throw new Error("Complete your deposit before creating your workspace.");
+      let referral: ReferralAuthorization | undefined;
       if (!alreadyRegistered) {
         if (attempt.current.sending) {
           toast.dismiss(attempt.current.id);
           attempt.current.sending = false;
         }
-        const target = await queryClient.fetchQuery({ ...depositTargetOptions(selectedChain.id), staleTime: 0 });
+        const target = await queryClient.ensureQueryData(depositTargetOptions(selectedChain.id));
         assertCurrent();
-        await createWorkspaceAffiliate({ config, chainId: selectedChain.id, payer: address, affiliateId: draft.partnerName, rollup: target.rollup, assertCurrent,
+        referral = await signWorkspaceReferral({ config, chainId: selectedChain.id, payer: address, affiliateId: draft.partnerName, rollup: target.rollup, assertCurrent,
           tradingEnabled: registration.current?.requestId === request.requestId && registration.current.rollup === target.rollup && registration.current.expiresAt > Date.now(),
           onTradingEnabled: expiresAt => { registration.current = { requestId: request.requestId, rollup: target.rollup, expiresAt }; },
-          onTradingExpired: () => { registration.current = null; },
           onProgress: step => {
             if (!mounted.current) return;
-            if (step === "affiliate-submit") showSendingToast();
-            else depositProgress.setProgress({ approvalRequired: false, affiliateRequired: true, tradingRequired: true, depositRequired: false, step });
+            depositProgress.setProgress({ approvalRequired: false, affiliateRequired: true, tradingRequired: true, depositRequired: false, step });
           },
         });
       }
       assertCurrent();
-      queryClient.setQueryData(["existing-perps-affiliate", address.toLowerCase(), selectedChain.id], draft.partnerName.toUpperCase());
+      depositProgress.setProgress(null);
       setPhase("sending");
       showSendingToast();
       const delivery = await trackSetupSubmission(
         { product: "perps", ...perpsStoryDetails(draft), walletAddress: address },
-        () => submitPerps(draft, address, depositTxHash, assertCurrent, request));
+        () => submitPerps(draft, address, depositTxHash, assertCurrent, request, referral));
       delivered.current = { scope, submittedAt: delivery.submittedAt };
       void queryClient.invalidateQueries({ queryKey: workspaceOptions.queryKey });
       assertCurrent();
@@ -159,6 +154,7 @@ export function useSetupSubmission({ onSubmittingChange, onComplete }: { onSubmi
       const currentDraft = useOnboardingStore.getState();
       if (currentDraft.completed) {
         attempt.current.succeeded = true;
+        clearPerpsRequestAttempt();
       }
       if (attempt.current.id) toast.dismiss(attempt.current.id);
     },

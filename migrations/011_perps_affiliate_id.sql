@@ -3,7 +3,7 @@ BEGIN;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM portal_setup_requests WHERE product = 'perps') THEN
-    RAISE EXCEPTION 'Remove existing Perps workspaces before enabling affiliate IDs';
+    RAISE EXCEPTION 'Remove existing Perps workspaces before enabling Dex IDs';
   END IF;
 END $$;
 ALTER TABLE portal_setup_requests ADD COLUMN IF NOT EXISTS affiliate_id text;

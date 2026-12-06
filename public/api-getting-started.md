@@ -1,14 +1,14 @@
 # dPERPS API getting started
 
-New portal integrations use the `global` Partner ID on the selected network. The Affiliate ID identifies the DEX for referral attribution.
+New portal integrations use the `global` Partner ID on the selected network. The Dex ID identifies the DEX for referral attribution.
 
 ## Prepare your setup
 
-Choose **Integrate the trading API** during Perps setup. On Review, reuse the connected wallet’s existing Affiliate ID or confirm the suggested code. After submission, copy the API integration prompt for the exact code and numeric chain ID. Use those values even when the code differs from the DEX name.
+Choose **Integrate the trading API** during Perps setup. On Review, reuse the connected wallet’s existing Dex ID or confirm the suggested code. After submission, copy the API integration prompt for the exact code and numeric chain ID. Use those values even when the code differs from the DEX name.
 
-## Send the Affiliate ID
+## Send the Dex ID
 
-Use the saved Affiliate ID as `code` and the lane’s routing ID as `partnerId` (`global` for new setups). Send the lane headers on all three requests.
+Use the saved Dex ID as `code` and the lane’s routing ID as `partnerId` (`global` for new setups). Send the lane headers on all three requests.
 
 1. Call `GET /api/v1/referrals/check/<code>?partnerId=<partnerId>`. Check the response’s `valid` flag. Skip self-referrals when `creatorAddress` matches the trading account wallet.
 2. Read `GET /api/v1/referrals/user/<user>?partnerId=<partnerId>` for that wallet. If it already has a `linkedCode`, preserve it.

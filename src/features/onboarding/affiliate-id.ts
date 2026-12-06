@@ -1,8 +1,29 @@
-/** Affiliate IDs are case-insensitive and limited to 30 ASCII characters by the Perps API. */
 export const MAX_AFFILIATE_ID_LENGTH = 30;
+const uuidV4 = /^(?:[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|[\da-f]{12}4[\da-f]{3}[89ab][\da-f]{15})$/i;
+export function isUuidV4(value: string): boolean { return uuidV4.test(value); }
+
+/** Use the first 30 hex digits of a UUID v4 to fit the Perps referral contract. */
+export function generateDexId(uuid: string = crypto.randomUUID()): string {
+  if (!isUuidV4(uuid)) throw new Error("Invalid generated UUID.");
+  return uuid.replaceAll("-", "").slice(0, MAX_AFFILIATE_ID_LENGTH).toUpperCase();
+}
+
+export function isGeneratedDexId(value: string): boolean {
+  return /^[\da-f]{12}4[\da-f]{3}[89ab][\da-f]{13}$/i.test(value);
+}
+
+export function isReferralCode(value: string): boolean {
+  return value.length <= MAX_AFFILIATE_ID_LENGTH && /^[a-z0-9_-]+$/i.test(value);
+}
 
 export function validateAffiliateId(value: string): string | undefined {
-  if (!/^[a-z0-9][a-z0-9_-]{0,29}$/i.test(value)) return "Use up to 30 letters, numbers, underscores or hyphens, starting with a letter or number.";
+  if (value.length > MAX_AFFILIATE_ID_LENGTH) return `DEX IDs can have up to ${MAX_AFFILIATE_ID_LENGTH} characters.`;
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(value)) return "Enter a valid Dex ID.";
+}
+
+/** Previously saved IDs are read verbatim, including UUIDs from older portal versions. */
+export function isStoredAffiliateId(value: string): boolean {
+  return !validateAffiliateId(value) || isUuidV4(value);
 }
 
 function normalizeName(appName: string): string {
@@ -14,11 +35,11 @@ export function affiliateIdBase(appName: string): string {
 }
 
 export function affiliateIdCandidate(appName: string, suffix: number): string {
-  if (!Number.isSafeInteger(suffix) || suffix < 0) throw new Error("Invalid Affiliate ID suffix.");
+  if (!Number.isSafeInteger(suffix) || suffix < 0) throw new Error("Invalid Dex ID suffix.");
   const base = validateAffiliateId(appName) ? affiliateIdBase(appName) : appName.toUpperCase();
   if (!base) throw new Error("Include a Latin letter or number in the app name.");
   const tail = suffix ? String(suffix) : "";
-  if (tail.length >= MAX_AFFILIATE_ID_LENGTH) throw new Error("Affiliate ID suffix is too long.");
+  if (tail.length >= MAX_AFFILIATE_ID_LENGTH) throw new Error("Dex ID suffix is too long.");
   return `${base.slice(0, MAX_AFFILIATE_ID_LENGTH - tail.length).replace(/_+$/g, "")}${tail}`;
 }
 

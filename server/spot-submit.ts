@@ -1,7 +1,7 @@
 import { SPOT_ONBOARDING_ENABLED } from "../src/config/spot-onboarding.js";
 import { formatSpotFeePercent } from "../src/features/onboarding/spot/spot-fee.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { emptySpotDraft, prepareSpotSetup, spotStepError } from "../src/features/onboarding/spot/spot-setup.js";
 import { isRecord, TERMS_VERSION } from "../src/features/onboarding/terms-policy.js";
 import { generateSpotAppId } from "../src/features/onboarding/spot/app-id.js";
@@ -13,6 +13,9 @@ import { cancelOwnedSpotRequest, lockOwnedSpotRequest } from "./spot-owner-autho
 import { spotSupportedChains } from "../src/config/spot-chains.js";
 
 import { setupNotificationHandler } from "./setup-notification.js";
+import { NotificationRequestError } from "./setup-notification.js";
+import { claimSpotFee, PaymentRequired } from "./spot-fee-claim.js";
+import { COLLECT_SPOT_FEE } from "../src/config/funding.js";
 
 /** A test ID override is accepted only for a verified local development request. */
 export function resolveSpotPartnerId(appName: string, override: unknown, allowLocalTestId: boolean): string {
@@ -62,15 +65,21 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
         ...(setup.dexUrl ? { dexUrl: setup.dexUrl } : {}) } } } : {}) };
 }
 
-export async function spotSubmitHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+export async function spotSubmitHandler(request: IncomingMessage, response: ServerResponse, database?: Pool): Promise<void> {
   if (!SPOT_ONBOARDING_ENABLED && request.method === "POST") {
     response.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
       .end(JSON.stringify({ error: "Spot setup is coming soon." }));
     return;
   }
   return setupNotificationHandler(request, response, {
+    database,
     unavailable: "Spot submission is not available yet. Your details are kept here; please try again later.",
     prepare: body => prepareSpotNotification(body, false, process.env.NODE_ENV === "development" && !process.env.VERCEL && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(`http://${request.headers.host ?? ""}`).hostname)),
+    async beforeDelivery(record, transaction) {
+      if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
+      try { await claimSpotFee(transaction, record); }
+      catch (error) { if (error instanceof PaymentRequired) throw new NotificationRequestError(409, error.message); throw error; }
+    },
   });
 }
 

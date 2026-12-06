@@ -8,19 +8,21 @@ interface ActivationScope {
   chainIds?: readonly number[];
   integrationMode?: "ui" | "api" | null;
   appUrl?: string;
+  owner?: string;
   local?: boolean;
 }
 
-export function activationOptions({ partnerId, affiliateId, chainIds = [], integrationMode, appUrl, local = false }: ActivationScope) {
+export function activationOptions({ partnerId, affiliateId, chainIds = [], integrationMode, appUrl, owner, local = false }: ActivationScope) {
   const api = integrationMode === "api";
   const networks = [...new Set(chainIds)].sort((a, b) => a - b);
   const queryKey = local ? ["activation", "local", partnerId] :
-    affiliateId ? ["activation", "affiliate", affiliateId.toUpperCase(), api ? networks : appUrl ?? null, api ? "api" : "ui"] :
+    affiliateId ? ["activation", "affiliate", affiliateId.toUpperCase(), owner?.toLowerCase(), networks, api ? null : appUrl ?? null, api ? "api" : "ui"] :
       ["activation", "partner", partnerId, networks];
   async function readStatus(id: string, signal: AbortSignal): Promise<PartnerActivationStatus> {
     if (local) return mockActivationStatus(id);
     if (affiliateId) {
-      const status = api ? await fetchApiAffiliateStatus(affiliateId, networks, signal) : await fetchAffiliateStatus(affiliateId, appUrl, signal);
+      const status = api ? await fetchApiAffiliateStatus(affiliateId, networks, signal, owner) : await fetchAffiliateStatus(affiliateId, appUrl, signal, networks.length === 1 ? networks[0] : undefined, owner);
+      if (status.accessUnavailable) return "access-unavailable";
       return status.active ? "active" : status.registered ? "registered" : "pending";
     }
     const enabled = await fetchEnabledChainIds(id, signal);

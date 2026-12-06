@@ -1,67 +1,64 @@
 import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { confirmedPerpsChainId } from "../state/draft";
-import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { getStorageAvailable, useOnboardingStore } from "../store";
-import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
-import { canUseExistingPerpsBalance, hasDepositRecovery, hasExactDepositRecovery } from "../perps-deposit";
-import { perpsAccountBalanceOptions, usePerpsAccountBalance } from "./usePerpsAccountBalance";
+import { FUNDING_STEP, WELCOME_STEP } from "../onboarding-steps";
+import { depositTargetOptions, hasDepositRecovery, recoveryTransactionHash } from "../perps-deposit";
+import { usePerpsAccountBalance } from "./usePerpsAccountBalance";
 
 export interface DepositCheck {
-  fetching: boolean;
-  needsRetry: boolean;
+  met: boolean;
+  hasDeposited: boolean;
+  requiresDeposit: boolean;
+  checking: boolean;
+  balanceFetching: boolean;
   canRecover: boolean;
-  retry: () => void;
 }
 
 export function usePerpsFundingRequirement(busy: boolean) {
   const draft = useOnboardingStore();
   const { address, isConnected } = useAccount();
   const chainId = confirmedPerpsChainId(draft);
-  const balance = usePerpsAccountBalance(chainId, !draft.completed);
-  const client = useQueryClient();
+  const selectedChainId = draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
+  useQuery({ ...depositTargetOptions(selectedChainId ?? 0), enabled: !!selectedChainId && draft.step !== WELCOME_STEP && !draft.completed });
   const saved = draft.perpsDeposit;
-  let confirmed = false;
-  let canRecover = false;
-  let funded = false;
+  const savedHash = chainId && saved?.chainId === chainId && saved.payer.toLowerCase() === address?.toLowerCase() ? saved.hash : undefined;
+  const scope = draft.perpsDepositScope ?? draft.partnerName;
+  let recoveryHash;
   try {
-    if (chainId && isConnected && address) {
-      confirmed = saved?.chainId === chainId && saved.payer.toLowerCase() === address.toLowerCase() &&
-        !!draft.perpsDepositScope && hasExactDepositRecovery(chainId, address, draft.perpsDepositScope, saved.hash);
-      const scope = draft.perpsDepositScope ?? draft.partnerName;
-      canRecover = !!scope && hasDepositRecovery(chainId, address, scope);
-      funded = !balance.isError && balance.data === true && canUseExistingPerpsBalance(draft, chainId, address) && getStorageAvailable();
+    if (!savedHash && chainId && address && scope) recoveryHash = recoveryTransactionHash(chainId, address, scope);
+  } catch { /* The database lookup still works without local recovery data. */ }
+  const hash = savedHash ?? recoveryHash;
+  const { balance, recording, recordingFailed } = usePerpsAccountBalance(chainId, draft.step !== WELCOME_STEP && !draft.completed, hash);
+  let canRecover = false;
+  const confirmed = !!chainId && !!address && isConnected && balance.isSuccess && balance.data.hasDeposited;
+  const funded = confirmed && getStorageAvailable();
+  let requiresDeposit = false;
+  try {
+    if (chainId && isConnected && address && !confirmed) {
+      canRecover = (!hash || (!!recoveryHash && recordingFailed)) && !!scope && hasDepositRecovery(chainId, address, scope);
+      requiresDeposit = !hash && !canRecover && balance.isSuccess && !balance.isFetching;
     }
-  } catch { /* Leave Deposit available to recover an interrupted payment. */ }
-  const checking = !confirmed && !canRecover && balance.data === undefined && balance.isFetching;
+  } catch { /* Recovery storage is unavailable. */ }
+  const checking = !!chainId && isConnected && !canRecover && (balance.isFetching || balance.isError || recording);
   useEffect(() => {
     const current = useOnboardingStore.getState();
-    if (busy || checking || current.completed || !chainId || !address || !isConnected || current !== draft) return;
+    if (busy || checking || current.step !== FUNDING_STEP || current.completed || !chainId || !address || !isConnected || current !== draft) return;
     const skip = current.perpsBalanceSkip;
     if (funded && (skip?.chainId !== chainId || skip.payer.toLowerCase() !== address.toLowerCase())) {
       current.setPerpsBalanceSkip({ chainId, payer: address });
     } else if (!funded && skip) {
       current.setPerpsBalanceSkip(undefined);
     }
-    if (current.step === FUNDING_STEP && (confirmed || (funded && getStorageAvailable()))) current.setStep(TERMS_STEP);
-    if (current.step === TERMS_STEP && !confirmed && !funded)
-      current.setStep(FUNDING_STEP);
-  }, [address, busy, chainId, checking, confirmed, draft, funded, isConnected]);
-  // A previous deposit qualifies even after a withdrawal. Recover outstanding transactions separately.
-  function nextFundingStep(): number | Promise<number> {
-    if (confirmed) return TERMS_STEP;
-    if (!chainId || !isConnected || !address) return FUNDING_STEP;
-    if (!canUseExistingPerpsBalance(draft, chainId, address)) return FUNDING_STEP;
-    const destination = (eligible: boolean) =>
-      eligible && canUseExistingPerpsBalance(draft, chainId, address) && getStorageAvailable() ? TERMS_STEP : FUNDING_STEP;
-    const options = perpsAccountBalanceOptions(chainId, address);
-    return client.fetchQuery(options).then(destination);
-  }
+  }, [address, busy, chainId, checking, draft, funded, isConnected]);
   const depositCheck: DepositCheck = {
-    fetching: !canRecover && balance.isFetching,
-    needsRetry: !canRecover && balance.isError,
+    met: confirmed,
+    hasDeposited: confirmed,
+    requiresDeposit,
+    checking,
+    balanceFetching: balance.isFetching,
     canRecover,
-    retry: () => { void balance.refetch(); },
   };
-  return { skip: confirmed || funded, checking, confirmed, depositCheck, nextFundingStep };
+  return { depositCheck };
 }

@@ -58,6 +58,7 @@ export type AnalyticsMarket = {
 };
 
 export type PartnerAnalyticsStats = {
+  dailyTrades?: { current: number; prior: number } | null;
   scope: AnalyticsScope;
   range: AnalyticsRange;
   updatedAt: string;

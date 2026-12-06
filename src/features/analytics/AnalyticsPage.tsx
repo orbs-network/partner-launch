@@ -60,7 +60,7 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
           <ShieldCheck size={25} className="text-(--link)" aria-hidden="true" />
           <h2 className="text-lg font-medium">{denied ? "Analytics access is not available" : unavailable ? "Analytics is not available for this workspace" : "Analytics is temporarily unavailable"}</h2>
           <p className="max-w-2xl text-sm leading-relaxed text-(--muted)">{denied
-            ? `This wallet does not have analytics access for ${name}. Connect an authorized wallet. New setups need team activation first.`
+            ? `This wallet does not have analytics access for ${name}. Connect an authorized wallet. New workspaces need team activation first.`
             : unavailable ? error.message : "We couldn’t load this workspace’s analytics. Try again in a moment."}</p>
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void stats.refetch(); }}>Try again</Button>
         </section>

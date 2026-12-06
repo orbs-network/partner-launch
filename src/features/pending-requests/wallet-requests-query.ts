@@ -19,6 +19,7 @@ export function walletRequestsOptions(address: Address) {
         const item = value as Record<string, unknown>;
         return readRequest({ ...item, notification: "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
       }).filter((value: PendingRequest | null): value is PendingRequest => !!value);
+      if (body.requests.length && !requests.length) throw new Error("Your workspaces could not be read.");
       return { requests, perpsIds: requests.filter(request => request.kind === "perps").map(request => request.id) };
     },
   });

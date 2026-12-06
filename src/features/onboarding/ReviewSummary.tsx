@@ -1,23 +1,18 @@
-import type { ReactNode } from "react";
-import { validateContact } from "@/lib/contact";
+import { DexUrlField } from "./steps/AppUrlStep";
 import { validateDexUrl, withUrlScheme } from "@/lib/dex-url";
+import { validateContact } from "@/lib/contact";
 import { selectablePerpsChains } from "@/config/chains";
 import { useOnboardingStore } from "./store";
 import { validateDexName } from "./dex-identity";
-import { validateRevenueWallet } from "./revenue-settings";
 import { validateBuilderFee } from "./builder-fee";
 import { SetupSummary, type SummaryField } from "./components/SetupSummary";
 import { ReviewFieldDialog } from "./components/ReviewFieldDialog";
 import { ContactField, DexNameField } from "./components/DexIdentityFields";
 import { NetworkField } from "./steps/ChainStep";
-import { DexUrlField } from "./steps/AppUrlStep";
-import { RevenueWalletField } from "./components/RevenueWalletField";
 import { PlatformFeeField } from "./components/PlatformFeeField";
 
-export function ReviewSummary({ disabled, affiliateRow, onBusyChange }: {
+export function ReviewSummary({ disabled }: {
   disabled: boolean;
-  affiliateRow?: ReactNode;
-  onBusyChange: (busy: boolean) => void;
 }) {
   const draft = useOnboardingStore();
   function edit(field: SummaryField) {
@@ -44,11 +39,7 @@ export function ReviewSummary({ disabled, affiliateRow, onBusyChange }: {
         return <ReviewFieldDialog {...props} value={draft.builderFeeTenthsBps ?? null} validate={validateBuilderFee} onSave={draft.setBuilderFeeTenthsBps}>
           {(fee, onChange, error) => <PlatformFeeField {...{ fee, onChange, error, disabled }} />}
         </ReviewFieldDialog>;
-      case "revenue wallet":
-        return <ReviewFieldDialog {...props} value={draft.revenueWallet} validate={validateRevenueWallet} onSave={draft.setRevenueWallet}>
-          {(value, onChange, error) => <RevenueWalletField {...{ value, onChange, error, disabled, onBusyChange }} />}
-        </ReviewFieldDialog>;
     }
   }
-  return <SetupSummary draft={draft} affiliateRow={affiliateRow} renderEdit={edit} />;
+  return <SetupSummary draft={draft} renderEdit={edit} />;
 }

@@ -64,6 +64,18 @@ export async function partnerIdExists(database: Database, partnerId: string, pro
   return !!result.rowCount;
 }
 
+/** Perps submission verifies the Dex ID against this wallet on the workspace network. */
+export async function getPerpsAffiliateOwner(database: Database, affiliateId: string, chainId: number): Promise<string | undefined> {
+  const result = await database.query<{ owner_wallet: string }>(
+    `SELECT owner_wallet FROM portal_setup_requests
+     WHERE product = 'perps' AND lower(affiliate_id) = lower($1)
+       AND details->'chainIds' = jsonb_build_array($2::bigint)
+       AND delivered_at IS NOT NULL AND status <> 'cancelled' AND owner_wallet IS NOT NULL`,
+    [affiliateId, chainId],
+  );
+  return result.rows[0]?.owner_wallet;
+}
+
 /** Return only display fields for this authenticated owner, never private contact or token hashes. */
 export async function listWalletRequests(database: Pool, address: string) {
   const result = await database.query<{

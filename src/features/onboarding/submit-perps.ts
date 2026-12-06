@@ -1,3 +1,4 @@
+import type { ReferralAuthorization } from "./affiliate-authorization";
 import { withTimeout } from "../../lib/abort-signal.js";
 import { readDepositReceipt } from "./deposit-receipt-summary";
 import { previousDepositReceipt } from "./stored-deposit-receipt";
@@ -15,21 +16,19 @@ export function perpsSubmissionDetails(draft: OnboardingDraft, ownerWallet: Addr
 
 export async function submitPerps(
   draft: OnboardingDraft, ownerWallet: Address, depositTxHash: Hash | undefined,
-  assertCurrent: () => void, attempt: { requestId: string; accessToken: string },
+  assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, referral?: ReferralAuthorization,
 ): Promise<{ submittedAt: string }> {
   assertCurrent();
   const details = perpsSubmissionDetails(draft, ownerWallet);
   const chainId = details.chainIds[0];
-  const reuseBalance = !depositTxHash && draft.perpsBalanceSkip?.chainId === chainId &&
-    draft.perpsBalanceSkip.payer.toLowerCase() === ownerWallet.toLowerCase();
   const depositReceipt = depositTxHash
     ? readDepositReceipt(draft.perpsDeposit?.receipt, { hash: depositTxHash, payer: ownerWallet, chainId })
-    : reuseBalance ? previousDepositReceipt(chainId, ownerWallet) : undefined;
+    : previousDepositReceipt(chainId, ownerWallet);
   let response: Response;
   try {
     response = await fetch("/api/perps-submit", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: withTimeout(),
-      body: JSON.stringify({ ...details, ...attempt, ...(depositTxHash ? { depositTxHash } : {}), ...(reuseBalance ? { reuseBalance } : {}), ...(depositReceipt ? { depositReceipt } : {}) }),
+      body: JSON.stringify({ ...details, ...attempt, referral, ...(depositTxHash ? { depositTxHash } : {}), ...(depositReceipt ? { depositReceipt } : {}) }),
     });
   } catch {
     throw new Error("We couldn’t confirm delivery to the team. Check your connection and try again. A retry may send another message.");

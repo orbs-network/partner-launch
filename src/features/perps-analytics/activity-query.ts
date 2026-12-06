@@ -1,4 +1,6 @@
-import { analyticsRanges, type PerpsAnalyticsRange } from "./range.js";
+import { intervalHistogram } from "./history.js";
+import { analyticsWindow } from "../../lib/analytics-range.js";
+import { type PerpsAnalyticsRange } from "./range.js";
 
 const term = (field: string, value: string) => ({ term: { [`${field}.keyword`]: value } });
 const success = { terms: { "status.keyword": ["tee_success", "rolled_up"] } };
@@ -17,17 +19,45 @@ function flow(event: string, kind: string) {
     aggs: { amount: { sum: { field: "amountMicros" } } } };
 }
 
-export function activityQuery(now: number, range: PerpsAnalyticsRange) {
+export function dailyTradeAggregations(now: number) {
+  const day = 86_400_000;
   return {
-    filter: { range: { timestamp: { gte: now - analyticsRanges[range].milliseconds, lte: now } } },
+    day: { filter: { range: { timestamp: { gte: now - day, lte: now } } }, aggs: { amount: { sum: { field: "positionUsdMicros" } } } },
+    priorDay: { filter: { range: { timestamp: { gte: now - 2 * day, lt: now - day } } } },
+  };
+}
+
+export function comparisonQuery(now: number, range: PerpsAnalyticsRange) {
+  const { start, end } = analyticsWindow(range, now);
+  const duration = end - start;
+  return {
+    previousPeriod: { filter: { bool: { filter: [executedTrades, { range: { timestamp: { gte: start - duration, lt: start } } }] } },
+      aggs: { amount: { sum: { field: "positionUsdMicros" } } } },
+    totalDeposits: flow("deposit", "depositKind"),
+    totalWithdrawals: flow("withdrawal", "withdrawalKind"),
+  };
+}
+
+export function activityQuery(now: number, range: PerpsAnalyticsRange) {
+  const { start, end } = analyticsWindow(range, now);
+  return {
+    filter: { range: { timestamp: { gte: start, lte: end } } },
     aggs: {
       trades: { filter: executedTrades, aggs: {
         amount: { sum: { field: "positionUsdMicros" } },
         users: { cardinality: { field: "user.keyword", precision_threshold: 40_000 } },
+        intervals: {
+          date_histogram: intervalHistogram(now, range),
+          aggs: { amount: { sum: { field: "positionUsdMicros" } }, fees: { stats: { field: "feeMicros" } } },
+        },
         markets: { terms: { field: "symbol.keyword", order: { amount: "desc" }, size: 5 }, aggs: {
+          intervals: { date_histogram: intervalHistogram(now, range), aggs: { amount: { sum: { field: "positionUsdMicros" } } } },
           amount: { sum: { field: "positionUsdMicros" } },
           users: { cardinality: { field: "user.keyword", precision_threshold: 40_000 } },
         } },
+      } },
+      flows: { date_histogram: intervalHistogram(now, range), aggs: {
+        deposits: flow("deposit", "depositKind"), withdrawals: flow("withdrawal", "withdrawalKind"),
       } },
       deposits: flow("deposit", "depositKind"),
       withdrawals: flow("withdrawal", "withdrawalKind"),

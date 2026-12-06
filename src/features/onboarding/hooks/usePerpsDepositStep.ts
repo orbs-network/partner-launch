@@ -7,12 +7,15 @@ import { useMountedRef } from "@/hooks/useMountedRef";
 import { getStorageAvailable, useOnboardingStore } from "../store";
 import { depositToTradingAccount, hasDepositRecovery } from "../perps-deposit";
 import { depositPreflightOptions } from "./useDepositPreflight";
+import { perpsAccountBalanceOptions } from "./usePerpsAccountBalance";
 import { useDepositProgress } from "./useDepositProgress";
 import { useStepBusy } from "./useStepBusy";
+import { getStepError } from "../validation";
+import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
 import { fundingError } from "../funding";
 import { rememberDepositReceipt } from "../stored-deposit-receipt";
 
-export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void, onComplete: () => void) {
+export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
   const config = useConfig(); const client = useQueryClient(); const mounted = useMountedRef();
   const transaction = useMutation({ mutationFn: depositToTradingAccount, retry: false, networkMode: "always", gcTime: 0 });
   const busy = transaction.isPending;
@@ -25,6 +28,10 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void, onCom
     if (inFlight.current) return;
     const account = getAccount(config); const draft = useOnboardingStore.getState();
     if (!account.isConnected || !account.address || draft.chainIds.length !== 1) return;
+    if (draft.step !== FUNDING_STEP || getStepError(TERMS_STEP, draft) || draft.revenueWallet.toLowerCase() !== account.address.toLowerCase()) {
+      draft.setStep(TERMS_STEP);
+      return;
+    }
     const address = account.address, chainId = draft.chainIds[0], revision = draft.revision;
     // Keep old pending transaction keys recoverable; new drafts use an independent identity.
     let scope: string;
@@ -41,15 +48,18 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void, onCom
     progress.start({ step: "checking", approvalRequired: false });
     try {
       const receipt = await transaction.mutateAsync({ queryClient: client, config, chainId, payer: address, scope, assertCurrent,
-        getPreflight: () => client.fetchQuery({ ...depositPreflightOptions(config, chainId, address), staleTime: 0 }),
+        getPreflight: async () => {
+          const funding = await client.fetchQuery({ ...perpsAccountBalanceOptions(chainId, address), staleTime: 0 });
+          assertCurrent();
+          if (funding.hasDeposited) throw new Error("Your trading account is funded. Continue to create your workspace.");
+          return client.fetchQuery({ ...depositPreflightOptions(config, chainId, address), staleTime: 0 });
+        },
         onProgress: value => { if (mounted.current) progress.setProgress(value); }, setPhase: value => { if (mounted.current) setPhase(value); } });
       assertCurrent();
       useOnboardingStore.getState().setPerpsDeposit({ hash: receipt.transactionHash, payer: address, chainId, receipt });
       rememberDepositReceipt(receipt);
       if (!getStorageAvailable()) throw new Error("The deposit was confirmed, but progress could not be saved. Restore browser storage and retry to recover it.");
       progress.setProgress(null);
-      toast.success("Deposit confirmed", { id, duration: 4000, dismissible: true, closeButton: true, action: undefined });
-      onComplete();
     } catch (error) {
       if (mounted.current) { progress.setProgress(null); toast.error(fundingError(error), { id, duration: 6000, dismissible: true, closeButton: true, action: undefined }); }
     } finally { inFlight.current = false; if (mounted.current) setPhase(""); }

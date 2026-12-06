@@ -1,4 +1,3 @@
-import { FUNDING_AMOUNT } from "../../config/funding.js";
 export const onboardingSteps = [
   {
     id: "welcome",
@@ -29,24 +28,24 @@ export const onboardingSteps = [
     id: "revenue",
     name: "Earnings",
     title: "Set your platform fee",
-    intro: "Choose where to receive your revenue and set the platform fee charged on your users’ trades.",
+    intro: "",
   },
   {
     id: "terms",
-    name: "Review setup",
-    title: "Review your setup",
+    name: "Review workspace",
+    title: "Review your workspace",
     intro: "",
   },
   {
     id: "funding",
-    name: "Deposit",
-    title: "Deposit to your trading account",
-    intro: `Deposit ${FUNDING_AMOUNT} USDC into your Perps trading account, or continue with an eligible existing balance.`,
+    name: "Deposit & submit",
+    title: "Deposit & submit",
+    intro: "",
   },
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
-  { id: "app-url", name: "DEX URL", title: "DEX URL", intro: "Add your DEX URL if it’s ready." },
+  { id: "app-url", name: "Reserved", title: "Reserved", intro: "" },
   { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "" },
-  { id: "dex-name", name: "DEX name", title: "Name your DEX", intro: "We’ll suggest an Affiliate ID from this name. You can edit it on Review." },
+  { id: "dex-name", name: "DEX name", title: "Name your DEX", intro: "We’ll create a Dex ID for your DEX." },
 ] as const;
 
 export const WELCOME_STEP = 0;
@@ -63,7 +62,7 @@ export const BUILD_UI_STEP = 9;
 export const DEX_NAME_STEP = 10;
 /** Navigation order is separate from the stable saved step IDs above. */
 export const onboardingStepOrder: readonly number[] = [
-  WELCOME_STEP, INTEGRATION_CHOICE_STEP, DEX_NAME_STEP, NETWORKS_STEP, REVENUE_STEP, APP_URL_STEP, FUNDING_STEP, TERMS_STEP,
+  WELCOME_STEP, INTEGRATION_CHOICE_STEP, DEX_NAME_STEP, NETWORKS_STEP, REVENUE_STEP, BUILD_UI_STEP, TERMS_STEP, FUNDING_STEP,
 ];
 export type OnboardingStepId = (typeof onboardingSteps)[number]["id"];
 

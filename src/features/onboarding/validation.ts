@@ -7,16 +7,16 @@ import {
 import type { OnboardingDraft } from "./store";
 import { fundingFingerprint, parseFundingTargets } from "./funding";
 import { hasAcceptedTerms } from "./terms-review";
+import { validateDexUrl } from "../../lib/dex-url";
 import { validateContact } from "../../lib/contact";
 export { getTermsConfirmationError } from "./terms-review";
 import { validateFeeCapBps, validateRevenueWallet } from "./revenue-settings";
 import { validateDexName } from "./dex-identity";
-import { validateAffiliateId } from "./affiliate-id";
+import { isStoredAffiliateId, validateAffiliateId } from "./affiliate-id";
 import { validateCreatorShareBps } from "./creator-revenue";
 import { validateBuilderFee } from "./builder-fee";
 export { reservedPartnerNames, validatePartnerName } from "./dex-identity";
-import { validateDexUrl } from "../../lib/dex-url";
-import { DEX_NAME_STEP, APP_URL_STEP, BUILD_UI_STEP, INTEGRATION_CHOICE_STEP, FUNDING_STEP, NETWORKS_STEP, PARTNER_STEP, REVENUE_STEP, TERMS_STEP, WEBSITES_STEP, WELCOME_STEP } from "./onboarding-steps";
+import { DEX_NAME_STEP, BUILD_UI_STEP, INTEGRATION_CHOICE_STEP, FUNDING_STEP, NETWORKS_STEP, PARTNER_STEP, REVENUE_STEP, TERMS_STEP, WEBSITES_STEP, WELCOME_STEP } from "./onboarding-steps";
 
 export function validateDepositAmount(value: string): string | undefined {
   const amount = value.trim();
@@ -82,8 +82,6 @@ export function getStepError(
       if (draft.integrationMode === null) return "Choose how you want to add Perps.";
       break;
     case BUILD_UI_STEP:
-      break;
-    case APP_URL_STEP:
       return draft.integrationMode === "api" ? undefined : validateDexUrl(draft.appUrl ?? "");
     case NETWORKS_STEP:
       if (draft.networkSelectionPending) return "Confirm your network to continue.";
@@ -106,7 +104,8 @@ export function getStepError(
           ? validateBuilderFee(draft.builderFeeTenthsBps)
           : validateFeeCapBps(draft.feeCapBps) ?? (draft.launchPath !== null ? validateCreatorShareBps(draft.requestedCreatorShareBps) : undefined));
     case TERMS_STEP:
-      if (validateAffiliateId(draft.partnerName)) return "Confirm your Affiliate ID before continuing.";
+      if (draft.setupSubmission || draft.setupRequestReceipt ? !isStoredAffiliateId(draft.partnerName) : !!validateAffiliateId(draft.partnerName))
+        return "Confirm your Dex ID before continuing.";
       if (!hasAcceptedTerms(draft)) return "Accept the terms before continuing.";
       break;
     case FUNDING_STEP:

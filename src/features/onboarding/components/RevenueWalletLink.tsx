@@ -2,10 +2,10 @@ import { ArrowUpRight } from "lucide-react";
 import { chainById } from "../../../config/chains";
 import { validateRevenueWallet } from "../revenue-settings";
 
-export function RevenueWalletLink({ address, chainIds }: { address: string; chainIds: readonly number[] }) {
+export function RevenueWalletLink({ address, chainIds, label, walletLabel = "revenue wallet" }: { address: string; chainIds: readonly number[]; label?: string; walletLabel?: string }) {
   const chain = chainIds.map(chainById).find((item) => item?.blockExplorers?.default?.url);
   const explorer = chain?.blockExplorers?.default;
-  if (!chain || !explorer || validateRevenueWallet(address)) return <>{address || "Not set"}</>;
+  if (!chain || !explorer || validateRevenueWallet(address)) return <>{label ?? (address || "Not set")}</>;
 
   return (
     <a
@@ -14,9 +14,9 @@ export function RevenueWalletLink({ address, chainIds }: { address: string; chai
       rel="noopener noreferrer"
       className="rounded-sm text-(--link) underline underline-offset-3 hover:text-(--link-hover)"
       title={`View on ${explorer.name} (${chain.name})`}
-      aria-label={`View revenue wallet ${address} on ${chain.name} explorer (opens in a new tab)`}
+      aria-label={`View ${label ?? walletLabel} ${address} on ${chain.name} explorer (opens in a new tab)`}
     >
-      {address}<ArrowUpRight size={12} className="ml-1 inline-block align-text-bottom" aria-hidden="true" />
+      {label ?? address}{!label && <ArrowUpRight size={12} className="ml-1 inline-block align-text-bottom" aria-hidden="true" />}
     </a>
   );
 }

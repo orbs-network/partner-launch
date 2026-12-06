@@ -5,7 +5,6 @@ import { PromptDocsLink } from "../onboarding/components/integration/PromptDocsL
 import { IntegrationPrompt } from "../onboarding/components/integration/IntegrationPrompt";
 import { SpotIntegrationPrompt } from "../onboarding/spot/SpotIntegrationPrompt";
 import { SyncDexPrompt } from "./SyncDexPrompt";
-import { WorkspaceEditDialog } from "./WorkspaceEditDialog";
 import type { PendingRequest } from "./request-record";
 
 type ActionProps = { request: PendingRequest; disabled: boolean };
@@ -36,10 +35,9 @@ function ApiPrompt({ request, disabled, primary }: ActionProps & { primary: bool
     : <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={trigger}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>;
 }
 
-/** Page-header actions: Edit plus the primary integration path. */
-export function SetupPrimaryActions({ request, disabled, onBusyChange }: ActionProps & { onBusyChange: (busy: boolean) => void }) {
+/** Page-header action for the primary integration path. */
+export function SetupPrimaryActions({ request, disabled }: ActionProps) {
   return <div className="flex shrink-0 items-center gap-2 max-sm:w-full" role="group" aria-label="Workspace actions">
-    <WorkspaceEditDialog key={request.id} request={request} disabled={disabled} onBusyChange={onBusyChange} />
     {integrating(request) ? <ApiPrompt request={request} disabled={disabled} primary /> : <BuildPrompt request={request} disabled={disabled} primary />}
   </div>;
 }

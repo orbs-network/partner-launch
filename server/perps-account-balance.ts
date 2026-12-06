@@ -1,38 +1,26 @@
-import { readBoundedJson } from "./bounded-json.js";
-import { withTimeout } from "../src/lib/abort-signal.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { isAddress, parseUnits, zeroAddress, type Address } from "viem";
+import { isAddress, isHash, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
-import { PERPS_DEPOSIT_AMOUNT } from "../src/features/onboarding/perps-deposit-amount.js";
-import { isRecord } from "../src/features/onboarding/terms-policy.js";
+import { requestDatabase } from "./request-database.js";
+import { PerpsDepositPending } from "./perps-deposit-receipt.js";
+import { servingOrigin } from "./request-origin.js";
+import { recordPerpsDeposit, verifiedPerpsFunding } from "./perps-verified-funding.js";
 
 const attempts = new Map<string, { count: number; until: number }>();
-
-/** One lane-scoped portfolio snapshot covers both prior deposits and current collateral. */
-export async function getPerpsFundingStatus(chainId: number, address: Address, fetcher: typeof fetch = fetch) {
-  if (!chainById(chainId) || !isAddress(address) || address.toLowerCase() === zeroAddress) throw new Error("Invalid account.");
-  const response = await fetcher(`https://perps-api.orbs.network/api/v1/user/${address}/portfolio`, {
-    headers: { Accept: "application/json", "X-Partner-Chain-Key": `global:${chainId}`, "X-Partner-ID": "global", "X-Chain-ID": String(chainId) },
-    cache: "no-store", redirect: "error", signal: withTimeout(),
-  });
-  const data = await readBoundedJson(response, 1_000_000);
-  if (response.status === 404 && isRecord(data) && data.code === "USER_NOT_FOUND") return { hasBalance: false, hasDeposited: false };
-  if (!response.ok) throw new Error("Trading portfolio unavailable.");
-  if (!isRecord(data) || typeof data.userAddress !== "string" || data.userAddress.toLowerCase() !== address.toLowerCase() ||
-    typeof data.walletBalance !== "string" || !/^-?\d{1,78}$/.test(data.walletBalance) ||
-    typeof data.totalDeposits !== "string" || !/^\d{1,78}$/.test(data.totalDeposits)) throw new Error("Invalid portfolio response.");
-  return {
-    hasBalance: BigInt(data.walletBalance) >= parseUnits(PERPS_DEPOSIT_AMOUNT, 6),
-    hasDeposited: BigInt(data.totalDeposits) > 0n,
-  };
-}
 
 export async function perpsAccountBalanceHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "private, no-store");
   const reply = (status: number, body: object) => response.writeHead(status).end(JSON.stringify(body));
-  if (request.method !== "GET") { response.setHeader("Allow", "GET"); reply(405, { error: "Use GET." }); return; }
+  if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); reply(405, { error: "Use GET or POST." }); return; }
+  const registering = request.method === "POST";
+  if (registering && (!request.headers.origin || request.headers.origin !== servingOrigin(request))) {
+    reply(403, { error: "Record deposits from the partner portal." }); return;
+  }
   const params = new URL(request.url ?? "/", "http://localhost").searchParams;
+  const hashes = params.getAll("hash");
+  const hash = params.get("hash") ?? undefined;
+  if (hashes.length > 1 || (hash !== undefined && !isHash(hash))) { reply(400, { error: "Invalid deposit hash." }); return; }
   const chains = params.getAll("chainId"), addresses = params.getAll("address");
   const chainId = chains.length === 1 && /^[1-9]\d*$/.test(chains[0]) ? Number(chains[0]) : 0;
   const address = addresses.length === 1 ? addresses[0] : "";
@@ -44,6 +32,18 @@ export async function perpsAccountBalanceHandler(request: IncomingMessage, respo
   const attempt = attempts.get(key);
   if (attempt ? ++attempt.count > 60 : attempts.size >= 10_000) { reply(429, { error: "Too many attempts. Try again shortly." }); return; }
   if (!attempt) attempts.set(key, { count: 1, until: now + 60_000 });
-  try { reply(200, await getPerpsFundingStatus(chainId, address as Address)); }
-  catch { reply(503, { error: "Deposit history is temporarily unavailable. Try again." }); }
+  try {
+    if (registering) {
+      if (!hash) { reply(400, { error: "A transaction hash is required." }); return; }
+      await recordPerpsDeposit(requestDatabase(), chainId, address, hash);
+      reply(200, { recorded: true });
+    } else {
+      const funding = await verifiedPerpsFunding(requestDatabase(), chainId, address, hash);
+      reply(200, { ...funding, hasBalance: false });
+    }
+  }
+  catch (error) {
+    if (error instanceof PerpsDepositPending) reply(202, { pending: true });
+    else reply(503, { error: "Deposit history is temporarily unavailable. Try again." });
+  }
 }

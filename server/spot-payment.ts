@@ -11,7 +11,7 @@ import { submissionToken } from "./spot-fee-claim.js";
 import { feeAmount, feeRecipient, nextFeeBlock, verifyFee } from "./spot-fee-chain.js";
 
 interface FeeRow {
-  id: string; request_id: string | null; owner_wallet: string; recipient: string; first_block: string; tx_hash: Hex | null; verified_at: Date | null;
+  id: string; request_id: string | null; owner_wallet: string; recipient: string; first_block: string; amount_raw: string; tx_hash: Hex | null; verified_at: Date | null;
 }
 
 export async function spotPaymentHandler(req: NextApiRequest, res: NextApiResponse) {
@@ -19,12 +19,13 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
   if (req.method !== "POST") return res.status(405).end();
   if (!COLLECT_SPOT_FEE) return res.status(409).json({ error: "Deployment fee collection is paused." });
   const origin = servingOrigin(req);
-  if (!origin || req.headers.origin !== origin) return res.status(403).end();
-  if (req.headers["content-type"]?.split(";")[0] !== "application/json") return res.status(415).end();
+  if (!origin || req.headers.origin !== origin || (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")) return res.status(403).end();
+  if (req.headers["content-type"]?.split(";")[0].trim() !== "application/json") return res.status(415).end();
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) || Buffer.byteLength(JSON.stringify(req.body)) > 8192) return res.status(400).json({ error: "Invalid fee request." });
   const { action, address, proof, hash, id, partnerId } = req.body ?? {};
   if (!["status", "start", "check", "release"].includes(action) || typeof address !== "string" || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
     return res.status(400).json({ error: "Invalid fee request." });
-  if (!allowAttempt(req)) return res.status(429).json({ error: "Too many requests. Wait a minute before checking again." });
+  if (!allowAttempt(req, "spot-payment", 30)) return res.status(429).json({ error: "Too many requests. Wait a minute before checking again." });
   try {
     const owner = (await authenticateWallet(req, proof))?.toLowerCase();
     if (!owner || address.toLowerCase() !== owner) return res.status(401).json({ error: "Verify your wallet to check its payment." });
@@ -45,7 +46,7 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
       row = result.rows[0] ?? (await open()).rows[0];
     }
     if (!row && action === "start") return res.status(409).json({ error: "Another wallet has a payment in progress for this Partner ID. Choose another ID or contact the team." });
-    if (!row) return res.json({ state: "unpaid" });
+    if (!row) return res.json({ state: "unpaid", recipient: feeRecipient() });
     if (row.verified_at) return res.json({ state: "paid", id: row.id, token: submissionToken(row.id) });
     if (action === "release" && row.id === id && !row.tx_hash && !row.verified_at) {
       // Only the client whose wallet explicitly rejected the unsent transfer calls this.
@@ -58,8 +59,12 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
       if (id !== row.id || typeof candidate !== "string" || !/^0x[0-9a-f]{64}$/i.test(candidate))
         return res.status(400).json({ error: "Enter the Arbitrum transaction hash from your wallet." });
       const normalized = candidate.toLowerCase() as Hex;
+      if (row.tx_hash && row.tx_hash.toLowerCase() !== normalized) return res.status(409).json({ error: "A different transaction is already recorded. Check your wallet history or contact support." });
       // Persist the hash before contacting the RPC so a timeout or refresh is recoverable.
-      if (!row.tx_hash) await db.query("UPDATE portal_partner_payments SET tx_hash=$2 WHERE id=$1 AND tx_hash IS NULL AND verified_at IS NULL", [row.id, normalized]);
+      if (!row.tx_hash) {
+        const updated = await db.query("UPDATE portal_partner_payments SET tx_hash=$2 WHERE id=$1 AND tx_hash IS NULL AND verified_at IS NULL RETURNING id", [row.id, normalized]);
+        if (!updated.rowCount) return res.status(409).json({ error: "Payment changed in another session. Check payment again." });
+      }
       const result = await verifyFee(normalized, row);
       if (result.state === "reverted") {
         await db.query("DELETE FROM portal_partner_payments WHERE id=$1 AND tx_hash=$2 AND verified_at IS NULL", [row.id, normalized]);
@@ -67,8 +72,8 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
       }
       if (result.state === "invalid") return res.status(422).json({ error: "This transaction does not contain the required payment. Check your wallet history." });
       await db.query(`UPDATE portal_partner_payments SET tx_hash=$2, log_index=$3,
-        verified_at=CASE WHEN $3::integer IS NULL THEN NULL ELSE now() END
-        WHERE id=$1 AND verified_at IS NULL AND request_id IS NULL`, [row.id,normalized,result.state === "confirmed" ? result.index : null]);
+        transaction_details=$4::jsonb, verified_at=CASE WHEN $3::integer IS NULL THEN NULL ELSE now() END
+        WHERE id=$1 AND verified_at IS NULL AND request_id IS NULL`, [row.id, normalized, result.state === "confirmed" ? result.index : null, result.state === "confirmed" ? JSON.stringify(result.details) : null]);
       row = (await open()).rows[0];
       if (!row) return res.status(409).json({ error: "Payment was already used. Check My workspaces." });
     }

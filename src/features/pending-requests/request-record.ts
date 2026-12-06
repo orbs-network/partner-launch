@@ -1,4 +1,4 @@
-import { validateAffiliateId } from "../onboarding/affiliate-id";
+import { isStoredAffiliateId } from "../onboarding/affiliate-id";
 import { isSpotFee } from "../onboarding/spot/spot-fee";
 import { isAddress, zeroAddress } from "viem";
 import { normalizeWorkspaceEdit, type WorkspaceEdit } from "./workspace-edit";
@@ -52,7 +52,8 @@ export function readRequest(value: unknown): PendingRequest | null {
     (row.status === "ready" && (row.kind !== "perps" || row.notification !== "telegram"))) return null;
   if (row.ownerWallets !== undefined && (!Array.isArray(row.ownerWallets) || row.ownerWallets.length > 11 || !row.ownerWallets.every(wallet))) return null;
   let pendingEdit: WorkspaceEdit | undefined;
-  try { if (row.pendingEdit !== undefined && row.pendingEdit !== null) pendingEdit = normalizeWorkspaceEdit(row.pendingEdit); }
+  const savedPerpsId = row.kind === "perps" ? row.affiliateId ?? row.partnerId : undefined;
+  try { if (row.pendingEdit !== undefined && row.pendingEdit !== null) pendingEdit = normalizeWorkspaceEdit(row.pendingEdit, typeof savedPerpsId === "string" ? savedPerpsId : undefined); }
   catch { return null; }
   if (pendingEdit && pendingEdit.product !== row.kind) return null;
   if (row.workspaceVersion !== undefined && (!Number.isSafeInteger(row.workspaceVersion) || (row.workspaceVersion as number) < 0)) return null;
@@ -72,7 +73,7 @@ export function readRequest(value: unknown): PendingRequest | null {
     ...(typeof row.partnerId === "string" ? { partnerId: row.partnerId } : {}),
     ...(typeof row.dexUrl === "string" && row.dexUrl.trim() ? { dexUrl: row.dexUrl.trim() } : {}),
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}) };
-  if (row.kind !== "perps" || !text(row.partnerId, 80) || (row.affiliateId !== undefined && (typeof row.affiliateId !== "string" || validateAffiliateId(row.affiliateId))) || !wallet(row.revenueWallet) ||
+  if (row.kind !== "perps" || !text(row.partnerId, 80) || (row.affiliateId !== undefined && (typeof row.affiliateId !== "string" || !isStoredAffiliateId(row.affiliateId))) || !wallet(row.revenueWallet) ||
     (row.depositTxHash !== undefined && (typeof row.depositTxHash !== "string" || !/^0x[0-9a-f]{64}$/i.test(row.depositTxHash) || !Number.isSafeInteger(row.depositChainId) || Number(row.depositChainId) <= 0)) ||
     !Array.isArray(row.chainIds) || !row.chainIds.length || row.chainIds.length > 30 ||
     !row.chainIds.every(id => Number.isSafeInteger(id) && id > 0) ||

@@ -1,3 +1,4 @@
+import { analyticsPanel, analyticsValue } from "@/components/AnalyticsPanels";
 import { Expand } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -52,17 +53,18 @@ function MetricPlot({ data, metric, height = 240 }: { data: AnalyticsPoint[]; me
   );
 }
 
-export function MetricChart({ data, metric }: { data: AnalyticsPoint[]; metric: ChartMetric }) {
+export function MetricChart({ data, metric, headline }: { data: AnalyticsPoint[]; metric: ChartMetric; headline?: string }) {
   return (
-    <Card className="min-w-0 rounded-[19px] p-4 shadow-none">
+    <Card className={`${analyticsPanel} shadow-none`}>
       <div className="mb-2 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium">{metric.label}</h2>
-          <p className="mt-1 text-[10px] leading-relaxed text-(--muted)">{metric.caption}</p>
+          {headline && <p className={analyticsValue}>{headline}</p>}
+          <p className="mt-1 text-[13px] leading-relaxed text-(--muted)">{metric.caption}</p>
         </div>
         <Dialog>
           <DialogTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-9 shrink-0" aria-label={`Expand ${metric.label} chart`}><Expand size={15} aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Expand ${metric.label} chart`}><Expand size={15} aria-hidden="true" /></Button>
           </DialogTrigger>
           <DialogContent className="max-h-[calc(100dvh-32px)] w-[960px] overflow-y-auto p-5 max-[480px]:p-4">
             <DialogHeader className="pr-7">

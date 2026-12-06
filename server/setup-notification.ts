@@ -31,7 +31,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export function allowAttempt(request: IncomingMessage, scope = new URL(request.url ?? "/", "http://localhost").pathname): boolean {
+export function allowAttempt(request: IncomingMessage, scope = new URL(request.url ?? "/", "http://localhost").pathname, limit = 5): boolean {
   const now = Date.now();
   for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
   const forwarded = request.headers["x-vercel-forwarded-for"];
@@ -39,7 +39,7 @@ export function allowAttempt(request: IncomingMessage, scope = new URL(request.u
     ? forwarded.split(",")[0].trim() : request.socket.remoteAddress ?? "unknown";
   const key = `${scope}:${ip}`;
   const entry = attempts.get(key);
-  if (entry) return ++entry.count <= 5;
+  if (entry) return ++entry.count <= limit;
   if (attempts.size >= 10_000) attempts.delete(attempts.keys().next().value!);
   attempts.set(key, { count: 1, until: now + 60_000 });
   return true;
@@ -53,6 +53,8 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
   unavailable: string;
   prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest } | Promise<{ text: string; submittedAt: string; record?: NewSetupRequest }>;
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  beforeDelivery?: (record: NewSetupRequest, transaction: PoolClient) => Promise<void>;
+  verifyNewRequest?: (record: NewSetupRequest, transaction: PoolClient, body: unknown) => Promise<string | void>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
   database?: Pool;
@@ -116,6 +118,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       await lockPerpsWorkspace(transaction, notification.record);
       // The upsert locks the ID until delivery is recorded, serializing retries.
       const deliveredAt = await saveSetupRequest(transaction, notification.record);
+      await options.beforeDelivery?.(notification.record, transaction);
       if (deliveredAt) {
         await transaction.query("COMMIT");
         transaction.release();
@@ -124,18 +127,21 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         reply(200, { delivered: true, submittedAt: deliveredAt.toISOString() });
         return;
       }
+      const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body);
+      if (operatorDetails) notification.text += "\n\n" + operatorDetails;
     } catch (cause) {
       if (transaction) { await transaction.query("ROLLBACK").catch(() => {}); transaction.release(); }
       if (cause instanceof PerpsWorkspaceExistsError) {
         reply(409, { code: "perps_workspace_exists", error: cause.message });
         return;
       }
+      if (cause instanceof NotificationRequestError) { reply(cause.status, { error: cause.message }); return; }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_partner_id_unique") {
         reply(409, { code: notification.record.product === "spot" ? "spot_app_id_taken" : "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
-        reply(409, { code: "affiliate_id_taken", error: "This Affiliate ID was just claimed. Go back and choose another Affiliate ID." });
+        reply(409, { code: "affiliate_id_taken", error: "This Dex ID was just claimed. Start a new setup or contact support." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {

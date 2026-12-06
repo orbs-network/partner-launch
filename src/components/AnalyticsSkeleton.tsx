@@ -1,19 +1,16 @@
+import { AnalyticsSection, analyticsColumns, analyticsPanel } from "./AnalyticsPanels";
 import { Skeleton } from "./ui/skeleton";
 
-const spotActivity = ["Orders", "Completed orders", "Placed order value"];
-const spotStatuses = ["Open", "Completed", "Partially completed", "Cancelled", "Expired", "Failed"];
-const perpsActivity = ["All-time volume", "Executed volume", "Trades", "Estimated traders", "Average trade size", "Deposits", "Withdrawals", "Liquidated positions"];
-const perpsPlatform = ["Open interest", "Accounts", "Accounts with positions", "Open positions", "Total equity", "Available balance", "Margin used"];
-
-function Cards({ labels, columns = 4 }: { labels: string[]; columns?: 3 | 4 }) {
-  return <div className={`grid grid-cols-2 gap-3 ${columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>{labels.map(label => <div key={label} className="min-w-0 rounded-[20px] border border-(--edge) bg-(--surface) p-4 sm:p-5"><p className="text-[13px] font-medium text-(--muted)">{label}</p><Skeleton className="mt-3 h-6 w-20 max-w-full" /></div>)}</div>;
-}
-
 export function AnalyticsSkeleton({ product }: { product: "spot" | "perps" }) {
-  return <div role="status" aria-label={`Loading ${product === "spot" ? "Spot" : "Perps"} analytics`} aria-busy="true" className="grid gap-4">
-    <section className="grid gap-2"><h2 className="text-base font-semibold tracking-[-0.2px]">{product === "spot" ? "Order activity" : "Trading activity"}</h2><Cards labels={product === "spot" ? spotActivity : perpsActivity} /></section>
-    {product === "spot" ? <section className="grid gap-2"><h2 className="text-base font-semibold tracking-[-0.2px]">Order status</h2><Cards labels={spotStatuses} /></section> : null}
-    <section className="rounded-[22px] border border-(--edge) bg-(--surface) p-5 sm:p-6"><h2 className="text-base font-semibold tracking-[-0.2px]">{product === "spot" ? "Order activity" : "Top markets"}</h2><Skeleton className={product === "spot" ? "mt-5 h-52 w-full" : "mt-5 h-24 w-full"} /></section>
-    {product === "perps" ? <section className="grid gap-2"><h2 className="text-base font-semibold tracking-[-0.2px]">Platform snapshot</h2><Cards labels={perpsPlatform} columns={3} /></section> : null}
+  return <div role="status" aria-label={`Loading ${product === "spot" ? "Spot" : "Perps"} analytics`} aria-busy="true">
+    <AnalyticsSection title={product === "spot" ? "Order activity" : "Trading activity"}>
+      <div className={analyticsColumns} aria-hidden="true">
+        <div className={analyticsPanel}><Skeleton className="h-4 w-28" /><Skeleton className="mt-3 h-8 w-24" /><Skeleton className="mt-5 h-48 w-full" /></div>
+        <div className="grid grid-cols-2 content-start gap-3">
+          {[0, 1].map(key => <div key={key} className={analyticsPanel}><Skeleton className="h-4 w-20 max-w-full" /><Skeleton className="mt-3 h-7 w-16 max-w-full" /></div>)}
+          <div className={`${analyticsPanel} col-span-2`}><Skeleton className="h-4 w-28" /><Skeleton className="mt-4 h-20 w-full" /></div>
+        </div>
+      </div>
+    </AnalyticsSection>
   </div>;
 }

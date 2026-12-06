@@ -14,6 +14,6 @@ export function WorkspacePreview({ requests, error, loading, disabled, search, o
       : error ? <p className="px-2 py-3 text-sm text-(--warning-text)">Workspaces are temporarily unavailable.</p>
       : requests.length === 0 ? <p className="px-2 py-3 text-sm text-(--muted)">No workspaces yet.</p>
       : <ul role={menu ? "none" : undefined} className="m-0 grid max-h-72 list-none overflow-y-auto p-2">{requests.map(request => <WorkspacePreviewRow key={request.id} request={request} search={search} disabled={disabled} menu={menu} visible={visible} onSelect={onSelect} />)}</ul>}
-    {onCreate && requests.length > 0 && !loading && !error ? <div className="border-t border-(--edge) p-2">{menu ? <DropdownMenu.Item asChild>{createButton}</DropdownMenu.Item> : createButton}</div> : null}
+    {onCreate && !loading && !error ? <div className="border-t border-(--edge) p-2">{menu ? <DropdownMenu.Item asChild>{createButton}</DropdownMenu.Item> : createButton}</div> : null}
   </div>;
 }

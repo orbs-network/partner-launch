@@ -22,7 +22,7 @@ export function RequestCard({ request, urlAction, children }: { request: Pending
   const websiteUrl = request.kind === "spot" ? request.dexUrl : request.appUrl;
   const owners = request.ownerWallets ?? [];
   const workspaceId = request.kind === "perps" ? request.affiliateId?.toUpperCase() : request.partnerId;
-  const workspaceIdLabel = request.kind === "perps" ? "Affiliate ID" : "Partner ID";
+  const workspaceIdLabel = request.kind === "perps" ? "Dex ID" : "Partner ID";
   const rows: { label: string; value: ReactNode; help?: string }[] = [
     ...(workspaceId ? [{ label: workspaceIdLabel, ...(request.kind === "perps" ? { help: AFFILIATE_ID_HELP } : {}), value: <span className="inline-flex min-w-0 items-center gap-1"><span className="select-text [overflow-wrap:anywhere]">{workspaceId}</span><Button type="button" variant="ghost" size="icon" className="-my-2 size-11 shrink-0 bg-transparent text-(--link) hover:bg-transparent hover:text-(--link-hover)" aria-label={`Copy ${workspaceIdLabel}`} onClick={() => { void copyWorkspaceId(workspaceId, workspaceIdLabel); }}><Copy size={16} aria-hidden="true" /></Button></span> }] : []),
     ...(request.kind === "perps" && request.integrationMode === "api" ? [] : [{ label: "Website URL", value: websiteUrl ? <a href={websiteUrl} target="_blank" rel="noopener noreferrer" title={websiteUrl} className="block min-w-0 truncate text-(--link) underline-offset-4 hover:text-(--link-hover) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">{websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}<span className="sr-only"> (opens in a new tab)</span></a> : urlAction ?? "Not added yet" }]),

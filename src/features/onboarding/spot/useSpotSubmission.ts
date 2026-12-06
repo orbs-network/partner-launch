@@ -8,7 +8,6 @@ import { walletRequestsOptions } from "@/features/pending-requests/wallet-reques
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
-import { createRequestAttempt } from "../request-attempt";
 import { SpotAppIdTakenError, submitSpot } from "./submit-spot";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { SpotDraft, SpotSetupSnapshot } from "./spot-setup";
@@ -26,16 +25,15 @@ export function useSpotSubmission(
   const queryClient = useQueryClient();
   const { openConnectModal } = useConnectModal();
   const mounted = useMountedRef();
-  const requestAttempt = useRef(createRequestAttempt());
   const delivered = useRef<{ scope: string; snapshot: SpotSetupSnapshot } | null>(null);
   const submissionToast = useRef<{ id: string | number; succeeded: boolean } | null>(null);
   const [saved, setSaved] = useState<SpotSetupSnapshot | null>(null);
   const submission = useMutation({
     networkMode: "always",
     retry: false,
-    mutationFn: ({ draft, ownerWallet, scope }: { draft: SpotDraft; ownerWallet: string; scope: string }) =>
+    mutationFn: ({ draft, ownerWallet, attempt }: { draft: SpotDraft; ownerWallet: string; attempt: { requestId: string; accessToken: string } }) =>
       trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet },
-        () => submitSpot(draft, ownerWallet, requestAttempt.current(scope))),
+        () => submitSpot(draft, ownerWallet, attempt)),
   });
   useEffect(() => () => {
     const current = submissionToast.current;
@@ -53,7 +51,7 @@ export function useSpotSubmission(
     delivered.current = null;
     dismissSaveError();
   }
-  async function submit(draft: SpotDraft) {
+  async function submit(draft: SpotDraft, payment: { id: string; token: string }) {
     const account = getAccount(config);
     if (!account.isConnected || !account.address) {
       if (openConnectModal) { toast.info("Connect your owner wallet, then submit your setup."); openConnectModal(); }
@@ -63,27 +61,27 @@ export function useSpotSubmission(
     inFlightRef.current = true;
     dismissSaveError();
     const ownerWallet = account.address;
-    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}`;
-    const attempt = { id: toast.loading("Submitting your Spot setup…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
+    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}:${payment.id}`;
+    const attempt = { id: toast.loading("Submitting your Spot workspace…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
     submissionToast.current = attempt;
     try {
       // A storage-only retry in this mounted form must not send the message again.
-      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, scope });
+      const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, attempt: { requestId: payment.id, accessToken: payment.token } });
       void queryClient.invalidateQueries({ queryKey: walletRequestsOptions(ownerWallet).queryKey });
       if (!mounted.current) return;
       delivered.current = { scope, snapshot };
       const live = getAccount(config);
       if (!live.isConnected || live.address?.toLowerCase() !== ownerWallet.toLowerCase()) {
-        throw new Error("Your Spot setup was submitted. Reconnect the wallet you used to view its confirmation.");
+        throw new Error("Your Spot workspace was submitted. Reconnect the wallet you used to view its confirmation.");
       }
       setSaved(snapshot);
-      if (window.location.pathname !== "/setups") {
+      if (window.location.pathname !== "/workspaces") {
         const url = new URL(window.location.href);
         url.searchParams.delete("setup");
         window.history.replaceState(window.history.state, "", url);
       }
       attempt.succeeded = true;
-      toast.success("Spot setup submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
+      toast.success("Spot workspace submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
     } catch (cause) {
       if (mounted.current && cause instanceof SpotAppIdTakenError) {
         toast.dismiss(attempt.id);

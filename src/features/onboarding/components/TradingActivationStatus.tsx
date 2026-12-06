@@ -1,9 +1,24 @@
 import { useId } from "react";
 import { CircleAlert, CircleCheck, LoaderCircle, RefreshCw } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PartnerActivationStatus } from "../registry-status";
 import { Button } from "@/components/ui/button";
 import { useSetupRequestStatus } from "../hooks/useSetupRequestStatus";
 import type { SavedSetupRequestReceipt } from "../setup-request-receipt";
 import { ActivationStatusCard } from "./ActivationStatusCard";
+
+function activationDescription(status: PartnerActivationStatus | undefined, api: boolean, website?: string) {
+  switch (status) {
+    case "active": return null;
+    case "access-unavailable": return "Your DEX ID is registered. Trading availability could not be checked.";
+    case "pending": return "Waiting for the Perps server to confirm your DEX ID.";
+    case "registered":
+      if (api) return "Your DEX ID is registered. Waiting for the selected network to become available.";
+      return website ? "Your DEX ID is registered. Waiting for the Perps server to allow your website origin."
+        : "Your DEX ID is registered. Add your website URL in My workspaces to enable trading.";
+    default: return "Trading availability has yet to be confirmed for this workspace.";
+  }
+}
 
 export function TradingActivationStatus({ receipt, chainIds, appUrl, integrationMode, titleId, descriptionId }: {
   receipt: SavedSetupRequestReceipt;
@@ -16,9 +31,13 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, integration
   const { status, refresh, isRefreshing } = useSetupRequestStatus(receipt, chainIds, appUrl, integrationMode);
   const generatedDescriptionId = useId();
   const statusDescriptionId = descriptionId ?? generatedDescriptionId;
-  const pending = status.data !== "active";
-  const label = status.isError ? "Activation status unavailable" : status.data === "active" ? "Active" : "Trading activation pending";
-  const StatusIcon = status.isError ? CircleAlert : status.data === "active" ? CircleCheck : LoaderCircle;
+  if (status.isPending) return <div role="status" aria-label="Checking trading activation"><Skeleton className="h-20 rounded-2xl" /></div>;
+  const description = status.isError ? "We couldn’t check your workspace status. Try again." : activationDescription(status.data, integrationMode === "api", appUrl);
+  const pending = status.data !== "active" || status.isError;
+  const unavailable = status.isError || status.data === "access-unavailable";
+  const registrationPending = status.data === "pending";
+  const label = unavailable ? "Activation status unavailable" : status.data === "active" ? "Active" : registrationPending ? "DEX ID registration pending" : "Trading activation pending";
+  const StatusIcon = unavailable ? CircleAlert : status.data === "active" ? CircleCheck : LoaderCircle;
 
   return (
     <ActivationStatusCard
@@ -26,7 +45,7 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, integration
       descriptionId={statusDescriptionId}
       announcement={isRefreshing ? "Refreshing trading activation status…" : label}
       title={<>
-          <StatusIcon size={18} className={`shrink-0${pending && !status.isError ? " animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
+          <StatusIcon size={18} className={`shrink-0${pending && !unavailable ? " animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
           <span id={pending ? undefined : statusDescriptionId}>{label}</span>
       </>}
       action={<Button
@@ -43,7 +62,7 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, integration
           <RefreshCw size={18} className={isRefreshing ? "animate-spin motion-reduce:animate-none" : undefined} aria-hidden="true" />
         </Button>}
     >
-      {pending ? status.isError ? "We couldn’t check your workspace status. Try again." : status.data === "registered" ? integrationMode === "api" ? "Your Affiliate ID is registered. Waiting for the selected network to become available." : "Your Affiliate ID is registered. Your website origin must be allowed before the workspace is active." : "Trading availability has yet to be confirmed for this setup." : null}
+      {description}
     </ActivationStatusCard>
   );
 }

@@ -47,7 +47,7 @@ export interface OnboardingDraft {
   chainId: number | null;
   /** Human-facing DEX name; existing saved account IDs remain independent. */
   displayName: string;
-  /** Optional app URL, separate from historical signed origins. */
+  /** Optional hosted DEX URL, separate from historical signed origins. */
   appUrl?: string;
   /** Optional email/Telegram for the team. Not part of the signed setup hash, exports or Pending requests. */
   contact?: string;

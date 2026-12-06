@@ -1,6 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { Check } from "lucide-react";
-import { ExpandableSection } from "@/components/ExpandableSection";
 import { Card } from "@/components/ui/card";
 import { CompletionSummary } from "./components/completion/CompletionSummary";
 import { BuildApp } from "./components/completion/BuildApp";
@@ -14,7 +13,7 @@ import { SetupLabel } from "./components/SetupLabel";
 
 export function SetupComplete({ onCreateNew, onOpenSetups, createNewButtonRef, busy = false }: {
   onCreateNew: () => void;
-  onOpenSetups?: () => void;
+  onOpenSetups?: (id: string, product: "perps" | "spot") => void;
   createNewButtonRef: RefObject<HTMLButtonElement | null>;
   busy?: boolean;
 }) {
@@ -32,17 +31,18 @@ export function SetupComplete({ onCreateNew, onOpenSetups, createNewButtonRef, b
       <header className="flex items-center gap-3.5 max-[720px]:gap-[11px]">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-[18px] bg-(--friendly-mint-bg) text-(--friendly-mint) max-[720px]:size-[42px]"><Check size={25} aria-hidden="true" /></span>
         <div className="min-w-0">
-          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1} aria-describedby={receipt ? "activation-description" : undefined}>Setup submitted</h1>
+          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1}>Workspace created</h1>
         </div>
       </header>
       <ActivationChecklist draft={draft} receipt={receipt} />
-      <BuildApp launchPath={draft.launchPath} draft={draft} />
-      <ExpandableSection title="Setup details" id="completion-details" headingId="setup-details-title" contentId="completion-summary" disabled={busy}>
+      {!creator && <BuildApp launchPath={draft.launchPath} draft={draft} />}
+      <section id="completion-details" className="mt-5 border-t border-(--edge) pt-4" aria-labelledby="setup-details-title">
+        <h2 id="setup-details-title" className="text-sm font-medium">Workspace details</h2>
         <CompletionSummary
           appUrl={draft.appUrl} integrationMode={draft.integrationMode} displayName={draft.displayName} partnerName={draft.partnerName} chainIds={draft.chainIds} revenueWallet={draft.revenueWallet} requestedCreatorShareBps={draft.requestedCreatorShareBps} builderFeeTenthsBps={draft.builderFeeTenthsBps} launchPath={draft.launchPath}
         />
-      </ExpandableSection>
-      <SetupActions onCreateNew={onCreateNew} onOpenSetups={onOpenSetups} createNewButtonRef={createNewButtonRef} busy={busy}>
+      </section>
+      <SetupActions onCreateNew={onCreateNew} onOpenSetups={onOpenSetups ? () => onOpenSetups(receipt?.requestId ?? draft.partnerName, "perps") : undefined} createNewButtonRef={createNewButtonRef} busy={busy}>
         {creator ? <SharePreviewDialog displayName={displayName} partnerId={draft.partnerName} brandColor={draft.brandColor} logoDataUrl={draft.logoDataUrl} busy={busy} /> : null}
       </SetupActions>
     </Card>

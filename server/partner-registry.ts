@@ -1,5 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
-import { withTimeout } from "../src/lib/abort-signal.js";
+import { fetchRead } from "../src/lib/fetch-read.js";
 const REGISTRY_URL = "https://perps-api.orbs.network/api/v1/partner-registry";
 const MAX_REGISTRY_BYTES = 1024 * 1024;
 
@@ -8,10 +8,9 @@ export async function registryLanes(partnerId?: string, chainId?: number): Promi
     const url = new URL(REGISTRY_URL);
     if (partnerId) url.searchParams.set("partner", partnerId);
     if (chainId !== undefined) url.searchParams.set("chainId", String(chainId));
-    const response = await fetch(url, {
+    const response = await fetchRead(url, {
       headers: { Accept: "application/json" },
       cache: "no-store",
-      signal: withTimeout(),
     });
     if (!response.ok) throw new Error("Registry unavailable");
     const payload = await readBoundedJson(response, MAX_REGISTRY_BYTES);

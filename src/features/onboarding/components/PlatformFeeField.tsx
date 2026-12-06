@@ -32,7 +32,7 @@ export function PlatformFeeField({ fee, onChange, error: feeError, disabled, onR
       <div className="flex justify-between text-[11px] text-(--muted)" aria-hidden="true"><span>0%</span><span>0.1%</span></div>
       <FieldError id="builder-fee-error" message={feeError} />
       {onRestoreDefault && <Button type="button" variant="ghost" className="mt-2" disabled={disabled} onClick={() => { onRestoreDefault(); setFeeInput(formatBuilderFeePercent(0)); }}>Use default fee</Button>}
-      {showFeeExample && <p id="builder-fee-hint" className="mt-2 text-xs leading-relaxed text-(--muted)">{`That’s $${(fee! / 10).toFixed(2)} for every $10,000 traded, on top of the protocol fee, after activation.`}</p>}
+      {showFeeExample && <p id="builder-fee-hint" className="mt-2 text-xs leading-relaxed text-(--muted)">{`That’s $${(fee! / 10).toFixed(2)} for every $10,000 traded.`}</p>}
     </section>
   );
 }

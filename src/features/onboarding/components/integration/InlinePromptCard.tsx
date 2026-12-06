@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Code2, Copy, LayoutTemplate } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { PromptDocsLink } from "./PromptDocsLink";
 import { PromptDialog } from "./PromptDialog";
 import { BuildDexDialog } from "./BuildDexDialog";
@@ -30,7 +31,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
     if (launch) setManualPrompt(copied ? null : prompt);
   }
   const label = launch ? "Build your DEX" : "Integrate Spot";
-  const actions = <section aria-label="Setup prompt" className={compact ? "space-y-5" : "space-y-1"}>
+  const actions = <section aria-label="Setup prompt" className={cn(compact ? "space-y-5" : "space-y-1", buildStep && "min-[480px]:space-y-5")}>
     <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-5">
       <Button type="button" variant={compact || (launch && !buildStep) ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
       <PromptDialog prompt={prompt} onCopy={onCopy} title={promptTitle ?? (launch ? "Your launch prompt" : "Your integration prompt")} description="Copy this prompt for your developer or a coding assistant."
@@ -41,7 +42,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
       ref={field => { field?.select(); }}
       className="block w-full resize-y rounded-xl border border-(--edge) bg-(--surface) p-3 text-sm"
     />}
-    <div className={`flex flex-wrap items-center gap-x-5 ${compact ? "border-t border-(--edge) pt-1" : ""} [&_a]:text-[13px] ${launch ? "" : "[&_a]:text-(--muted) [&_a:hover]:text-(--link)"}`}>
+    <div className={`flex flex-wrap items-center gap-x-5 ${compact || launch ? "border-t border-(--edge) pt-1" : ""} [&_a]:text-[13px] ${launch ? "" : "[&_a]:text-(--muted) [&_a:hover]:text-(--link)"}`}>
       <PromptDocsLink href="https://chatgpt.com/features/codex-get-started/">{launch ? "New to AI coding agents? Get started" : "Coding agent guide"}</PromptDocsLink>
       {docsUrl ? <PromptDocsLink href={docsUrl}>Spot integration docs</PromptDocsLink> : null}
       {children}
@@ -51,7 +52,7 @@ export function InlinePromptCard({ eyebrow, title, description, helper, children
     <p className="mt-2 text-sm leading-relaxed text-(--secondary-text)">{description}</p>
     {launch ? <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-[1.7] text-(--muted)"><Check size={16} className="shrink-0 text-(--friendly-mint)" aria-hidden="true" />{helper}</p> : null}
   </>;
-  if (buildStep) return <Card className="rounded-[22px] border-(--edge) bg-(--control-bg) p-4 shadow-none sm:p-5 [&>p:first-child]:mt-0">
+  if (buildStep) return <Card className="rounded-[22px] border-(--edge) bg-(--control-bg) px-4 pt-4 shadow-none sm:px-5 sm:pt-5 [&>p:first-child]:mt-0">
     {details}
     <div className="mt-3">{actions}</div>
   </Card>;

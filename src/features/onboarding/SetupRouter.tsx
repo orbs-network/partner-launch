@@ -20,7 +20,7 @@ export function SetupRouter(props: {
   renderHeaderActions?: (busy: boolean) => ReactNode;
   notice?: ReactNode;
   externalBusy?: boolean;
-  onPendingRequests?: () => void;
+  onPendingRequests?: (id: string, product: "perps" | "spot") => void;
   onStartPerps: () => void;
 }) {
   const [spot, setSpot] = useState(spotSelected);
@@ -52,7 +52,7 @@ export function SetupRouter(props: {
     setFormVersion(version => version + 1);
   }, [address, spot, status]);
   useEffect(() => {
-    const restore = (event: PopStateEvent) => { if (window.location.pathname !== "/setups" && !event.state?.portalWelcome) setSpot(spotSelected()); };
+    const restore = (event: PopStateEvent) => { if (window.location.pathname !== "/workspaces" && !event.state?.portalWelcome) setSpot(spotSelected()); };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);

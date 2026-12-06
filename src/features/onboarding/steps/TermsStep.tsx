@@ -2,12 +2,12 @@ import { FieldError } from "@/components/ui/field-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useOnboardingStore } from "../store";
 import { hasAcceptedTerms } from "../terms-review";
 
-export function TermsStep({ error: submittedError, disabled, actionLabel = "Submit", actionLoading = false, actionDisabled = false, onFinish, onBack, actionRef, children }: {
+export function TermsStep({ error: submittedError, disabled, actionLabel = "Next", actionLoading = false, actionDisabled = false, onFinish, onBack, actionRef, children }: {
   error?: string;
   disabled: boolean;
   actionLabel?: ReactNode;
@@ -93,7 +93,7 @@ export function TermsStep({ error: submittedError, disabled, actionLabel = "Subm
           disabled={disabled || actionDisabled || actionLoading}
           aria-busy={actionLoading}
         >
-          {actionLabel}{actionLoading ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+          {actionLabel}{actionLoading ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
         </Button>
       </div>
     </div>

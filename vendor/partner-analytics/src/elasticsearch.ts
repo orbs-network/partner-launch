@@ -95,6 +95,7 @@ type ElasticStatsResponse = {
     live?: {
       accounts?: ElasticLiveAccountSummaryBucket;
       platform?: ElasticPlatformSummaryBucket;
+      dailyTrades?: { current?: { doc_count?: number }; prior?: { doc_count?: number } };
       trailingTrades?: ElasticTradeBucket;
     };
   };
@@ -267,6 +268,8 @@ export function parseStatsResponse(
   return {
     scope,
     range: period.range,
+    dailyTrades: live?.dailyTrades?.current?.doc_count != null && live.dailyTrades.prior?.doc_count != null
+      ? { current: live.dailyTrades.current.doc_count, prior: live.dailyTrades.prior.doc_count } : null,
     updatedAt,
     totals: {
       volume: amountFrom(live?.trailingTrades?.notional),

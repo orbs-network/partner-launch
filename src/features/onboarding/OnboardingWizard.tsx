@@ -23,7 +23,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
   notice?: ReactNode;
   externalBusy?: boolean;
   onSpot: () => void;
-  onPendingRequests?: () => void;
+  onPendingRequests?: (id: string, product: "perps" | "spot") => void;
 }) {
   const {
     showCompletion,
@@ -32,6 +32,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     progress,
     headingRef,
     activeStep,
+    affiliate,
     choosePath,
     selectNetwork,
     back,
@@ -40,12 +41,10 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     onBusyChange,
     submitting,
     onSubmittingChange,
-    onFundingConfirmed,
+    onComplete,
     canContinue,
     continueLabel,
     nextPending,
-    resolvingDepositStep,
-    checkingFunding,
     depositCheck,
     walletRestoring,
     stepError,
@@ -61,7 +60,6 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     if (step === TERMS_STEP || step === FUNDING_STEP) void loadSetupComplete();
   }, [step]);
   const storageAvailable = getStorageAvailable();
-  const loadingLabel = resolvingDepositStep ? "Checking deposit requirement" : undefined;
   return (
     <OnboardingLayout
       headerActions={renderHeaderActions?.(busy)}
@@ -79,12 +77,12 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
           </p>
         ) : null}
         {showCompletion ? (
-          <Suspense fallback={<ContentSkeleton label="Loading setup details" />}>
+          <Suspense fallback={<ContentSkeleton label="Loading workspace details" />}>
             <SetupComplete onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
           </Suspense>
         ) : (
           <PerpsWorkspaceGate enabled={step !== WELCOME_STEP && (!busy || walletRestoring || nextPending)}>
-            {loadingLabel ? <ContentSkeleton label={loadingLabel} /> : <Card
+            <Card
               role="region"
               className="block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl"
               aria-label="Partner setup"
@@ -110,14 +108,14 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   <WizardStep
                     step={step}
                     busy={busy}
-                    checkingFunding={checkingFunding}
+                    affiliate={affiliate}
                     depositCheck={depositCheck}
                     stepError={stepError}
                     onBack={back}
                     onBusyChange={onBusyChange}
                     onSubmittingChange={onSubmittingChange}
                     onSelectNetwork={selectNetwork}
-                    onFundingConfirmed={onFundingConfirmed}
+                    onComplete={onComplete}
                     onCreator={() => choosePath("creator")}
                     onSpot={onSpot}
                   />
@@ -132,8 +130,8 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   onBack={back}
                 /> : null}
               </div>
-            </Card>}
-            {step !== WELCOME_STEP && !loadingLabel ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
+            </Card>
+            {step !== WELCOME_STEP ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
               <span className="flex items-center gap-1.5 text-[13px] leading-normal text-(--muted) max-[720px]:max-w-[230px] max-[720px]:leading-[1.5] max-[370px]:max-w-[180px]">
                 <Check size={14} className="text-(--icon-accent)" aria-hidden="true" />
                 {storageAvailable

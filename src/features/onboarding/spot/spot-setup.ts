@@ -13,8 +13,8 @@ export const spotSteps = [
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Choose where to receive your revenue and set the platform fee for Spot trades." },
   { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
   { id: "url", name: "DEX URL", title: "Add your DEX URL", intro: "Enter your published DEX address, or skip this step if it isn’t ready yet." },
-  { id: "review", name: "Review", title: "Review your Spot setup", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: "Your setup includes a one-time deployment fee of 100 USDC." },
+  { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
+  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: "Your workspace includes a one-time deployment fee of 0.1 USDC." },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 

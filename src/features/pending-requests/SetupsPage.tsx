@@ -4,7 +4,7 @@ import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
-import { useSearchLocation } from "@/hooks/useSearchLocation";
+import { navigateWithinApp, useSearchLocation } from "@/hooks/useSearchLocation";
 import { cn } from "@/lib/utils";
 import { SetupDetail } from "./SetupDetail";
 import { SetupAnalytics } from "./SetupAnalytics";
@@ -19,13 +19,13 @@ import { SetupPrimaryActions } from "./SetupActions";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
 
 /**
- * My workspaces dashboard (`/setups?id=…&section=overview|analytics`).
+ * My workspaces dashboard (`/workspaces?id=…&section=overview|analytics`).
  */
 export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   onCancellationBusyChange?: (busy: boolean) => void;
   onCreateSetup: () => void;
 }) {
-  const { requests, error, loading: requestsLoading, address, refreshError } = useWalletRequests();
+  const { requests, error, loading: requestsLoading, address, refreshError, canCreateWorkspace } = useWalletRequests();
   // A returning wallet is still reconnecting: show loading instead of empty lists or the connect prompt.
   const { status: walletStatus } = useAccount();
   const reconnecting = walletStatus === "connecting" || walletStatus === "reconnecting";
@@ -41,7 +41,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const spot = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
   const config = selected?.kind === "spot" ? spot : perps;
   const configPending = config.eligible && !config.data && !config.isError;
-  const badgeStatus = configPending ? null : config.isError ? "error" : config.ready ? "ready"
+  const badgeStatus = configPending ? null : (config.isError || perps.data === "access-unavailable") ? "error" : config.ready ? "ready"
     : selected?.kind === "spot" && selected.status === "approved" ? "approved" : "pending";
   const section = params.get("section") === "analytics" ? "analytics" : "overview";
   const onCancelBusyChange = useCallback((busy: boolean) => { setCancelling(busy); onCancellationBusyChange?.(busy); }, [onCancellationBusyChange, setCancelling]);
@@ -72,19 +72,19 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
     ))}
   </div> : null;
   const heading = address && !loading && !error && selected
-    ? <SetupHeader request={selected} headingRef={headingRef} actions={<SetupPrimaryActions request={selected} disabled={cancelling} onBusyChange={onCancelBusyChange} />} />
+    ? <SetupHeader request={selected} headingRef={headingRef} actions={<SetupPrimaryActions request={selected} disabled={cancelling} />} />
     : <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold tracking-[-0.3px] focus:outline-none max-[767px]:text-base">My workspaces</h1>;
   const workspaceLoading = <div className="mt-5"><div className="mb-5">{navigation}</div><WorkspaceCardSkeleton label={reconnecting ? "Connecting your wallet" : "Loading workspace"} /></div>;
   return (
-    <main id="main" className="mx-auto mt-8 mb-10 w-[min(900px,calc(100%-40px))] flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]">
+    <main id="main" className={cn("mx-auto mt-8 mb-10 flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]", selected || (requestedId && loading) ? "w-[min(1240px,calc(100%-40px))]" : "w-[min(900px,calc(100%-40px))]")}>
       {!requestedId || (selected && !loading && !error) ? heading : <h1 ref={headingRef} tabIndex={-1} className="sr-only">Workspace</h1>}
       {reconnecting ? requestedId ? workspaceLoading : <div className="mt-6"><ContentSkeleton label="Connecting your wallet" /></div> : !address ? (
         <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-12 text-center">
           <Wallet size={28} className="mx-auto text-(--muted)" aria-hidden="true" />
           <h2 className="mt-3 text-lg font-semibold text-(--text)">Connect the wallet you set up with</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-(--muted)">Your workspaces are linked to the wallet that submitted each setup.</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-(--muted)">Connect the owner wallet to see its workspaces.</p>
           <Button type="button" className="mt-5" disabled={!openConnectModal} onClick={openConnectModal}>Connect wallet</Button>
-          <p className="mt-4 text-sm text-(--muted)">No setup yet? <button type="button" onClick={onCreateSetup} className="min-h-11 border-0 bg-transparent p-0 font-medium text-(--link) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">Start one</button></p>
+          <p className="mt-4 text-sm text-(--muted)">No workspace yet? <button type="button" onClick={onCreateSetup} className="min-h-11 border-0 bg-transparent p-0 font-medium text-(--link) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">Start one</button></p>
         </div>
       ) : <>
         {refreshError ? <p role="status" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">Couldn’t refresh your workspaces. Showing the last loaded data.</p> : null}
@@ -99,12 +99,14 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
             <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-14 text-center">
               <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Inbox size={23} aria-hidden="true" /></span>
               <h2 className="mt-4 text-lg font-semibold text-(--text)">{requestedId ? "Workspace not found" : "No workspaces yet"}</h2>
-              <p className="mt-2 text-sm text-(--muted)">{requestedId ? "Check the link or return to your workspaces." : "Create a setup to get started with Spot or Perps."}</p>
-              <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button>
+              <p className="mt-2 text-sm text-(--muted)">{requestedId ? "Check the link or return to your workspaces." : "Create a workspace to get started with Spot or Perps."}</p>
+              {canCreateWorkspace ? <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : requests.length > 0 ? (
+                <Button asChild size="sm" className="mt-5 min-h-11 rounded-xl px-4 text-sm"><a href="/workspaces" onClick={navigateWithinApp}>My workspaces</a></Button>
+              ) : null}
             </div>
           ) : (
             <div className="mt-7 max-sm:mt-6">
-              {section !== "analytics" ? <><div className="mb-5">{navigation}</div><div className="mb-4"><SetupTimeline request={selected} status={badgeStatus} /></div></> : null}
+              {section !== "analytics" ? <><div className="mb-5">{navigation}</div><div className="mb-4"><SetupTimeline request={selected} status={badgeStatus} registration={perps.isError ? undefined : perps.data} /></div></> : null}
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {section === "analytics"
                   ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />

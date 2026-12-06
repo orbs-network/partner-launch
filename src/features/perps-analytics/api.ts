@@ -1,12 +1,17 @@
+import { count, intervalBuckets, intervalHistogram, readComparisons, record as object, type HistoryPoint, type DailyTrades, type LifetimeStats, type PreviousPeriod } from "./history";
 import { API_TIMEOUT_MS } from "../../config/api-timeout.js";
 import { withTimeout } from "../../lib/abort-signal.js";
-import { activityQuery, executedTrades } from "./activity-query";
+import { activityQuery, comparisonQuery, dailyTradeAggregations, executedTrades } from "./activity-query";
 import type { PerpsAnalyticsRange } from "./range";
 import { parseActivity, parsePlatform, type Activity, type Platform } from "./analytics-details";
 
 export const ANALYTICS_BI_URL = "https://api.bi.orbs.network/orbs-perps2.*/_search";
 
 export interface PerpsAnalytics {
+  previous: PreviousPeriod | null;
+  dailyTrades: DailyTrades | null;
+  lifetime: LifetimeStats | null;
+  interestHistory: HistoryPoint[];
   recordedVolume: number | null;
   volume24h: number | null;
   openInterest: number | null;
@@ -14,10 +19,13 @@ export interface PerpsAnalytics {
   snapshotAt: string | null;
   updatedAt: number;
   activity: Activity;
+  indexedWalletCount?: number;
+  scope?: "network";
   platform: Platform | null;
 }
 
 export function buildAnalyticsQuery(partnerId: string, chainId: number, now: number, range: PerpsAnalyticsRange = "30d") {
+  const histogram = intervalHistogram(now, range);
   return {
     size: 0,
     track_total_hits: false,
@@ -33,39 +41,33 @@ export function buildAnalyticsQuery(partnerId: string, chainId: number, now: num
         aggs: {
           amount: { sum: { field: "positionUsdMicros" } },
           first: { min: { field: "timestamp" } },
-          day: {
-            filter: { range: { timestamp: { gte: now - 86_400_000, lte: now } } },
-            aggs: { amount: { sum: { field: "positionUsdMicros" } } },
-          },
+          ...dailyTradeAggregations(now),
         },
       },
+      ...comparisonQuery(now, range),
       activity: activityQuery(now, range),
       snapshot: {
         filter: { bool: { filter: [
           { term: { "eventType.keyword": "platform_summary" } },
           { term: { "status.keyword": "snapshot" } },
         ] } },
-        aggs: { lanes: {
-          multi_terms: { terms: [{ field: "partnerId.keyword" }, { field: "chainId.keyword" }], size: 1000 },
-          aggs: { latest: { top_hits: {
-          size: 1,
-          sort: [{ timestamp: "desc" }],
-          _source: ["timestamp", "grossOpenInterestMicros", "userCount", "activeUserCount", "openPositionCount", "totalEquityMicros", "availableBalanceMicros", "marginUsedMicros"],
-        } } },
-        } },
+        aggs: {
+          period: { filter: { range: { timestamp: { gte: histogram.extended_bounds.min, lte: histogram.extended_bounds.max } } },
+            aggs: { intervals: { date_histogram: histogram,
+              aggs: { latest: { top_hits: { size: 1, sort: [{ timestamp: "desc" }], _source: ["grossOpenInterestMicros"] } } } } } },
+          lanes: {
+            multi_terms: { terms: [{ field: "partnerId.keyword" }, { field: "chainId.keyword" }], size: 1000 },
+            aggs: {
+              latest: { top_hits: {
+                size: 1, sort: [{ timestamp: "desc" }],
+                _source: ["timestamp", "grossOpenInterestMicros", "userCount", "activeUserCount", "openPositionCount", "totalEquityMicros", "availableBalanceMicros", "marginUsedMicros"],
+              } },
+            },
+          },
+        },
       },
     },
   };
-}
-
-function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid analytics response");
-  return value as Record<string, unknown>;
-}
-
-function count(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid analytics count");
-  return value;
 }
 
 function amount(value: unknown): number {
@@ -89,6 +91,12 @@ export function parseAnalyticsResponse(value: unknown, now: number): PerpsAnalyt
   const trades = object(aggs.trades);
   const hasTrades = count(trades.doc_count) > 0;
   const snapshot = object(aggs.snapshot);
+  const interestHistory = intervalBuckets(object(snapshot.period).intervals).map(({ bucket, timestamp }) => {
+    const hits = object(object(bucket.latest).hits).hits;
+    if (!Array.isArray(hits) || hits.length > 1) throw new Error("Invalid open interest history");
+    const micros = hits.length ? object(object(hits[0])._source).grossOpenInterestMicros : null;
+    return { timestamp, value: micros == null ? null : amount(micros) };
+  });
   const lanes = object(snapshot.lanes);
   if (count(lanes.sum_other_doc_count) !== 0 || count(lanes.doc_count_error_upper_bound) !== 0) {
     throw new Error("Incomplete analytics chain coverage");
@@ -111,6 +119,7 @@ export function parseAnalyticsResponse(value: unknown, now: number): PerpsAnalyt
     else totalMicros = count(totalMicros + count(source.grossOpenInterestMicros));
   }
   return {
+    ...readComparisons(aggs), interestHistory,
     recordedVolume: hasTrades ? amount(object(trades.amount).value) : null,
     volume24h: hasTrades ? amount(object(object(trades.day).amount).value) : null,
     firstTradeAt: hasTrades ? date(object(trades.first).value) : null,

@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { Inbox, Plus } from "lucide-react";
+import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
 import { Button } from "@/components/ui/button";
 
 export function SetupActions({ onCreateNew, onOpenSetups, createNewButtonRef, busy = false, children }: {
@@ -9,11 +10,12 @@ export function SetupActions({ onCreateNew, onOpenSetups, createNewButtonRef, bu
   busy?: boolean;
   children?: ReactNode;
 }) {
+  const { canCreateWorkspace } = useWalletRequests();
   return (
-    <footer className="mt-2 flex flex-wrap items-center justify-between gap-2" aria-label="Setup actions">
-      {onOpenSetups ? <Button type="button" variant="secondary" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onOpenSetups} disabled={busy}><Inbox size={15} aria-hidden="true" />My workspaces</Button> : null}
+    <footer className="mt-6 flex flex-wrap items-center justify-between gap-2" aria-label="Workspace actions">
+      {onOpenSetups ? <Button type="button" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onOpenSetups} disabled={busy}><Inbox size={15} aria-hidden="true" />View workspace</Button> : null}
       {children}
-      <Button ref={createNewButtonRef} type="button" variant="ghost" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onCreateNew} disabled={busy}><Plus size={15} aria-hidden="true" />Create workspace</Button>
+      {canCreateWorkspace && <Button ref={createNewButtonRef} type="button" variant="ghost" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onCreateNew} disabled={busy}><Plus size={15} aria-hidden="true" />Create workspace</Button>}
     </footer>
   );
 }

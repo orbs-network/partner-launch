@@ -31,7 +31,7 @@ export function createIntegrationPrompt({ partnerName, legacyPartnerId, affiliat
   const legacy = !code && !!legacyPartnerId;
   const fields = [
     displayName && `DEX name: ${JSON.stringify(displayName)}`,
-    code && `Affiliate ID: ${JSON.stringify(code)}`,
+    code && `Dex ID: ${JSON.stringify(code)}`,
     legacy && `Saved Partner ID: ${JSON.stringify(legacyPartnerId)}`,
     networks.length && `Requested networks: ${JSON.stringify(networks)}`,
   ].filter(Boolean).join("\n");
@@ -40,16 +40,16 @@ export function createIntegrationPrompt({ partnerName, legacyPartnerId, affiliat
     : "Use global as the backend Partner ID for REST requests, WebSocket subscriptions and signing on the selected network. Set X-Partner-ID to global, X-Chain-ID to the numeric chain ID and X-Partner-Chain-Key to global:<chainId>.";
   const referral = code
     ? `Use the exact referral code ${JSON.stringify(code)} from the portal. Verify its registration and preserve existing referral links. Linking a trader requires the trader’s explicit consent and wallet signature.`
-    : "Request the registered Affiliate ID from the workspace before configuring referrals. Keep it separate from the DEX name and the routing Partner ID.";
+    : "Request the registered Dex ID from the workspace before configuring referrals. Keep it separate from the DEX name and the routing Partner ID.";
   const frontendConfiguration = legacy ? "" : `Check that the frontend revision reads VITE_AFFILIATE_ID and uses the fixed global lane. ${code ? `Set VITE_AFFILIATE_ID=${code} in the DEX project's local and hosting build environments.` : "Obtain the registered code before configuring VITE_AFFILIATE_ID."} If the checkout only supports VITE_PARTNER, report the compatibility issue and obtain an affiliate-aware revision before publishing.`;
-  const activationUi = "In the deployed app UI, show a clear, non-blocking status banner while activation is incomplete: ‘Affiliate ID registration pending’ when the Affiliate ID is not registered, or ‘Website access pending’ when it is registered but the deployed website origin is not allowed. Check the configured Affiliate ID and actual browser origin through a trusted status service, refresh the status, and remove the banner when both are confirmed. If status cannot be verified, show ‘Status unavailable’; do not infer a CORS rejection from a generic network error or hardcode a pending status. If no suitable status service is available, report the missing integration rather than inventing one.";
+  const activationUi = "Check the configured DEX ID on the selected lane using the Perps referral check endpoint. Show a non-blocking ‘Dex ID registration pending’ banner while the ID is unregistered. Refresh the status and remove the registration banner once the endpoint confirms the ID. Keep trading pending until the Perps API allows the exact deployed website origin. If the check fails, show ‘Status unavailable’.";
   if (launchPath === "api") return `Integrate dPERPS into my existing DEX or server.
 
 ${fields}${fields ? "\n" : ""}Verify the selected trading lane before reporting readiness.
 
 The API guide currently describes a partner-controlled account; do not assume a per-user wallet model is supported. Inspect my project and read the official perpetual-hub-api-integration SKILL.md and its linked references: ${PERPS_API_SKILL_URL}/SKILL.md
 ${routing}
-${code ? `Use ${JSON.stringify(code)} as the referral code.` : "Obtain the registered Affiliate ID from the workspace before implementing attribution."}
+${code ? `Use ${JSON.stringify(code)} as the referral code.` : "Obtain the registered Dex ID from the workspace before implementing attribution."}
 
 On the selected lane, call GET /api/v1/referrals/check/<code>?partnerId=<partnerId> and require valid=true. Read GET /api/v1/referrals/user/<user>?partnerId=<partnerId> for the trading account wallet. Preserve any existing linkedCode and skip self-referrals when creatorAddress matches the wallet.
 For an unlinked account that opts in, have the account wallet sign the lane’s EIP-712 LinkReferralCode message with partnerChainKeyHash, user, partnerId, code and a fresh Unix timestamp in milliseconds. POST /api/v1/referrals/link with JSON { partnerId, user, code, timestamp, signature }, using the exact signed values. Attribution is a one-time link for that account in the lane. Keep order payloads unchanged. If delivery is uncertain, read the wallet’s linkedCode before retrying.

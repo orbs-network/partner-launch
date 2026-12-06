@@ -9,7 +9,7 @@ export function workspaceHref(request: PendingRequest, search?: string): string 
   const params = new URLSearchParams(search);
   params.set("id", workspacePartnerId(request));
   params.set("product", request.kind);
-  return `/setups?${params}`;
+  return `/workspaces?${params}`;
 }
 
 /** Legacy UUID links remain readable; product distinguishes matching Spot and Perps IDs. */

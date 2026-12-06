@@ -387,6 +387,13 @@ export function buildStatsQuery(
             },
             aggs: platformChainsAggregation(),
           },
+          dailyTrades: {
+            filter: { bool: { filter: [...scopeFilters(scope), successfulTradeFilter()] } },
+            aggs: {
+              current: { filter: { range: { timestamp: { gte: trailing24hFrom, lte: to } } } },
+              prior: { filter: { range: { timestamp: { gte: new Date(bounds.to.getTime() - 2 * 86_400_000).toISOString(), lt: trailing24hFrom } } } },
+            },
+          },
           trailingTrades: {
             filter: {
               bool: {

@@ -12,7 +12,7 @@ export function downloadSetup(draft: OnboardingDraft): void {
     link.click();
     toast.success("Setup downloaded", { description: "Keep this file for your account activation." });
   } catch {
-    toast.error("We couldn’t download your setup", { description: "Your saved setup is still here. Please try again." });
+    toast.error("We couldn’t download your workspace", { description: "Your saved workspace is still here. Please try again." });
   } finally {
     if (url) {
       const objectUrl = url;

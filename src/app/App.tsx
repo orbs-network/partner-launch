@@ -38,17 +38,18 @@ function PortalApp() {
   const [requestCancellationBusy, setRequestCancellationBusy] = useState(false);
   const [setupInstance, setSetupInstance] = useState(0);
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
-  const setupsView = usePathLocation() === "/setups";
-  const openSetups = useCallback(() => {
-    if (window.location.pathname === "/setups" && !window.location.search) return;
-    window.history.pushState(window.location.pathname === "/setups" ? window.history.state : { portalFromSetup: true }, "", "/setups");
+  const setupsView = usePathLocation() === "/workspaces";
+  const openSetups = useCallback((id?: string, product?: "perps" | "spot") => {
+    const href = id && product ? `/workspaces?${new URLSearchParams({ id, product })}` : "/workspaces";
+    if (window.location.pathname + window.location.search === href) return;
+    window.history.pushState(window.location.pathname === "/workspaces" ? window.history.state : { portalFromSetup: true }, "", href);
     window.dispatchEvent(new PopStateEvent("popstate"));
   }, []);
-  const auth = useDemoLogin(() => { if (window.location.pathname !== "/setups") setView("manage"); });
+  const auth = useDemoLogin(() => { if (window.location.pathname !== "/workspaces") setView("manage"); });
   const createSetup = () => {
     if (requestCancellationBusy || auth.busy || auth.walletConnecting) return;
     if (getPendingDeposit(useOnboardingStore.getState())) {
-      toast.error("Wait for the pending deposit to finish before starting a new setup.");
+      toast.error("Wait for the pending deposit to finish before starting a new workspace.");
       return;
     }
     if (SPOT_ONBOARDING_ENABLED) safeStorage.removeItem(SPOT_DRAFT_KEY);
@@ -76,7 +77,7 @@ function PortalApp() {
   useEffect(() => {
     const restore = (event: PopStateEvent) => {
       if (event.state?.portalWelcome) setShowHome(true);
-      else if (window.location.pathname !== "/setups" && !event.state?.portalHome) setShowHome(false);
+      else if (window.location.pathname !== "/workspaces" && !event.state?.portalHome) setShowHome(false);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -100,7 +101,7 @@ function PortalApp() {
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
   const headerTrigger = (disabled: boolean) => <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={disabled || requestCancellationBusy || auth.busy || auth.walletConnecting} />;
-  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openRequests} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
+  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openSetups} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 
 function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {
@@ -110,7 +111,7 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
   setupInstance: number;
   showHome: boolean;
   onChooseProduct: (product: "spot" | "perps") => void;
-  onPendingRequests: () => void;
+  onPendingRequests: (id: string, product: "perps" | "spot") => void;
   headerTrigger: (disabled: boolean) => ReactNode;
   setupsPage: ReactNode;
 }) {

@@ -4,7 +4,7 @@ import { MAX_CONTACT_LENGTH } from "../../../lib/contact";
 import { restoreOwnerWallets } from "../owner-wallets";
 import { FUNDING_STEP, NETWORKS_STEP, TERMS_STEP, onboardingStepOrder } from "../onboarding-steps";
 import { FUNDING_AMOUNT, FUNDING_CHAIN_ID } from "../../../config/funding";
-import { launchStepOrder, needsUrlRecovery } from "../launch-flow";
+import { launchStepOrder } from "../launch-flow";
 import { getStepId, restoreStep, type OnboardingStepId } from "./step-position";
 import {
   getStepError,
@@ -202,9 +202,10 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   });
   draft.fundingConfirmation = draft.fundingConfirmations.at(-1) ?? null;
   if (isSetupSubmission(value.setupSubmission, draft)) draft.setupSubmission = value.setupSubmission;
+  if (isSavedSetupRequestReceipt(value.setupRequestReceipt, draft)) draft.setupRequestReceipt = value.setupRequestReceipt;
   const depositStepConfirmations = sanitizeDepositStepConfirmations(value.depositStepConfirmations);
   if (depositStepConfirmations) draft.depositStepConfirmations = depositStepConfirmations;
-  const order = launchStepOrder(draft.integrationMode, needsUrlRecovery(draft));
+  const order = launchStepOrder(draft.integrationMode);
   if (draft.integrationMode === "api" && !order.includes(draft.step)) draft.step = TERMS_STEP;
   for (const step of order.slice(0, order.indexOf(draft.step))) {
     if (getStepError(step, draft)) {
@@ -215,8 +216,8 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   if (order.slice(0, order.indexOf(TERMS_STEP)).some((step) => step !== FUNDING_STEP && getStepError(step, draft))) {
     draft.termsAcceptedVersion = null;
     draft.termsSignatures = {};
+    delete draft.setupRequestReceipt;
   }
-  if (isSavedSetupRequestReceipt(value.setupRequestReceipt, draft)) draft.setupRequestReceipt = value.setupRequestReceipt;
   draft.completed =
     value.completed === true &&
     !(value.setupSubmission && !draft.setupSubmission) &&
@@ -228,8 +229,8 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   const pending = getPendingDeposit(draft);
   if (pending && !draft.setupSubmission) {
     draft.chainId = pending.chainId;
-    draft.step = FUNDING_STEP;
     draft.networkSelectionPending = false;
+    draft.step = order.slice(0, order.indexOf(FUNDING_STEP)).find(step => getStepError(step, draft)) ?? FUNDING_STEP;
     draft.completed = false;
   }
   return selectDraft(draft);

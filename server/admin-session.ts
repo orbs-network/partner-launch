@@ -2,7 +2,7 @@ import { verifyWalletMessage } from "./verify-wallet-signature.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage } from "node:http";
 import { isAddress, type Address, type Hex } from "viem";
-import { ADMIN_PROOF_TTL_MS, adminSignInMessage } from "../src/features/admin/admin-proof.js";
+import { ADMIN_PROOF_TTL_MS, adminSignInMessage, legacyAdminSignInMessage } from "../src/features/admin/admin-proof.js";
 export { adminSignInMessage } from "../src/features/admin/admin-proof.js";
 
 /** The allowlist is re-checked on every request, so removing a wallet ends its admin access. */
@@ -29,6 +29,8 @@ export async function verifyAdminProof(value: unknown, request: IncomingMessage,
   if (!isAdminWallet(proof.address)) return;
   const address = proof.address as Address;
   try {
-    return await verifyWalletMessage(address, adminSignInMessage({ address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce }), proof.signature as Hex) ? address : undefined;
+    const details = { address, origin, issuedAt: proof.issuedAt, nonce: proof.nonce };
+    return await verifyWalletMessage(address, adminSignInMessage(details), proof.signature as Hex) ||
+      await verifyWalletMessage(address, legacyAdminSignInMessage(details), proof.signature as Hex) ? address : undefined;
   } catch { return; }
 }

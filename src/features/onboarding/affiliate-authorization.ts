@@ -5,6 +5,9 @@ const referralTypes = { CreateReferralCode: [
   { name: "code", type: "string" }, { name: "timestamp", type: "uint256" },
 ] } as const;
 
+export type ReferralAuthorization = { timestamp: number; signature: Hex };
+export const REFERRAL_SIGNATURE_WINDOW_MS = 5 * 60_000;
+
 export type SetupConfirmationProof = { kind: "setup"; timestamp: number; signature: Hex };
 
 export interface RegistrationProof {

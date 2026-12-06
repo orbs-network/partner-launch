@@ -1,5 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
-import { withTimeout } from "../src/lib/abort-signal.js";
+import { fetchRead } from "../src/lib/fetch-read.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 const SOURCE = "https://raw.githubusercontent.com/orbs-network/spot/master/config.json";
@@ -26,7 +26,7 @@ export function spotConfigDexKeys(data: unknown): string[] {
 }
 
 async function loadSpotConfigDexKeys(): Promise<string[]> {
-  const upstream = await fetch(SOURCE, { headers: { Accept: "application/json" }, cache: "no-store", signal: withTimeout() });
+  const upstream = await fetchRead(SOURCE, { headers: { Accept: "application/json" }, cache: "no-store" });
   if (!upstream.ok) throw new Error("Config unavailable");
   return spotConfigDexKeys(await readBoundedJson(upstream, MAX_BYTES));
 }

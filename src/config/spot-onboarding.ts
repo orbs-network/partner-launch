@@ -1,1 +1,1 @@
-export const SPOT_ONBOARDING_ENABLED = false;
+export const SPOT_ONBOARDING_ENABLED = true;

@@ -12,6 +12,8 @@
     "preview": "next start",
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint .",
+    "test:spot-payment": "node scripts/test-spot-payment.mjs",
+    "test:referral-lookup": "node scripts/test-referral-lookup.mjs",
     "typecheck": "tsc --noEmit --pretty false",
     "start": "next start"
   },
@@ -45,6 +47,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
