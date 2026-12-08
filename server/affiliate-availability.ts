@@ -62,7 +62,7 @@ export async function affiliateAvailabilityHandler(request: IncomingMessage, res
     const deadline = Date.now() + API_TIMEOUT_MS;
     async function taken(id: string) {
       if (Date.now() > deadline) throw new Error("Availability check timed out.");
-      const existing = await db.query("SELECT 1 FROM portal_setup_requests WHERE product = 'perps' AND lower(affiliate_id) = lower($1) LIMIT 1", [id]);
+      const existing = await db.query("SELECT 1 FROM workspaces WHERE product = 'perps' AND lower(affiliate_id) = lower($1) LIMIT 1", [id]);
       return !!existing.rowCount || await isReferralCodeTaken(id);
     }
     if (ids.length) {

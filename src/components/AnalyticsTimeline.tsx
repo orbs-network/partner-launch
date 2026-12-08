@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { ChartStyles, type ChartType } from "./AnalyticsChartTools";
+import type { ChartType } from "./AnalyticsChartTools";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { FullscreenChart } from "./FullscreenChart";
 import { analyticsPanel, analyticsValue } from "./AnalyticsPanels";
 import { cn } from "@/lib/utils";
 
@@ -54,13 +55,13 @@ export function TimelineBody({ title, total, points, hourly, unit, emptyMessage,
     {emptyMessage ? <p role="status" className="grid min-h-36 place-items-center text-center text-sm text-(--muted)">{emptyMessage}</p> : <div className="relative mt-4 min-w-0 flex-1" style={{ minHeight: height }}>
       <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 480, height }}>
-        <ComposedChart accessibilityLayer data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="12%">
+        <ComposedChart accessibilityLayer data={points} margin={{ top: 8, right: 8, bottom: 0, left: 4 }} barCategoryGap="12%">
           <CartesianGrid vertical={false} stroke="var(--edge)" />
           <XAxis dataKey="timestamp" axisLine={false} tickLine={false} tickMargin={12} minTickGap={32} interval="preserveStartEnd" tickFormatter={value => axisDate.format(Number(value))} tick={{ fill: "var(--muted)", fontSize: 11 }} />
-          <YAxis domain={[(min: number) => Math.min(0, min), "auto"]} allowDecimals={unit === "USD" || unit === "USDC"} axisLine={false} tickLine={false} width={unit === "USD" ? 53 : 30} tickCount={4} tickFormatter={value => axisFormat.format(value)} tick={{ fill: "var(--muted)", fontSize: 11 }} />
+          <YAxis domain={[(min: number) => Math.min(0, min), "auto"]} allowDecimals={unit === "USD" || unit === "USDC"} axisLine={false} tickLine={false} width="auto" tickCount={4} tickFormatter={value => axisFormat.format(value)} tick={{ fill: "var(--muted)", fontSize: 11 }} />
           <Tooltip labelFormatter={value => `${fullDate.format(Number(value))} · UTC`} formatter={value => [format.format(Number(value)), title]} cursor={type === "Bar" ? { fill: "var(--primary-soft)" } : { stroke: "var(--muted)", strokeDasharray: "3 3" }}
             contentStyle={{ background: "var(--surface)", border: "1px solid var(--edge)", borderRadius: 10, color: "var(--text)", fontSize: 13 }} itemStyle={{ color: "var(--text)" }} />
-          {type === "Bar" && <Bar dataKey="value" fill="var(--friendly-mint)" maxBarSize={40} radius={[1, 1, 0, 0]} {...seriesMotion} />}
+          {type === "Bar" && <Bar dataKey="value" fill="var(--friendly-mint)" maxBarSize={40} radius={[6, 6, 0, 0]} {...seriesMotion} />}
           {type === "Line" && <Line type="monotoneX" strokeLinecap="round" strokeLinejoin="round" dataKey="value" stroke="var(--friendly-mint)" strokeWidth={2} dot={dot} {...seriesMotion} />}
           {type === "Area" && <Area type="monotoneX" strokeLinecap="round" strokeLinejoin="round" dataKey="value" stroke="var(--friendly-mint)" strokeWidth={2} fill="var(--friendly-mint)" fillOpacity={0.18} dot={dot} {...seriesMotion} />}
         </ComposedChart>
@@ -70,19 +71,16 @@ export function TimelineBody({ title, total, points, hourly, unit, emptyMessage,
         <tbody>{points.map(point => <tr key={point.timestamp}><th scope="row">{fullDate.format(point.timestamp)}</th><td>{point.value == null ? "Unavailable" : format.format(point.value)}</td></tr>)}</tbody>
       </table></div>
     </div>}
-    <footer className="mt-3 flex items-center justify-between gap-3 border-t border-(--edge) pt-1">
-      <span className="text-xs text-(--muted)">{period} · UTC</span>
-    </footer>
   </>;
 }
 
 export function AnalyticsTimeline({ initialType = "Bar", ...props }: Parameters<typeof TimelineBody>[0] & { initialType?: ChartType }) {
-  const [type, setType] = useState<ChartType>(initialType);
+  const body = <TimelineBody {...props} type={initialType} />;
   return <section aria-label={props.title} className={cn(analyticsPanel, "flex flex-col")}>
     <header className="mb-2 flex items-center justify-between gap-2">
       <h3 className="text-sm text-(--secondary-text)">{props.title}</h3>
-      <ChartStyles title={props.title} value={type} onChange={setType} />
+      <FullscreenChart title={props.title}>{body}</FullscreenChart>
     </header>
-    <TimelineBody {...props} type={type} />
+    {body}
   </section>;
 }

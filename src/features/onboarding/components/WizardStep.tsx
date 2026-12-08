@@ -55,7 +55,7 @@ export function WizardStep({
     case "dex-name":
       return <DexNameStep error={stepError} disabled={busy} />;
     case "integration-choice":
-      return <IntegrationChoiceStep error={stepError} disabled={busy} />;
+      return <IntegrationChoiceStep conflictingCode={affiliate.conflictingCode} error={stepError} disabled={busy} />;
     case "networks":
       return <ChainStep error={stepError} disabled={busy} onSelect={onSelectNetwork} />;
     case "revenue":

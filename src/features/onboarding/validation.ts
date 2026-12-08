@@ -104,13 +104,12 @@ export function getStepError(
           ? validateBuilderFee(draft.builderFeeTenthsBps)
           : validateFeeCapBps(draft.feeCapBps) ?? (draft.launchPath !== null ? validateCreatorShareBps(draft.requestedCreatorShareBps) : undefined));
     case TERMS_STEP:
-      if (draft.setupSubmission || draft.setupRequestReceipt ? !isStoredAffiliateId(draft.partnerName) : !!validateAffiliateId(draft.partnerName))
+      if ((draft.setupSubmission || draft.setupRequestReceipt) && !isStoredAffiliateId(draft.partnerName))
         return "Confirm your Dex ID before continuing.";
       if (!hasAcceptedTerms(draft)) return "Accept the terms before continuing.";
       break;
     case FUNDING_STEP:
-      if (!draft.chainIds.length) return "Choose your network first.";
-      if ((!draft.perpsDeposit || !draft.perpsDepositScope || draft.perpsDeposit.chainId !== draft.chainIds[0]) && draft.perpsBalanceSkip?.chainId !== draft.chainIds[0]) return "Complete your deposit to continue.";
+      if (draft.chainIds.length !== 1) return "Choose one network for this setup.";
       break;
     default:
       return "This step is unavailable. Go back to the start.";

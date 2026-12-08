@@ -4,23 +4,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { toast } from "sonner";
-import { walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
+import { refreshAfterWorkspaceCreation } from "@/features/pending-requests/wallet-requests-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
-import { SpotAppIdTakenError, submitSpot } from "./submit-spot";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { submitSpot } from "./submit-spot";
+import type { RefObject } from "react";
 import type { SpotDraft, SpotSetupSnapshot } from "./spot-setup";
 
-type AppIdCheck = { name: string; kind: "taken" | "unavailable" } | null;
-
-export function useSpotSubmission(
-  inFlightRef: RefObject<boolean>,
-  setDraft: Dispatch<SetStateAction<SpotDraft>>,
-  setTried: Dispatch<SetStateAction<boolean>>,
-  setReturnToReview: Dispatch<SetStateAction<boolean>>,
-  setAppIdCheck: Dispatch<SetStateAction<AppIdCheck>>,
-) {
+export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
   const config = useConfig();
   const queryClient = useQueryClient();
   const { openConnectModal } = useConnectModal();
@@ -58,6 +50,10 @@ export function useSpotSubmission(
       else toast.error("Connect your owner wallet to submit your setup.");
       return;
     }
+    if (draft.feesWallet.toLowerCase() !== account.address.toLowerCase()) {
+      toast.error("Your connected wallet changed. Review your Spot fees wallet before submitting.");
+      return;
+    }
     inFlightRef.current = true;
     dismissSaveError();
     const ownerWallet = account.address;
@@ -67,7 +63,9 @@ export function useSpotSubmission(
     try {
       // A storage-only retry in this mounted form must not send the message again.
       const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, attempt: { requestId: payment.id, accessToken: payment.token } });
-      void queryClient.invalidateQueries({ queryKey: walletRequestsOptions(ownerWallet).queryKey });
+      if (delivered.current?.scope !== scope) {
+        void refreshAfterWorkspaceCreation(queryClient, ownerWallet);
+      }
       if (!mounted.current) return;
       delivered.current = { scope, snapshot };
       const live = getAccount(config);
@@ -83,15 +81,7 @@ export function useSpotSubmission(
       attempt.succeeded = true;
       toast.success("Spot workspace submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
     } catch (cause) {
-      if (mounted.current && cause instanceof SpotAppIdTakenError) {
-        toast.dismiss(attempt.id);
-        submissionToast.current = null;
-        setAppIdCheck({ name: draft.appName, kind: "taken" });
-        setTried(true);
-        setReturnToReview(true);
-        setDraft(current => ({ ...current, step: "app" }));
-        requestAnimationFrame(() => document.getElementById("spot-app")?.focus());
-      } else if (mounted.current) toast.error(cause instanceof Error ? cause.message : "We couldn’t submit your Spot setup. Please try again.",
+      if (mounted.current) toast.error(cause instanceof Error ? cause.message : "We couldn’t submit your Spot setup. Please try again.",
         { id: attempt.id, duration: 6000, dismissible: true, closeButton: true });
     } finally {
       inFlightRef.current = false;

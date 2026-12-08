@@ -102,6 +102,15 @@
   svg {
     flex-shrink: 0;
   }
+  /* Keep keyboard focus on the chart frame, clear native rings from the plotted marks. */
+  .recharts-wrapper:focus,
+  .recharts-wrapper :is(svg, g, path, rect, circle, line, polygon, polyline):not([role="slider"]):focus {
+    outline: none;
+  }
+  .recharts-wrapper:focus-visible,
+  .recharts-wrapper:has(.recharts-surface:focus-visible) {
+    box-shadow: inset 0 -2px 0 var(--focus-ring);
+  }
   ::selection {
     background: var(--selection-bg, #dce1ff);
     color: var(--selection-text, #25339e);

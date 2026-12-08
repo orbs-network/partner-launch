@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { FUNDING_AMOUNT, FUNDING_CHAIN_ID } from "../../../config/funding";
+import { launchStepOrder } from "../launch-flow";
 import { getStepError } from "../validation";
 import { appendFundingConfirmation } from "../funding-history";
 import { onboardingSteps, onboardingStepOrder } from "../onboarding-steps";
@@ -231,7 +232,8 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     set({ termsSignatures, completed: false });
   },
   complete() {
-    if (!onboardingSteps.some((_, step) => getStepError(step, get())))
+    const draft = get();
+    if (isSavedSetupRequestReceipt(draft.setupRequestReceipt, draft) && !launchStepOrder(draft.integrationMode).some(step => getStepError(step, draft)))
       set({ completed: true });
   },
   reset() {

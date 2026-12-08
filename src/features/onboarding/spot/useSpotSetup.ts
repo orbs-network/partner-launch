@@ -1,70 +1,85 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
-import { validateDexUrl } from "@/lib/dex-url";
 import { generateLocalTestPartnerId, isLocalTestPartner } from "../local-test-partner";
 import { safeStorage } from "../state/storage";
-import { emptySpotDraft, restoreSpotDraft, SPOT_DRAFT_KEY, spotStepError, spotStepsForMode } from "./spot-setup";
-import { spotAppIdExists } from "./spot-app-id-availability";
+import { emptySpotDraft, SPOT_DRAFT_KEY, spotDraftPartnerId, spotStepError, spotStepsForMode } from "./spot-setup";
+import { readSpotDraft, type SpotDraftScope } from "./spot-draft-storage";
+import { getAvailableSpotAppId } from "./spot-app-id-availability";
+import { generateSpotAppId, isSpotAppIdCandidate } from "./app-id";
 import { useSpotSubmission } from "./useSpotSubmission";
+import { SpotPaymentError } from "./spot-payment-client";
 import { useSpotDeploymentFee } from "./useSpotDeploymentFee";
-import { generateSpotAppId } from "./app-id";
-import type { SpotDraft, SpotStep } from "./spot-setup";
+import type { SpotEditableField } from "./spot-setup";
 
-function readDraft(): SpotDraft {
-  try {
-    const saved = safeStorage.getItem(SPOT_DRAFT_KEY);
-    return restoreSpotDraft(typeof saved === "string" ? JSON.parse(saved) : null);
-  } catch { return emptySpotDraft(); }
-}
-
-export function useSpotSetup(disabled: boolean) {
-  const [draft, setDraft] = useState(readDraft);
+export function useSpotSetup(disabled: boolean, connectedAddress: string | undefined, disconnected: boolean, scope: SpotDraftScope) {
+  const [draft, setDraft] = useState(() => readSpotDraft(scope));
   const [tried, setTried] = useState(false);
-  const [walletBusy, setWalletBusy] = useState(false);
+  const { appName, paymentId } = draft;
+  const needsId = !!paymentId && !draft.partnerId && !draft.localTestPartnerId;
   const appId = useQuery({
-    queryKey: ["spot-app-id-availability", draft.appName],
-    queryFn: ({ signal }) => spotAppIdExists(draft.appName, signal),
+    queryKey: ["spot-app-id-availability", appName, paymentId],
+    queryFn: ({ signal }) => isLocalTestPartner(appName)
+      ? generateLocalTestPartnerId("spot")
+      : getAvailableSpotAppId(appName, signal),
     enabled: false,
     retry: 1,
     networkMode: "always",
   });
-  const checkingAppId = appId.isFetching;
-  const [appIdCheck, setAppIdCheck] = useState<{ name: string; kind: "taken" | "unavailable" } | null>(null);
-  // Set by Review's Edit links so Next returns straight to Review instead of walking every step.
-  const [returnToReview, setReturnToReview] = useState(false);
-  const [paymentError, setPaymentError] = useState("");
-  // Field to focus after an Edit link opens a step whose first field is a different one.
-  const editFocus = useRef<string | null>(null);
+  const waitingForId = needsId && (draft.step === "build" || draft.step === "review" || draft.step === "deposit");
+  const { refetch } = appId;
+  const [lookupRetry, setLookupRetry] = useState(0);
+  useEffect(() => {
+    if (!needsId) return;
+    let active = true;
+    void refetch({ cancelRefetch: false }).then(result => {
+      const partnerId = result.data;
+      if (!active || !result.isSuccess || !partnerId) return;
+      setDraft(current => current.paymentId === paymentId && current.appName === appName && !current.partnerId
+        ? { ...current, partnerId, ...(isLocalTestPartner(appName) ? { localTestPartnerId: partnerId } : {}) }
+        : current);
+    });
+    return () => { active = false; };
+  }, [appName, paymentId, needsId, refetch, lookupRetry]);
   const inFlight = useRef(false);
   const mounted = useMountedRef();
-  const { saved, submitting, submit, dismissSaveError, resetSubmission } = useSpotSubmission(inFlight, setDraft, setTried, setReturnToReview, setAppIdCheck);
-  const fee = useSpotDeploymentFee(draft.localTestPartnerId ?? generateSpotAppId(draft.appName));
-  const busy = disabled || walletBusy || submitting || checkingAppId || fee.busy;
+  const { saved, submitting, submit, dismissSaveError, resetSubmission } = useSpotSubmission(inFlight);
+  const fee = useSpotDeploymentFee(spotDraftPartnerId(draft), draft.paymentId, !saved && !needsId && !!connectedAddress, draft.step === "deposit");
+  const paymentStarted = !saved && (fee.payment?.state === "pending" || fee.payment?.state === "paid");
+  const busy = disabled || submitting || fee.busy || (draft.step === "deposit" && !needsId && appId.isFetching);
+  // Keep an unfinished setup and its accepted terms bound to the same wallet shown in Review.
+  const usesFeeWallet = draft.step !== "integration" && draft.step !== "app";
+  const feesWallet = connectedAddress ?? (disconnected && draft.step === "wallet" ? "" : draft.feesWallet);
+  if (usesFeeWallet && !saved && !busy && feesWallet.toLowerCase() !== draft.feesWallet.toLowerCase()) {
+    setDraft({ ...draft, feesWallet, policyAccepted: false, step: draft.step === "deposit" ? "review" : draft.step });
+  }
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const spotSteps = spotStepsForMode(draft.integrationMode, draft.integrationMode === "existing" && (draft.step === "url" || !!validateDexUrl(draft.dexUrl)));
+  const spotSteps = spotStepsForMode(draft.integrationMode);
   const index = spotSteps.findIndex((step) => step.id === draft.step);
   const step = spotSteps[index];
-  const error = tried ? spotStepError(draft.step, draft) ?? (draft.step === "app" && appIdCheck?.name === draft.appName && appIdCheck.kind === "taken"
-    ? "A DEX with this name already exists. Choose another DEX name." : undefined) : undefined;
+  const error = tried ? spotStepError(draft.step, draft) : undefined;
   useEffect(() => {
     if (saved) safeStorage.removeItem(SPOT_DRAFT_KEY);
-    else safeStorage.setItem(SPOT_DRAFT_KEY, JSON.stringify(draft));
-  }, [draft, saved]);
+    else safeStorage.setItem(SPOT_DRAFT_KEY, JSON.stringify({ ...draft, draftWallet: scope.wallet ?? null }));
+  }, [draft, scope.wallet, saved]);
   useEffect(() => {
     if (window.location.pathname === "/workspaces") return;
-    const field = editFocus.current ?? `spot-${draft.step}`;
-    editFocus.current = null;
+    const field = draft.step === "wallet" ? "spot-fee" : `spot-${draft.step}`;
     focusStepStart(saved || draft.step === "review" ? null : document.getElementById(field), headingRef.current);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [draft.step, saved]);
-  function update(field: "appName" | "contact" | "dexUrl" | "feesWallet" | "tradingFeePercent", value: string) {
-    if (busy || saved || inFlight.current) return;
+  function update(field: SpotEditableField, value: string) {
+    if (busy || saved || inFlight.current || draft[field] === value) return;
     dismissSaveError();
-    // Contact only reaches the team's message, so editing it keeps the policy acceptance.
-    setDraft((current) => ({ ...current, [field]: value, ...(field === "appName" && value !== current.appName ? { localTestPartnerId: undefined } : {}), policyAccepted: field === "contact" ? current.policyAccepted : false }));
+    const renamed = field === "appName";
+    if (renamed && paymentStarted) return;
+    const newAttempt = renamed && draft.step === "review" ? crypto.randomUUID() : undefined;
+    setDraft(current => ({ ...current, [field]: value,
+      ...(renamed ? { localTestPartnerId: undefined, partnerId: undefined, paymentId: newAttempt } : {}),
+      policyAccepted: field === "contact" && current.policyAccepted }));
   }
   function selectIntegration(mode: "ui" | "existing") {
     if (busy || saved || inFlight.current) return;
@@ -73,22 +88,25 @@ export function useSpotSetup(disabled: boolean) {
   function navigate(target: number) {
     if (busy || saved || inFlight.current || !spotSteps[target]) return;
     const invalid = spotSteps.slice(0, target).find((item) => spotStepError(item.id, draft));
-    if (target > index && invalid) return;
-    setDraft((current) => ({ ...current, step: spotSteps[target].id }));
-    if (spotSteps[target].id === "review") setReturnToReview(false);
+    if (target > index && (invalid || (draft.step === "wallet" && !connectedAddress))) return;
+    const targetStep = spotSteps[target].id;
+    const startLookup = targetStep !== "integration" && targetStep !== "app" && !draft.partnerId && !draft.localTestPartnerId && !paymentId;
+    const attemptId = startLookup ? crypto.randomUUID() : paymentId;
+    setDraft(current => ({ ...current, step: targetStep, paymentId: attemptId }));
     setTried(false);
     dismissSaveError();
   }
   // Browser Back/Forward between Spot steps; a submitted setup has no step to return to.
-  useStepHistory("spot", saved ? null : draft.step, (target) => {
-    const position = spotSteps.findIndex((item) => item.id === target);
+  useStepHistory<string>("spot", saved ? null : draft.step, (target) => {
+    const position = spotSteps.findIndex((item) => item.id === (target === "url" ? "review" : target));
     if (busy || saved || inFlight.current || position < 0) return false;
+    if (position > index && draft.step === "wallet" && !connectedAddress) return false;
     if (position > index && spotSteps.slice(0, position).some((item) => spotStepError(item.id, draft))) return false;
     navigate(position);
     return true;
   });
   async function next() {
-    if (busy || saved || inFlight.current) return;
+    if (busy || saved || inFlight.current || waitingForId) return;
     const invalid = spotSteps.slice(0, index + 1)
       .map((item) => ({ id: item.id, error: spotStepError(item.id, draft) }))
       .find((item) => item.error);
@@ -99,53 +117,55 @@ export function useSpotSetup(disabled: boolean) {
       return;
     }
     if (draft.step !== "deposit") {
-      const review = spotSteps.findIndex((item) => item.id === "review");
-      const canReturn = returnToReview && !spotSteps.slice(0, review).some((item) => spotStepError(item.id, draft));
-      if (draft.step === "app") {
-        inFlight.current = true;
-        setAppIdCheck(null);
-        try {
-          const exists = (await appId.refetch({ throwOnError: true })).data;
-          if (!mounted.current) return;
-          if (typeof exists !== "boolean") throw new Error("Spot availability is unavailable.");
-          if (exists) {
-            setTried(true);
-            setAppIdCheck({ name: draft.appName, kind: "taken" });
-            requestAnimationFrame(() => document.getElementById("spot-app")?.focus());
-          } else {
-            if (isLocalTestPartner(draft.appName) && !draft.localTestPartnerId) setDraft(current => ({ ...current, localTestPartnerId: generateLocalTestPartnerId("spot") }));
-            inFlight.current = false;
-            navigate(canReturn ? review : index + 1);
-          }
-        } catch {
-          if (mounted.current) setAppIdCheck({ name: draft.appName, kind: "unavailable" });
-        } finally { inFlight.current = false; }
-        return;
-      }
-      navigate(canReturn ? review : index + 1); return;
-    }
-    if (fee.payment?.state !== "paid" || !fee.payment.id || !fee.payment.token) {
-      inFlight.current = true; setPaymentError("");
-      try { await fee.prepare(); }
-      catch (cause) { if (mounted.current) setPaymentError(cause instanceof Error ? cause.message : "Couldn’t check your payment. Try again."); }
-      finally { inFlight.current = false; }
+      navigate(index + 1);
       return;
     }
-    await submit(draft, { id: fee.payment.id, token: fee.payment.token });
+    if (!fee.statusError && fee.payment?.state === "paid" && fee.payment.id && fee.payment.token)
+      await submit(draft, { id: fee.payment.id, token: fee.payment.token });
   }
 
+  async function deposit() {
+    if (busy || saved || inFlight.current || waitingForId || draft.step !== "deposit" ||
+        !connectedAddress || draft.feesWallet.toLowerCase() !== connectedAddress.toLowerCase() ||
+        spotSteps.some(item => spotStepError(item.id, draft))) return;
+    inFlight.current = true;
+    try { await fee.deposit(); }
+    catch (cause) {
+      if (!mounted.current) return;
+      if (!(cause instanceof SpotPaymentError && cause.code === "spot_app_id_taken")) throw cause;
+      try {
+        const partnerId = (await appId.refetch({ throwOnError: true })).data;
+        if (!partnerId || !mounted.current) return;
+        const paymentId = crypto.randomUUID();
+        setDraft(current => ({ ...current, partnerId, paymentId,
+          ...(isLocalTestPartner(draft.appName) ? { localTestPartnerId: partnerId } : {}),
+          policyAccepted: false, step: "build" }));
+        toast.info(`Your Spot Partner ID is now ${partnerId}. Use the updated integration prompt.`);
+      } catch { throw new Error("Couldn’t update your Spot Partner ID. Try again."); }
+    } finally { inFlight.current = false; }
+  }
+
+  async function recoverAttempt(originalId: string) {
+    if (busy || inFlight.current || !draft.paymentId) return;
+    if (!isSpotAppIdCandidate(generateSpotAppId(draft.appName), originalId) && originalId !== draft.localTestPartnerId)
+      throw new Error("Enter the original DEX name on Review, then recover its Partner ID.");
+    inFlight.current = true;
+    try {
+      await fee.recoverAttempt(originalId);
+      if (mounted.current) setDraft(current => ({ ...current, partnerId: originalId, step: "review", policyAccepted: false }));
+    } finally { inFlight.current = false; }
+  }
   function acceptPolicy(accepted: boolean) {
     if (busy || saved || inFlight.current) return;
     setDraft((current) => ({ ...current, policyAccepted: accepted }));
   }
   function reset() {
-    if (busy || inFlight.current) return false;
+    if (busy || inFlight.current || paymentStarted) return false;
     // Start over can unmount Spot before its persistence effect runs.
     safeStorage.removeItem(SPOT_DRAFT_KEY);
     resetSubmission();
     setDraft(emptySpotDraft());
     setTried(false);
-    setReturnToReview(false);
     dismissSaveError();
     const url = new URL(window.location.href);
     url.searchParams.set("setup", "spot");
@@ -158,7 +178,6 @@ export function useSpotSetup(disabled: boolean) {
     resetSubmission();
     setDraft(emptySpotDraft());
     setTried(false);
-    setReturnToReview(false);
     dismissSaveError();
   }
   const progress = spotSteps.map((item, position) => ({
@@ -166,26 +185,11 @@ export function useSpotSetup(disabled: boolean) {
     done: position < index && !spotStepError(item.id, draft),
     disabled: busy || position > index,
   }));
-  function fillWallet(address: string, scope: string) {
-    if (inFlight.current) return;
-    setDraft((current) => current.step === "wallet" && JSON.stringify(current) === scope
-      ? { ...current, feesWallet: address, policyAccepted: false } : current);
-  }
-  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, checkingAppId, fee, paymentError,
-    appIdUnavailable: draft.step === "app" && appIdCheck?.name === draft.appName && appIdCheck.kind === "unavailable",
-    fillWallet, onWalletBusyChange: setWalletBusy, returnToReview: returnToReview && draft.step !== "review",
-    // While editing from Review, Back returns there once the edited step is valid again.
+  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, waitingForId, fee, deposit, paymentStarted, recoverAttempt,
+    appIdUnavailable: appId.isError && !appId.isFetching, retryAppId: () => setLookupRetry(value => value + 1),
     back: () => {
-      const review = spotSteps.findIndex((item) => item.id === "review");
-      if (returnToReview && draft.step !== "review" && !spotSteps.slice(0, review).some((item) => spotStepError(item.id, draft))) navigate(review);
-      else if (index > 0) navigate(index - 1);
-      else return false;
+      if (index === 0) return false;
+      navigate(index - 1);
       return true;
-    },
-    edit: (id: SpotStep, field?: string) => {
-      if (busy || saved || inFlight.current) return;
-      editFocus.current = field ?? null;
-      setReturnToReview(true);
-      navigate(spotSteps.findIndex((item) => item.id === id));
     } };
 }

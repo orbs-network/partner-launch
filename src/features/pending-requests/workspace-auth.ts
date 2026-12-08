@@ -8,18 +8,28 @@ type SignMessage = (args: { account: Address; message: string }) => Promise<Hex>
 
 /** Reuse the current wallet's signed login after the server has accepted it. */
 export async function postAsWallet(url: string, body: Record<string, unknown>, address: Address, signMessage: SignMessage,
-  assertCurrent: () => void, readOnly = false): Promise<Response> {
-  const send = (proof: LoginSession | null) => {
+  assertCurrent: () => void, { readOnly = false, requiresProof = false }: { readOnly?: boolean; requiresProof?: boolean } = {}): Promise<Response> {
+  const send = async (proof: LoginSession | null) => {
     const init = {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, address, ...(proof ? { proof } : {}) }),
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, address, ...(proof ? { proof } : {}) }),
     };
-    return readOnly ? fetchRead(url, init, fetch, true) : fetch(url, { ...init, signal: withTimeout() });
+    if (readOnly) return fetchRead(url, init, fetch, true);
+    const signal = withTimeout(undefined, 30_000);
+    try {
+      return await fetch(url, { ...init, signal });
+    } catch (error) {
+      if (signal.aborted) throw new Error("Couldn’t confirm the update. Refresh your workspace before retrying.");
+      throw error;
+    }
   };
   assertCurrent();
-  const first = await send(readLoginSession(address, window.location.origin));
-  if (first.status !== 401) return first;
-  assertCurrent();
+  const saved = readLoginSession(address, window.location.origin);
+  if (saved || !requiresProof) {
+    const first = await send(saved);
+    if (first.status !== 401) return first;
+    assertCurrent();
+  }
   const details = { address, origin: window.location.origin, signedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
   const signature = await signMessage({ account: address, message: createLoginMessage(details) });
   assertCurrent();

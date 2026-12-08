@@ -5,7 +5,7 @@ import { getFundingSigner } from "./placeholder-funding";
 import { hasSetupRequestReceipt } from "./setup-request-receipt";
 
 function setupOwner(draft: OnboardingDraft): Address | undefined {
-  return (hasSetupRequestReceipt(draft) && draft.setupRequestReceipt?.verification === "unsigned" ? draft.setupRequestReceipt.ownerWallet : undefined) ??
+  return (hasSetupRequestReceipt(draft) && draft.setupRequestReceipt?.verification !== undefined ? draft.setupRequestReceipt.ownerWallet : undefined) ??
     draft.setupSubmission?.address ?? getFundingSigner(draft);
 }
 

@@ -9,6 +9,7 @@ import { usePrimitiveRef } from "@/hooks/usePrimitiveRef";
 import { Drawer, DrawerTrigger, DrawerPortal, DrawerClose, DrawerOverlay, DrawerContent, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 
 const DialogMode = React.createContext(false);
+const expandedChartSize = "h-[95dvh] max-h-none w-[95vw] max-w-none rounded-xl";
 
 function Dialog({
   open,
@@ -84,21 +85,24 @@ function DialogContent({
   ref,
   className,
   children,
+  fullscreen = false,
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  fullscreen?: boolean;
   showCloseButton?: boolean;
 }) {
   const primitiveRef = usePrimitiveRef(ref);
   const mobile = React.useContext(DialogMode);
   const closeButton = showCloseButton ? (
     <DialogClose asChild>
-      <Button type="button" variant="ghost" size="icon" className="absolute top-3 right-3 size-11 max-[720px]:size-11" aria-label="Close">
+      <Button type="button" variant="ghost" size="icon" aria-label="Close" data-focus-style="background"
+        className="absolute top-3 right-3 size-11 focus-visible:bg-(--primary-soft) focus-visible:text-(--link) focus-visible:outline-none max-[720px]:size-11 forced-colors:focus-visible:forced-color-adjust-none forced-colors:focus-visible:bg-[Highlight] forced-colors:focus-visible:text-[HighlightText]">
         <XIcon size={19} aria-hidden="true" />
       </Button>
     </DialogClose>
   ) : null;
-  if (mobile) return <DrawerContent ref={primitiveRef} bodyClassName={className} {...props} onOpenAutoFocus={event => {
+  if (mobile) return <DrawerContent ref={primitiveRef} className={fullscreen ? cn(expandedChartSize, "inset-x-0 bottom-[2.5dvh] mx-auto rounded-t-xl border-b after:hidden") : undefined} bodyClassName={cn(fullscreen && "flex-1", className)} {...props} onOpenAutoFocus={event => {
     props.onOpenAutoFocus?.(event);
     if (!event.defaultPrevented) {
       event.preventDefault();
@@ -113,6 +117,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 block w-[430px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overscroll-contain rounded-[29px] border border-(--panel-border) bg-(--surface) p-[29px] text-(--text) shadow-[0_20px_90px_var(--dialog-shadow)] outline-none data-[state=closed]:animate-dialog-content-out data-[state=open]:animate-dialog-content-in max-[480px]:px-[22px] max-[480px]:py-[26px]",
+          fullscreen && expandedChartSize,
           className,
         )}
         {...props}

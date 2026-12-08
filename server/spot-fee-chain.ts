@@ -1,13 +1,14 @@
 import { createPublicClient, erc20Abi, getAddress, isAddress, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, zeroAddress } from "viem";
+import { matchesSpotTransferCall } from "./spot-transfer-call.js";
 import { depositTransactionDetails } from "./deposit-transaction-details.js";
 import { serverReadTransport } from "./rpc-read.js";
-import type { Hex, TransactionReceipt } from "viem";
+import type { Address, Hex, TransactionReceipt } from "viem";
 import { arbitrum } from "viem/chains";
 import { SPOT_DEPLOYMENT_FEE_AMOUNT, FUNDING_TOKEN_ADDRESS, FUNDING_TOKEN_DECIMALS } from "../src/config/funding.js";
 
 export const feeAmount = parseUnits(SPOT_DEPLOYMENT_FEE_AMOUNT, FUNDING_TOKEN_DECIMALS);
 export function feeRecipient() {
-  const value = process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT?.trim() || "0xa256c6eDdE61e66A113334315caC9C2C8a5ac668";
+  const value = process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT?.trim() || "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1";
   if (!value || !isAddress(value) || getAddress(value) === zeroAddress || getAddress(value) === getAddress(FUNDING_TOKEN_ADDRESS))
     throw new Error("Spot deployment fee collection is not configured.");
   return getAddress(value);
@@ -23,7 +24,7 @@ export async function nextFeeBlock() {
   return (await client.getBlockNumber()) + 1n;
 }
 
-type ExpectedTransfer = { owner_wallet: string; recipient: string; first_block: string; amount_raw: string };
+type ExpectedTransfer = { owner_wallet: string; recipient: string; first_block: string; amount_raw: string; attempt_tag?: Hex | null };
 export function matchingFeeLog(receipt: TransactionReceipt, expected: ExpectedTransfer) {
   if (receipt.status !== "success" || receipt.blockNumber < BigInt(expected.first_block)) return;
   const logs = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs });
@@ -38,15 +39,34 @@ export async function verifyFee(hash: Hex, expected: ExpectedTransfer) {
   let receipt;
   try { receipt = await client.getTransactionReceipt({ hash }); }
   catch (error) { if (error instanceof TransactionReceiptNotFoundError) return { state: "pending" } as const; throw error; }
-  const finalized = await client.getBlock({ blockTag: "finalized" });
-  if (finalized.number < receipt.blockNumber) return { state: "pending" } as const;
   const canonical = await client.getBlock({ blockNumber: receipt.blockNumber });
   if (canonical.hash !== receipt.blockHash) return { state: "pending" } as const;
+  // Only release a reservation or discard its hash after a failure is final.
+  async function finalizedFailure(state: "invalid" | "reverted") {
+    const finalized = await client.getBlock({ blockTag: "finalized" });
+    return finalized.number >= canonical.number ? { state } : { state: "pending" } as const;
+  }
   if (receipt.status === "reverted" && receipt.from.toLowerCase() === expected.owner_wallet &&
-      receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() && receipt.blockNumber >= BigInt(expected.first_block))
-    return { state: "reverted" } as const;
+      receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() && receipt.blockNumber >= BigInt(expected.first_block)) {
+    // A failed unrelated token call cannot authorize resending a tagged payment.
+    if (expected.attempt_tag) {
+      const tx = await client.getTransaction({ hash });
+      if (tx.blockHash !== receipt.blockHash) return { state: "pending" } as const;
+      if (!await matchesSpotTransferCall(tx, expected.owner_wallet, expected.recipient as Address, BigInt(expected.amount_raw), expected.attempt_tag))
+        return finalizedFailure("invalid");
+    }
+    return finalizedFailure("reverted");
+  }
   const index = matchingFeeLog(receipt, expected);
-  return index === undefined ? { state: "invalid" } as const : {
+  if (index === undefined) return finalizedFailure("invalid");
+  if (expected.attempt_tag) {
+    const tx = await client.getTransaction({ hash });
+    if (tx.blockHash !== receipt.blockHash) return { state: "pending" } as const;
+    if (!await matchesSpotTransferCall(tx, expected.owner_wallet,
+      expected.recipient as Address, BigInt(expected.amount_raw), expected.attempt_tag))
+      return finalizedFailure("invalid");
+  }
+  return {
     state: "confirmed", index,
     details: depositTransactionDetails(receipt, FUNDING_TOKEN_ADDRESS, BigInt(expected.amount_raw), FUNDING_TOKEN_DECIMALS),
   } as const;

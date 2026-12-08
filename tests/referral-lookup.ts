@@ -4,7 +4,7 @@ import { existingAffiliateOptions } from "../src/features/onboarding/existing-af
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const address = "0x1234567890123456789012345678901234567890";
-const options = existingAffiliateOptions(address, 42161);
+const options = existingAffiliateOptions(address);
 let calls = 0;
 let resolveFetch!: (response: Response) => void;
 let signal: AbortSignal | undefined;
@@ -23,17 +23,19 @@ try {
   assert.equal(calls, 1, "Remount should reuse the in-flight lookup");
   resolveFetch(new Response(JSON.stringify({ createdCode: "savedcode" }), { status: 200 }));
   await completed;
-  assert.equal(client.getQueryData(existingAffiliateOptions("0x1111111111111111111111111111111111111111", 42161).queryKey), undefined);
-  assert.equal(client.getQueryData(existingAffiliateOptions(address, 8453).queryKey), undefined);
-  console.log("Referral lookup survives remount and remains scoped to wallet and network.");
+  assert.equal(client.getQueryData(existingAffiliateOptions("0x1111111111111111111111111111111111111111").queryKey), undefined);
+  assert.equal(await client.fetchQuery(existingAffiliateOptions(address)), "SAVEDCODE");
+  assert.equal(calls, 1);
+  console.log("Referral lookup survives remount and remains scoped to the wallet.");
   let attempts = 0;
-  globalThis.fetch = async () => ++attempts <= 2
+  globalThis.fetch = async () => ++attempts <= 4
     ? new Response(JSON.stringify({ error: "Unavailable" }), { status: 503 })
     : new Response(JSON.stringify({ createdCode: null }), { status: 200 });
-  const retryOptions = { ...existingAffiliateOptions(address, 56), retryDelay: 0 };
+  const retryOptions = { ...existingAffiliateOptions("0x1111111111111111111111111111111111111111"), retryDelay: 0 };
   await assert.rejects(() => client.fetchQuery(retryOptions), /Could not check your Dex ID/);
+  assert.equal(attempts, 4, "Transient failures get three retries after the first request");
   assert.equal(await client.fetchQuery(retryOptions), null);
-  assert.equal(attempts, 3);
+  assert.equal(attempts, 5);
   console.log("A failed lookup retries automatically and can be retried manually.");
 } finally { globalThis.fetch = previousFetch; client.clear(); }
 
@@ -55,6 +57,7 @@ try {
   reads = 0;
   assert.equal((await fetchRead("https://example.test", { method: "POST" }, transient, true)).status, 200);
   assert.equal(reads, 2, "Explicitly read-only POST queries can be retried");
+  assert.deepEqual(deadlines, [7000, 7000, 7000, 15000, 15000], "Read-only POST attempts use their longer deadline");
   const cancelled = new AbortController(); cancelled.abort();
   reads = 0;
   await assert.rejects(() => fetchRead("https://example.test", { signal: cancelled.signal }, badRequest));
@@ -85,12 +88,12 @@ const edit = { product: "perps", partnerId: "a".repeat(30), appName: "Example", 
 assert.equal(normalizeWorkspaceEdit(edit).partnerId, edit.partnerId);
 assert.throws(() => normalizeWorkspaceEdit({ ...edit, partnerId: "a".repeat(31) }), /30 characters/);
 const { createIntegrationPrompt } = await import("../src/features/onboarding/integration-prompt");
-assert.ok(createIntegrationPrompt({ affiliateId: dexId }).includes(`VITE_AFFILIATE_ID=${dexId}`));
+assert.ok(createIntegrationPrompt({ affiliateId: dexId }).includes(`VITE_DEX_ID=${dexId}`));
 assert.ok(!createIntegrationPrompt({ affiliateId: fullHex }).includes(fullHex));
 const registry = (async () => Response.json({ valid: false, code: dexId, partnerId: "global" })) as typeof fetch;
 assert.deepEqual(await referralCodeStatus(dexId, registry, 42161), { registered: false });
 const wallet = (async () => Response.json({ createdCode: { code: dexId } })) as typeof fetch;
-assert.equal(await walletCreatedCode(42161, address, wallet), dexId);
+assert.equal(await walletCreatedCode(address, wallet), dexId);
 const { findAvailableUuid } = await import("../server/affiliate-availability");
 const candidates = [randomUUID(), randomUUID()];
 let index = 0;
@@ -120,8 +123,7 @@ const savedFetch = globalThis.fetch;
 globalThis.fetch = async input => {
   const url = new URL(String(input), "http://localhost");
   reads.push(url);
-  const chainId = url.searchParams.get("chainId");
-  return Response.json(chainId === "8453" ? { createdCode: dexId } : chainId === "56" ? { createdCode: "EXISTING" } : {});
+  return Response.json({});
 };
 try {
   const check = (chainId: number) => checkAffiliateAvailability(referralClient, chainId, address, dexId);
@@ -130,12 +132,15 @@ try {
   await warmup;
   // An empty result from an earlier setup step remains usable after the previous 30s window.
   referralClient.setQueryData(options.queryKey, null, { updatedAt: Date.now() - 60_000 });
-  assert.equal(await check(8453), true);
+  assert.equal(await check(8453), false);
+  assert.equal(await check(56), false);
+  assert.deepEqual(reads.map(url => url.pathname + url.search), [`/api/perps-referral?address=${address}`]);
+  referralClient.setQueryData(options.queryKey, dexId);
+  assert.equal(await check(42161), true);
+  referralClient.setQueryData(options.queryKey, "EXISTING");
   await assert.rejects(() => check(56), /already has Dex ID/);
-  assert.equal(await check(42161), false);
-  assert.deepEqual(reads.map(url => url.searchParams.get("chainId")), ["42161", "8453", "56"]);
-  assert.ok(reads.every(url => !url.searchParams.has("code")), "Generated IDs must skip the availability lookup");
-  console.log("Prefetch and submission share one wallet referral lookup per chain, including an empty result.");
+  assert.equal(reads.length, 1);
+  console.log("Prefetch and submission share one address-only referral lookup across networks, including an empty result.");
 } finally { globalThis.fetch = savedFetch; referralClient.clear(); }
 
 const { fetchAffiliateStatus, fetchApiAffiliateStatus } = await import("../src/features/onboarding/affiliate-status");
@@ -198,3 +203,6 @@ try {
 } finally { globalThis.fetch = previousFetch; }
 
 await import("./affiliate-open-interest");
+
+await import("./subpartner-registration");
+await import("./perps-pending-request");

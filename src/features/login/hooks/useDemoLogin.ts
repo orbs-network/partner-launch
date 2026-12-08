@@ -9,7 +9,6 @@ import { createLoginMessage } from "../login-message";
 import { SESSION_KEY, clearLoginSession, hasLoginSession, readLoginSession, saveLoginSession, verifyLoginSession } from "../login-session";
 import type { LoginSession } from "../login-session";
 import { useLoginConnection } from "./useLoginConnection";
-import { clearAdminProof } from "../../admin/admin-proof-storage";
 
 export const LOGIN_TOAST_ID = "login";
 
@@ -73,7 +72,6 @@ export function useDemoLogin(onSuccess: () => void) {
         setSigning(false);
         setSession(null);
         clearLoginSession();
-        clearAdminProof();
         if (wasPending)
           setError("Your wallet changed. Please log in again.");
       }
@@ -186,7 +184,6 @@ export function useDemoLogin(onSuccess: () => void) {
     setSigning(false);
     setSession(null);
     clearLoginSession();
-    clearAdminProof();
     setError("");
     toast.dismiss(LOGIN_TOAST_ID);
   }

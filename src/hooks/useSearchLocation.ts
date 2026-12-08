@@ -22,9 +22,10 @@ export function navigateWithinApp(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 /** Replace one query parameter in place (no new history entry) and notify location subscribers. */
-export function replaceSearchParam(key: string, value: string) {
+export function replaceSearchParam(key: string, value: string | null) {
   const url = new URL(window.location.href);
-  url.searchParams.set(key, value);
+  if (value === null) url.searchParams.delete(key);
+  else url.searchParams.set(key, value);
   window.history.replaceState(window.history.state, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

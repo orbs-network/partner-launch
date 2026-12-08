@@ -3,12 +3,14 @@ import { PageSkeleton } from "@/components/ContentSkeleton";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
+import { SetupVisibilityContext } from "../features/onboarding/setup-visibility-context";
 import { SetupRouter } from "../features/onboarding/SetupRouter";
 import { LoginButton, LoginFeedback, useDemoLogin } from "../features/login";
 import { SetupsPage } from "../features/pending-requests/SetupsPage";
 import { usePathLocation, useSearchLocation } from "@/hooks/useSearchLocation";
 import { HeaderPendingRequestsButton } from "../features/pending-requests/HeaderPendingRequestsButton";
 import { WalletRequestsProvider } from "../features/pending-requests/WalletRequestsProvider";
+import { openWorkspaces } from "../features/pending-requests/workspace-location";
 import { WalletApprovalNotifications } from "../features/pending-requests/WalletApprovalNotifications";
 import type { DemoLogin } from "../features/login/hooks/useDemoLogin";
 import { useLoginConnection } from "../features/login/hooks/useLoginConnection";
@@ -18,6 +20,9 @@ import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { safeStorage } from "../features/onboarding/state/storage";
 import { SPOT_DRAFT_KEY } from "../features/onboarding/spot/spot-setup";
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
+import { PendingProductLaunch } from "../features/onboarding/components/PendingProductLaunch";
+import { pendingLaunchProduct } from "../features/onboarding/pending-product-launch";
+import { useExistingAffiliate } from "../features/onboarding/hooks/useExistingAffiliate";
 import { HomePage } from "../features/onboarding/HomePage";
 
 // The workspace is only reachable after wallet login; keep it out of the first download.
@@ -27,24 +32,20 @@ const AdminPage = lazy(() => import("../features/admin/AdminPage").then(m => ({ 
 export function App() {
   const search = useSearchLocation();
   const pathname = usePathLocation();
-  if (pathname === "/admin" || new URLSearchParams(search).get("admin") === "true") {
-    return <Suspense fallback={<AppLayout hideDisconnectedWallet><main id="main" className="mx-auto w-[min(900px,calc(100%-40px))] flex-1"><PageSkeleton label="Loading admin page" /></main></AppLayout>}><AdminPage /><Toaster /></Suspense>;
+  const workspaceId = /^\/(?:admin\/workspaces?|workspaces)\/([^/]+)\/?$/.exec(pathname)?.[1];
+  if (workspaceId || pathname === "/admin" || new URLSearchParams(search).get("admin") === "true") {
+    return <Suspense fallback={<AppLayout showWallet={false}><main id="main" className="mx-auto w-[min(900px,calc(100%-40px))] flex-1"><PageSkeleton label="Loading admin page" /></main></AppLayout>}><AdminPage workspaceId={workspaceId} /><Toaster /></Suspense>;
   }
   return <PortalApp />;
 }
 
 function PortalApp() {
+  useExistingAffiliate();
   const [view, setView] = useState<"setup" | "manage">("setup");
   const [requestCancellationBusy, setRequestCancellationBusy] = useState(false);
   const [setupInstance, setSetupInstance] = useState(0);
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
   const setupsView = usePathLocation() === "/workspaces";
-  const openSetups = useCallback((id?: string, product?: "perps" | "spot") => {
-    const href = id && product ? `/workspaces?${new URLSearchParams({ id, product })}` : "/workspaces";
-    if (window.location.pathname + window.location.search === href) return;
-    window.history.pushState(window.location.pathname === "/workspaces" ? window.history.state : { portalFromSetup: true }, "", href);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }, []);
   const auth = useDemoLogin(() => { if (window.location.pathname !== "/workspaces") setView("manage"); });
   const createSetup = () => {
     if (requestCancellationBusy || auth.busy || auth.walletConnecting) return;
@@ -77,7 +78,7 @@ function PortalApp() {
   useEffect(() => {
     const restore = (event: PopStateEvent) => {
       if (event.state?.portalWelcome) setShowHome(true);
-      else if (window.location.pathname !== "/workspaces" && !event.state?.portalHome) setShowHome(false);
+      else if (window.location.pathname !== "/workspaces") setShowHome(false);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -92,16 +93,17 @@ function PortalApp() {
       }
     }
     setShowHome(false);
-    window.history.pushState({ portalHome: true }, "", `/?setup=${product}`);
+    const mode = pendingLaunchProduct() === product ? "replaceState" : "pushState";
+    window.history[mode]({ portalHome: true }, "", `/?setup=${product}`);
     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   };
   const requestInFlightRef = useRef(false);
-  const onRequestsConnected = useCallback(() => { requestInFlightRef.current = false; openSetups(); }, [openSetups]);
+  const onRequestsConnected = useCallback(() => { requestInFlightRef.current = false; openWorkspaces(); }, []);
   const onRequestsConnectError = useCallback((message: string) => { toast.error(message); }, []);
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
   const headerTrigger = (disabled: boolean) => <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={disabled || requestCancellationBusy || auth.busy || auth.walletConnecting} />;
-  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openSetups} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
+  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openWorkspaces} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 
 function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {
@@ -163,9 +165,11 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
       )}
     </AppLayout>
   );
+  const launchProduct = showHome ? pendingLaunchProduct() : undefined;
+  const setupVisible = auth.restoring || (!setupsPage && !showHome);
   return <>
-    <div hidden={(!!setupsPage || showHome) && !auth.restoring}>{content}</div>
-    {setupsPage && !auth.restoring ? <AppLayout headerActions={header()} notice={notice}>{setupsPage}</AppLayout> : null}
-    {showHome && !auth.restoring ? <AppLayout headerActions={header()} notice={notice}><HomePage onSpot={() => onChooseProduct("spot")} onPerps={() => onChooseProduct("perps")} /></AppLayout> : null}
+    <div hidden={!setupVisible}><SetupVisibilityContext value={setupVisible}>{content}</SetupVisibilityContext></div>
+    {setupsPage && !auth.restoring ? <AppLayout mainId="workspaces-main" headerActions={header()} notice={notice}>{setupsPage}</AppLayout> : null}
+    {showHome && !auth.restoring ? <AppLayout mainId="welcome-main" headerActions={header()} notice={notice}>{launchProduct ? <PendingProductLaunch product={launchProduct} onChoose={onChooseProduct} /> : <HomePage mainId="welcome-main" onSpot={() => onChooseProduct("spot")} onPerps={() => onChooseProduct("perps")} />}</AppLayout> : null}
   </>;
 }

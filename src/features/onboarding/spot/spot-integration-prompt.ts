@@ -4,39 +4,45 @@ import { generateSpotAppId } from "./app-id";
 import { agentGuidance, hostingGuidance, integrationGuidance } from "../prompt-guidance";
 import type { SpotSetupSnapshot } from "./spot-setup";
 
-export type SpotIntegrationDetails = Pick<SpotSetupSnapshot, "appName" | "feesWallet" | "dexUrl"> & Partial<Pick<SpotSetupSnapshot, "tradingFeeTenthsBps" | "integrationMode">> & { partnerId?: string };
+export type SpotIntegrationDetails = Pick<SpotSetupSnapshot, "appName" | "feesWallet" | "dexUrl"> &
+  Partial<Pick<SpotSetupSnapshot, "tradingFeeTenthsBps" | "integrationMode" | "partnerId">> & {
+    spotNetworks?: readonly { id: number; name: string }[];
+  };
 
 export function createSpotIntegrationPrompt(setup: SpotIntegrationDetails, options: { chooseBranding?: boolean } = {}): string {
   const partnerId = setup.partnerId || generateSpotAppId(setup.appName);
+  const isApp = setup.integrationMode === "ui";
   const safeId = /^[\p{L}\p{M}\p{N}]+$/u.test(partnerId);
   const data = [
     `DEX name: ${JSON.stringify(setup.appName)}`,
-    `Spot partner ID (requested, not yet assigned): ${JSON.stringify(partnerId)}`,
-    safeId ? `Deployment ID (APP_ID, distinct from partner ID): ${JSON.stringify(`${partnerId}App`)}` : "",
-    `Requested fees wallet: ${JSON.stringify(setup.feesWallet)}`,
-    setup.tradingFeeTenthsBps === undefined ? "" : `Requested trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps)}%`,
-    setup.dexUrl ? `DEX URL (informational): ${JSON.stringify(setup.dexUrl)}` : "",
+    `Portal Spot partner ID: ${JSON.stringify(partnerId)}`,
+    isApp && safeId && `Suggested deployment APP_ID: ${JSON.stringify(`${partnerId}App`)}`,
+    setup.feesWallet && `Requested fees wallet: ${JSON.stringify(setup.feesWallet)}`,
+    setup.tradingFeeTenthsBps !== undefined && `Requested trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps)}%`,
+    setup.dexUrl && `DEX URL (informational): ${JSON.stringify(setup.dexUrl)}`,
+    setup.spotNetworks?.length && `Workspace networks: ${JSON.stringify(setup.spotNetworks.map(({ id, name }) => `${name} (chain ID ${id})`))}`,
   ].filter(Boolean).join("\n");
-  if (setup.integrationMode === "ui") return `Build my branded Spot DEX and show me a preview. Ask before publishing.
+  if (isApp) return `Build my branded Spot DEX and show me a preview. Ask before publishing.
 
 ${data}
-Activation is pending team review unless confirmed by Orbs.
-${safeId ? `Permanent project folder: ${JSON.stringify(`~/Documents/Spot/${partnerId}`)}\nResolve the folder within ~/Documents/Spot and check for symlinks.` : "The Partner ID is unsafe for a project folder or App ID; resolve it with me before deriving either."}
+${safeId ? `Permanent project folder: ${JSON.stringify(`~/Documents/Spot/${partnerId}`)}\nResolve the folder within ~/Documents/Spot and check for symlinks.` : "Confirm a safe project folder and a separate deployment APP_ID with me before creating the checkout."}
 
-Use ${SPOT_APP_REPO_URL} and read the shared spot-dex-launch skill and its references: ${AGENT_SKILLS_URL}/spot-dex-launch/SKILL.md
-Reuse the existing checkout or clone only into an absent or empty folder. Use the supplied Partner ID as NEXT_PARTNER and the separate App ID as APP_ID; neither proves activation. The fees wallet and trading fee are team-side configuration, not application environment settings.
+Use ${SPOT_APP_REPO_URL}. Follow its README and the official launch skill, including its theme and hosting references: ${AGENT_SKILLS_URL}/spot-dex-launch/SKILL.md
+Reuse the customized checkout. Clone only into an absent or empty folder. Set APP_NAME to the DEX name and NEXT_PARTNER to the exact Portal partner ID. Keep a separate, stable APP_ID for the deployment. On updates, reuse its recorded APP_ID. For a new site, if the suggested APP_ID is taken, append the first available numeric suffix starting at 1. Keep fee settings with the Orbs team.
 
-${options.chooseBranding ? "Use available branding or sensible defaults and finalize the design without another approval." : "Use available branding; ask about missing preferences together and show the actual preview for my design approval."}
+Set NEXT_PUBLIC_DEVELOPER_TOOLS=false locally and in the hosting build. Use the default RPC endpoints unless I request an override. Show the local branded preview, then validate the full app with preview mode off. The published app needs a host that runs Next.js server routes and supports the required shared RPC rate limits.
+${options.chooseBranding ? "Use available branding or sensible defaults and finalize the design without another approval." : "Use available branding and ask about missing preferences. Show the actual preview for my design approval."}
 ${agentGuidance}
-Free hosting only. ${hostingGuidance} Use the app’s default RPC endpoints unless I request a custom provider. Verify available networks and report unavailable functionality; a website does not establish activation. Do not execute real financial transactions during verification. Return link: https://launch.orbs.network/.`;
+Free hosting only. ${hostingGuidance} Check each intended network with read-only requests. Confirm partner activation for each chain before reporting readiness. Return to the Partner Portal at https://launch.orbs.network/.`;
   return `Integrate Orbs Spot into my existing DEX.
 
 ${data}
-Activation is pending team review unless confirmed by Orbs. The requested ID and fees wallet do not establish assignment, activation or ownership. Use "external" until Orbs confirms the requested partner ID, then update the integration. The fee wallet and rate are team-side configuration, not API fields. Spot review can take up to 48 hours; check My workspaces in the Partner Portal or contact https://t.me/dTWAPSupportGroup.
+Use the exact partner ID once Orbs confirms it for the intended chain. While the ID is unconfirmed, use "external" for development and preserve any existing confirmed production configuration. A successful /config response can contain fallback settings. The Orbs team configures the fees wallet and rate.
 
-Read the official Spot API integration skill and follow its linked references: ${AGENT_SKILLS_URL}/spot-api-integration/SKILL.md
-Inspect my existing router, Liquidity Hub usage, installed SDKs and requested features. If the scope is unclear, ask “Do you want swaps, advanced orders, or both?” Follow the direct API instructions for SDK-free advanced orders. For swaps, SDK-based advanced orders or a Liquidity Hub migration, use the relevant instructions for the installed SDK version as directed by the shared skill.
-Guide: ${SPOT_DOCS_URL}
+Inspect my existing router, Liquidity Hub usage, wallet stack and installed SDK versions. If the requested features are unclear, ask whether I need swaps, advanced orders, or both.
+For swaps or SDK-based advanced orders, follow the corresponding skill bundled with the installed @orbs-network/spot-ui or @orbs-network/spot-react version. Start with spot-swap-integration or spot-advanced-orders-integration as appropriate. Use the browser examples in ${SPOT_APP_REPO_URL}/tree/main/examples/spot as references and adapt them to my existing wallet and token registry. For a Liquidity Hub migration, use the bundled liquidity-hub-to-spot-swap-migration skill.
+For SDK-free advanced orders, follow ${AGENT_SKILLS_URL}/spot-api-integration/SKILL.md and its linked direct API guide for configuration, signing, submission, history and cancellation. For explicitly SDK-free swaps, confirm a documented swap interface before implementation.
+Spot integration guide: ${SPOT_DOCS_URL}
 
 ${agentGuidance}
 ${integrationGuidance}`;

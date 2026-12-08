@@ -3,7 +3,6 @@ import { useAccount } from "wagmi";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { HomePage } from "./HomePage";
 import { safeStorage } from "./state/storage";
-import { SPOT_DRAFT_KEY } from "./spot/spot-setup";
 import { PageSkeleton } from "@/components/ContentSkeleton";
 import { OnboardingLayout } from "./components/OnboardingLayout";
 import { OnboardingWizard } from "./OnboardingWizard";
@@ -27,25 +26,21 @@ export function SetupRouter(props: {
   const { address, status } = useAccount();
   const [formVersion, setFormVersion] = useState(0);
   useLayoutEffect(() => {
-    if (status !== "connected" || !address || (spot && !SPOT_ONBOARDING_ENABLED)) return;
-    const key = spot ? "partner-portal-spot-draft-wallet" : "partner-portal-perps-draft-wallet";
+    if (spot || status !== "connected" || !address) return;
+    const key = "partner-portal-perps-draft-wallet";
     const wallet = address.toLowerCase();
     const previous = safeStorage.getItem(key);
     safeStorage.setItem(key, wallet);
     if (!previous || previous === wallet) return;
-    if (spot) {
-      safeStorage.removeItem(SPOT_DRAFT_KEY);
-    } else {
-      const draft = useOnboardingStore.getState();
-      const inPerps = draft.step !== WELCOME_STEP || draft.completed || new URLSearchParams(window.location.search).get("setup") === "perps";
-      // Recovery records include the payer and network. Retain their lookup scope across an account switch.
-      const recoveryScope = draft.perpsDepositScope;
-      draft.reset();
-      if (recoveryScope) draft.setPerpsDepositScope(recoveryScope);
-      if (inPerps) {
-        draft.setLaunchPath("creator");
-        draft.setStep(INTEGRATION_CHOICE_STEP);
-      }
+    const draft = useOnboardingStore.getState();
+    const inPerps = draft.step !== WELCOME_STEP || draft.completed || new URLSearchParams(window.location.search).get("setup") === "perps";
+    // Recovery records include the payer and network. Retain their lookup scope across an account switch.
+    const recoveryScope = draft.perpsDepositScope;
+    draft.reset();
+    if (recoveryScope) draft.setPerpsDepositScope(recoveryScope);
+    if (inPerps) {
+      draft.setLaunchPath("creator");
+      draft.setStep(INTEGRATION_CHOICE_STEP);
     }
     // Reset open dialogs, local validation, and navigation intents together with the draft.
     // eslint-disable-next-line react-hooks/set-state-in-effect

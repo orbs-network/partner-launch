@@ -1,10 +1,12 @@
+import { telegramCode, telegramLink, telegramText } from "./telegram-html.js";
+import { isStoredDexUrl } from "../src/lib/dex-url.js";
 import { SPOT_ONBOARDING_ENABLED } from "../src/config/spot-onboarding.js";
 import { formatSpotFeePercent } from "../src/features/onboarding/spot/spot-fee.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { emptySpotDraft, prepareSpotSetup, spotStepError } from "../src/features/onboarding/spot/spot-setup.js";
 import { isRecord, TERMS_VERSION } from "../src/features/onboarding/terms-policy.js";
-import { generateSpotAppId } from "../src/features/onboarding/spot/app-id.js";
+import { generateSpotAppId, isSpotAppIdCandidate } from "../src/features/onboarding/spot/app-id.js";
 import { validateRevenueWallet } from "../src/features/onboarding/revenue-settings.js";
 import { normalizeOwnerWallets, validateOwnerWallets } from "../src/features/onboarding/owner-wallets.js";
 import { verifySpotCancelProof } from "./spot-cancel-proof.js";
@@ -30,8 +32,11 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     body.feesWallet.length > 100 || (!cancelling && (body.policyAccepted !== true || body.policyVersion !== TERMS_VERSION))) {
     throw new Error(cancelling ? "Check the Spot request details." : "Check your Spot details and accept the current policy.");
   }
-  if (!cancelling && (typeof body.ownerWallet !== "string" || validateRevenueWallet(body.ownerWallet) ||
-    typeof body.requestId !== "string" || typeof body.accessToken !== "string" || validateOwnerWallets(body.ownerWallets ?? []))) throw new Error("Check your owner wallets and try again.");
+  if (!cancelling) {
+    if (typeof body.ownerWallet !== "string" || validateRevenueWallet(body.ownerWallet) ||
+      typeof body.requestId !== "string" || typeof body.accessToken !== "string" || validateOwnerWallets(body.ownerWallets ?? [])) throw new Error("Check your owner wallets and try again.");
+    if (body.feesWallet.toLowerCase() !== body.ownerWallet.toLowerCase()) throw new Error("Use the connected owner wallet to receive Spot fees.");
+  }
   const ownerWallets = !cancelling ? normalizeOwnerWallets((body.ownerWallets ?? []) as string[]) : [];
   let setup: { appName: string; feesWallet: string; dexUrl?: string; contact?: string; integrationMode?: "ui" | "existing"; tradingFeeTenthsBps?: number };
   let submittedAt: string;
@@ -40,7 +45,7 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     if (cancelling) {
       // Cancelling existing details does not accept a new policy or prove ownership.
       // Pending requests never keep a contact, so cancellations carry none.
-      const error = (["app", "url", "wallet"] as const).map(step => spotStepError(step, { ...draft, contact: "" })).find(Boolean);
+      const error = spotStepError("app", { ...draft, contact: "" }) ?? (isStoredDexUrl(draft.dexUrl) ? undefined : "Invalid saved DEX URL.") ?? spotStepError("wallet", draft);
       if (error) throw new Error(error);
       setup = { appName: draft.appName.trim(), feesWallet: draft.feesWallet.trim(),
         ...(draft.dexUrl.trim() ? { dexUrl: draft.dexUrl.trim() } : {}) };
@@ -53,12 +58,26 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
   } catch (cause) {
     throw new Error(cause instanceof Error ? cause.message : "Check your Spot details.");
   }
-  if (cancelling && body.partnerId !== undefined && (typeof body.partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(body.partnerId))) throw new Error("Invalid Spot Partner ID.");
-  const partnerId = cancelling && typeof body.partnerId === "string" ? body.partnerId : resolveSpotPartnerId(setup.appName, body.localTestPartnerId, allowLocalTestId && !cancelling);
-  return { submittedAt, text: [cancelling ? "Spot setup cancellation request" : "New Spot setup request", `DEX name: ${setup.appName}`,
-    `Partner ID: ${partnerId}`,
+  if (cancelling && body.partnerId !== undefined && (typeof body.partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(body.partnerId))) throw new Error("Invalid Spot Partner ID.");
+  const base = resolveSpotPartnerId(setup.appName, body.localTestPartnerId, allowLocalTestId && !cancelling);
+  if (!cancelling && body.partnerId !== undefined && !isSpotAppIdCandidate(base, body.partnerId)) throw new Error("Invalid Spot Partner ID.");
+  const partnerId = typeof body.partnerId === "string" ? body.partnerId : base;
+  const text = cancelling ? [
+    "Spot setup cancellation request", `DEX name: ${setup.appName}`, `Partner ID: ${partnerId}`,
     ...(setup.dexUrl ? [`DEX URL: ${setup.dexUrl}`] : []), `Fees wallet: ${setup.feesWallet}`,
-    ...(!cancelling ? [`Integration: ${setup.integrationMode === "ui" ? "Complete trading DEX" : "Existing DEX"}`, `Trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps!)}%`, `Owner wallet (unverified): ${body.ownerWallet}`, ...ownerWallets.map(wallet => `Additional owner wallet (unverified): ${wallet}`), `Contact: ${setup.contact ?? "Not provided"}`] : [])].join("\n"),
+  ] : [
+    `<b>${telegramText(setup.appName)} · Spot workspace request</b>`,
+    `Partner ID: ${telegramCode(partnerId)}`,
+    `Integration: ${setup.integrationMode === "ui" ? "Complete trading DEX" : "Existing DEX"}`,
+    ...(setup.dexUrl ? [`Website: ${telegramLink(setup.dexUrl, new URL(setup.dexUrl).host)}`] : []),
+    ...(setup.contact ? [`Contact: ${telegramText(setup.contact)}`] : []),
+    "", "<b>Fees and ownership</b>",
+    `Trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps!)}%`,
+    `Fees wallet: ${telegramCode(setup.feesWallet)}`,
+    `Owner wallet (unverified): ${telegramCode(String(body.ownerWallet))}`,
+    ...ownerWallets.map(wallet => `Additional owner wallet (unverified): ${telegramCode(wallet)}`),
+  ];
+  return { submittedAt, text: text.join("\n"),
     ...(!cancelling ? { record: { id: body.requestId as string, accessToken: body.accessToken as string, product: "spot" as const,
       ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets, spotNetworks: spotSupportedChains.map(({ id, name }) => ({ id, name })),
         // Contact goes only to the team's Telegram message; it is never stored.
@@ -73,6 +92,7 @@ export async function spotSubmitHandler(request: IncomingMessage, response: Serv
   }
   return setupNotificationHandler(request, response, {
     database,
+    parseMode: "HTML",
     unavailable: "Spot submission is not available yet. Your details are kept here; please try again later.",
     prepare: body => prepareSpotNotification(body, false, process.env.NODE_ENV === "development" && !process.env.VERCEL && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(`http://${request.headers.host ?? ""}`).hostname)),
     async beforeDelivery(record, transaction) {
@@ -97,7 +117,9 @@ export function spotCancelHandler(request: IncomingMessage, response: ServerResp
       transaction = await requestDatabase().connect();
       await transaction.query("BEGIN");
       const details = await lockOwnedSpotRequest(transaction, body.requestId, owner);
-      if (!details || details.appName !== body.appName || details.feesWallet !== body.feesWallet || (details.dexUrl ?? "") !== (body.dexUrl ?? "") || (body.partnerId !== undefined && body.partnerId !== (details.partnerId ?? generateSpotAppId(body.appName as string)))) throw new Error("request changed");
+      if (!details || details.appName !== body.appName || details.feesWallet !== body.feesWallet || (details.dexUrl ?? "") !== (body.dexUrl ?? "")) throw new Error("request changed");
+      const originalId = generateSpotAppId(body.appName as string);
+      if ((body.partnerId ?? originalId) !== (details.partnerId ?? originalId)) throw new Error("request changed");
       authorized = { id: body.requestId, owner };
     },
     async afterDelivery() {

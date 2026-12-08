@@ -1,42 +1,27 @@
 import { CircleAlert, Check, LoaderCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import type { PartnerActivationStatus } from "../onboarding/registry-status";
-import type { PendingRequest } from "./request-record";
+import type { SpotRequest } from "./request-record";
 import type { WorkspaceStatus } from "./WorkspaceStatusBadge";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-/** What still stands between an approved setup and live trading. */
-function liveDetail(request: PendingRequest, status: WorkspaceStatus) {
-  if (status === "ready") return request.kind === "perps" ? "Trading enabled" : "Configuration found";
-  if (status === "error") return "Status unavailable";
-  if (request.kind === "spot") return status === "approved" ? "Being configured" : "After approval";
-  if (request.integrationMode === "api") return "Waiting for network";
-  return request.appUrl ? "Website origin pending" : "Add your website URL";
-}
-
-/** Only Spot goes through team review between submission and activation. */
-export function SetupTimeline({ request, status, registration }: { request: PendingRequest; status: WorkspaceStatus | null; registration?: PartnerActivationStatus }) {
+export function SetupTimeline({ request, status }: { request: SpotRequest; status: WorkspaceStatus | null }) {
   const checking = status === null || status === "checking";
   const live = status === "ready";
   const approved = request.status === "approved";
-  const reviewHint = request.kind === "spot" && request.notification === "telegram" ? "Up to 48 hours" : "In review";
-  const showRegistration = request.kind === "perps" && !!request.affiliateId;
-  const registered = registration === "registered" || registration === "active" || registration === "access-unavailable";
-  const registrationDetail = registered ? "Registered" : registration === "pending" ? "Registration pending" : "Status unavailable";
+  const reviewHint = request.notification === "telegram" ? "Up to 48 hours" : "In review";
   const steps = [
-    { label: "Submitted", done: true, detail: dateFormat.format(new Date(request.savedAt)) },
-    ...(request.kind === "spot" ? [{ label: "Approved", done: approved, detail: approved ? "By the Orbs team" : status === "changes-pending" ? "Changes in review" : reviewHint }] : []),
-    ...(showRegistration ? [{ label: "DEX ID", done: registered, detail: registrationDetail }] : []),
-    { label: request.kind === "perps" ? "Trading live" : "Live", done: live, detail: showRegistration && registration === "pending" ? "After registration" : liveDetail(request, status ?? "checking") },
+    { label: "Submitted", done: true, detail: <span>Created <time dateTime={request.savedAt}>{dateFormat.format(new Date(request.savedAt))}</time></span> },
+    { label: "Approved", done: approved, detail: approved ? "By the Orbs team" : status === "changes-pending" ? "Changes in review" : reviewHint },
+    { label: "Live", done: live, detail: live ? "Configuration found" : status === "error" ? "Status unavailable" : approved ? "Being configured" : "After approval" },
   ];
   const current = checking ? -1 : steps.findIndex(step => !step.done);
   return (
-    <ol className={cn("m-0 grid list-none rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5", steps.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Workspace progress" aria-busy={checking || undefined}>
+    <ol className="m-0 grid grid-cols-3 list-none rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5" aria-label="Workspace progress" aria-busy={checking || undefined}>
       {steps.map((step, index) => {
         const isCurrent = index === current;
-        const failed = status === "error" && (showRegistration ? isCurrent : index === steps.length - 1);
+        const failed = status === "error" && index === steps.length - 1;
         const last = index === steps.length - 1;
         return (
           <li key={step.label} aria-current={isCurrent ? "step" : undefined} className="min-w-0">

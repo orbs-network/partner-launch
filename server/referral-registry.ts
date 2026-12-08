@@ -33,10 +33,10 @@ export async function referralCodeStatus(id: string, fetcher: typeof fetch = fet
   return { registered: data.valid, ...(data.valid && "creatorAddress" in data && typeof data.creatorAddress === "string" ? { creatorAddress: data.creatorAddress } : {}) };
 }
 
-export async function walletCreatedCode(chainId: number, address: string, fetcher: typeof fetch = fetch): Promise<string | undefined> {
+export async function walletCreatedCode(address: string, fetcher: typeof fetch = fetch): Promise<string | undefined> {
   if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error("Invalid wallet.");
   const response = await fetchRead(`https://perps-api.orbs.network/api/v1/referrals/user/${address}?partnerId=global`, {
-    headers: referralHeaders(chainId), cache: "no-store", redirect: "error",
+    headers: referralHeaders(), cache: "no-store", redirect: "error",
   }, fetcher);
   if (!response.ok) throw new Error("Affiliate wallet lookup unavailable.");
   const info: unknown = await readBoundedJson(response, 1_000_000);
@@ -52,7 +52,7 @@ export async function submissionReferralStatus(id: string, chainId: number, addr
   const byCode = await referralCodeStatus(id, fetcher, chainId).catch(() => undefined);
   if (byCode?.registered) return byCode;
   // A fresh creation can appear in the owner's record before the code index updates.
-  const created = await walletCreatedCode(chainId, address, fetcher);
+  const created = await walletCreatedCode(address, fetcher);
   if (created === id.toUpperCase()) return { registered: true, creatorAddress: address };
   if (created) return { registered: false, otherCode: created };
   if (!byCode) throw new Error("Affiliate registry unavailable.");

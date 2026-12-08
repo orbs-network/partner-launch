@@ -6,6 +6,8 @@ export const analyticsRanges = {
   "90d": { label: "Past 3 months", short: "3M", milliseconds: 90 * DAY },
   "365d": { label: "Past year", short: "1Y", milliseconds: 365 * DAY },
 } as const;
+export const selectableAnalyticsRanges = ["24h", "7d", "30d", "90d"] as const;
+
 type Preset = keyof typeof analyticsRanges;
 export type AnalyticsRange = Preset | `${string}..${string}`;
 

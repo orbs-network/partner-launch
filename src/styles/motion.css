@@ -44,6 +44,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :root:has(#executed-trades-chart:target, #open-interest-chart:target) {
+    scroll-behavior: smooth;
+  }
+
   .animated-disclosure > summary .disclosure-chevron {
     transition: transform var(--disclosure-duration) var(--ease-out);
   }

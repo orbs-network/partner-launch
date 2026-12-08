@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { DepositNetworkRow } from "./DepositNetworkRow";
-import { FUNDING_AMOUNT } from "@/config/funding";
+import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { chainById, chainLogo } from "@/config/chains";
 
 export function DepositSummary({ chainId, children }: { chainId: number | null; children: ReactNode }) {
@@ -16,7 +16,7 @@ export function DepositSummary({ chainId, children }: { chainId: number | null; 
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <img src="/usdc.svg" alt="" width={44} height={44} className="size-11 shrink-0" />
             <div className="flex min-w-0 items-baseline gap-2.5">
-              <strong className="text-[48px] leading-none font-semibold tracking-[-1.8px] text-(--text) tabular-nums max-[370px]:text-[44px]">{FUNDING_AMOUNT}</strong>{" "}
+              <strong className="text-[48px] leading-none font-semibold tracking-[-1.8px] text-(--text) tabular-nums max-[370px]:text-[44px]">{PERPS_DEPOSIT_AMOUNT}</strong>{" "}
               <span className="text-lg font-medium text-(--muted)">USDC</span>
             </div>
             {children}

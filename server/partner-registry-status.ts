@@ -3,9 +3,17 @@ import type { Pool } from "pg";
 import { registryLanes } from "./partner-registry.js";
 import { partnerIdExists } from "./request-repository.js";
 import { requestDatabase } from "./request-database.js";
+import { sharedSnapshot } from "./shared-snapshot.js";
+
+// Setup status polls every minute per viewer; share the upstream registry read briefly.
+const registrySnapshots = sharedSnapshot<Awaited<ReturnType<typeof readRegistryPartnerStatus>>>(15_000);
 
 /** Registry status includes disabled lanes; it does not reserve the ID. */
-export async function registryPartnerStatus(partnerId: string) {
+export function registryPartnerStatus(partnerId: string) {
+  return registrySnapshots(partnerId, () => readRegistryPartnerStatus(partnerId));
+}
+
+async function readRegistryPartnerStatus(partnerId: string) {
   const lanes = await registryLanes(partnerId.toLowerCase());
   const enabledChainIds: number[] = [];
   let exists = false;

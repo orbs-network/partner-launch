@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { withTimeout } from "@/lib/abort-signal";
 import { ANALYTICS_BI_URL } from "./api";
 import { readInterest24hAgo } from "./interest-comparison";
-import { withTimeout } from "@/lib/abort-signal";
 import { DailyChange } from "@/components/DailyChange";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -15,8 +15,8 @@ export function OpenInterestChange({ amount, previous, scope, asOf }: {
     queryFn: ({ signal }) => {
       if (!scope || asOf == null) throw new Error("Missing platform snapshot");
       return readInterest24hAgo(async body => {
-        const result = await fetch(ANALYTICS_BI_URL, { method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
-          headers: { "Content-Type": "application/json" }, signal: withTimeout(signal), body: JSON.stringify(body) });
+        const result = await fetch(ANALYTICS_BI_URL, { method: "POST", credentials: "omit", referrerPolicy: "no-referrer", signal: withTimeout(signal),
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         if (!result.ok) throw new Error("Open interest comparisons unavailable");
         return result.json();
       }, asOf, scope);

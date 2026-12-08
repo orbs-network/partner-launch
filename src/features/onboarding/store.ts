@@ -26,11 +26,18 @@ export const useOnboardingStore = create<OnboardingState>()(
     name: "perpetual-hub-onboarding",
     version: 2,
     storage: createActiveDraftStorage(createJSONStorage<OnboardingDraft>(() => safeStorage)),
-    partialize: selectDraft,
+    partialize: state => {
+      const draft = selectDraft(state);
+      delete draft.perpsDeposit;
+      delete draft.perpsBalanceSkip;
+      return draft;
+    },
     migrate: (persisted) => sanitizeDraft(persisted),
-    merge: (persisted, current) => ({
-      ...current,
-      ...sanitizeDraft(persisted),
-    }),
+    merge: (persisted, current) => {
+      const draft = sanitizeDraft(persisted);
+      // Older drafts can supply a recovery hash. Confirm its receipt again before showing success.
+      if (draft.perpsDeposit) delete draft.perpsDeposit.receipt;
+      return { ...current, ...draft };
+    },
   }),
 );

@@ -41,16 +41,18 @@ export function useOnboardingWizard(externalBusy = false) {
   const [actionBusy, setActionBusy] = useState(false);
   const connection = useConnectToContinue(showActionError);
   const [showCompletion, setShowCompletion] = useState(draft.completed);
-  const actionPending = submitting || actionBusy || externalBusy || connection.pending;
+  const actionPending = !!submitting || actionBusy || externalBusy || connection.pending;
   const funding = usePerpsFundingRequirement(actionPending);
   const nextStep = useNextStepData(showActionError);
   const busy = actionPending || nextStep.waiting;
   const affiliate = useReviewAffiliate(busy || showCompletion);
+  const referralBlocked = draft.step === INTEGRATION_CHOICE_STEP && wallet.isConnected &&
+    (affiliate.checkingReferral || affiliate.referralUnavailable || !!affiliate.conflictingCode);
   const baseStep = steps[draft.step] ?? steps[0];
   const activeStep = draft.step === BUILD_UI_STEP && draft.integrationMode === "api"
     ? { ...baseStep, name: "API prompt", title: "Your API integration prompt", intro: "Use this prompt to integrate perpetual trading into your DEX or server." }
-    : draft.step === FUNDING_STEP && funding.depositCheck.met && affiliate.needsDexId
-      ? { ...baseStep, intro: "Confirm the prompts in your owner wallet to create your workspace." }
+    : draft.step === FUNDING_STEP && funding.depositCheck.confirmedHash
+      ? { ...baseStep, intro: "Sign your Dex ID registration with your owner wallet." }
       : baseStep;
   const activeOrder = launchStepOrder(draft.integrationMode);
   const stepError = (submitted
@@ -82,11 +84,12 @@ export function useOnboardingWizard(externalBusy = false) {
   useEffect(() => {
     if (draft.step === WELCOME_STEP) document.querySelector<HTMLElement>("main h1")?.focus({ preventScroll: true });
   }, [draft.launchPath, draft.step]);
-  function fundingLocked(target: number) {
+  function stepLocked(target: number) {
+    if (referralBlocked && target !== WELCOME_STEP && target !== INTEGRATION_CHOICE_STEP) return true;
     return target === FUNDING_STEP && draft.step !== FUNDING_STEP && (!affiliate.ready || funding.depositCheck.balanceFetching);
   }
   function navigate(step: number) {
-    if (busy || !activeOrder.includes(step) || fundingLocked(step)) return;
+    if (busy || !activeOrder.includes(step) || stepLocked(step)) return;
     const current = useOnboardingStore.getState();
     if (current.step === INTEGRATION_CHOICE_STEP && stepOrder.indexOf(step) > stepOrder.indexOf(INTEGRATION_CHOICE_STEP) && !getAccount(config).isConnected) {
       connection.connect(() => nextStep.advance(step, commitStep));
@@ -107,7 +110,7 @@ export function useOnboardingWizard(externalBusy = false) {
   }
   // Browser Back/Forward between steps; completion has no step to return to.
   useStepHistory("perps", showCompletion ? null : draft.step, (target) => {
-    if (busy || showCompletion || !activeOrder.includes(target) || fundingLocked(target)) return false;
+    if (busy || showCompletion || !activeOrder.includes(target) || stepLocked(target)) return false;
     const current = useOnboardingStore.getState();
     const reachable = target === WELCOME_STEP
       || launchProgress(current, false).some((item) => item.target === target && !item.disabled);
@@ -135,15 +138,11 @@ export function useOnboardingWizard(externalBusy = false) {
     }
     const account = getAccount(config);
     const invalid = getSetupCompletionError(currentDraft, account);
-    if (invalid) {
-      showActionError(invalid);
-      return;
-    }
+    if (invalid) throw new Error(invalid);
     try {
       rememberCompletedSetup({ ...currentDraft, completed: true });
     } catch (cause) {
-      showActionError(cause instanceof Error ? cause.message : "We couldn’t save your pending request. Please try again.");
-      return;
+      throw cause instanceof Error ? cause : new Error("We couldn’t save your pending request. Please try again.");
     }
     currentDraft.complete();
     clearPerpsRoute();
@@ -152,7 +151,7 @@ export function useOnboardingWizard(externalBusy = false) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function next() {
-    if (busy) return;
+    if (busy || referralBlocked) return;
     if (draft.step === TERMS_STEP) return;
     if (draft.step === REVENUE_STEP && getAccount(config).status !== "connected") return;
     const selected = useOnboardingStore.getState();
@@ -203,10 +202,10 @@ export function useOnboardingWizard(externalBusy = false) {
     step: draft.step,
     activeStep,
     affiliate,
-    progress: launchProgress(draft, busy).map(item => item.target === FUNDING_STEP && fundingLocked(item.target) ? { ...item, disabled: true } : item),
+    progress: launchProgress(draft, busy).map(item => item.target !== undefined && stepLocked(item.target) ? { ...item, disabled: true } : item),
     depositCheck: funding.depositCheck,
     busy,
-    canContinue: !busy && (draft.step !== REVENUE_STEP || wallet.status === "connected") && (draft.step !== NETWORKS_STEP || (draft.chainIds.length === 1 && selectablePerpsChains.some(chain => chain.id === draft.chainIds[0]))),
+    canContinue: !busy && !referralBlocked && (draft.step !== REVENUE_STEP || wallet.status === "connected") && (draft.step !== NETWORKS_STEP || (draft.chainIds.length === 1 && selectablePerpsChains.some(chain => chain.id === draft.chainIds[0]))),
     continueLabel,
     nextPending: nextStep.waiting,
     walletRestoring: (wallet.isConnecting || wallet.isReconnecting) && !connection.pending && !actionBusy,

@@ -1,11 +1,12 @@
 import type { useAnalyticsLocation } from "../location";
 import { analyticsViews } from "../location";
-import { RANGE_LABELS, TIME_RANGES } from "../../../../vendor/partner-analytics/lib/analytics-range";
+import { RANGE_LABELS } from "../../../../vendor/partner-analytics/lib/analytics-range";
 import { cn } from "@/lib/utils";
 import { AnalyticsPeriods } from "@/components/AnalyticsPeriodControls";
 import { navigateWithinApp } from "@/hooks/useSearchLocation";
+import { selectableAnalyticsRanges } from "@/lib/analytics-range";
 
-const periods = TIME_RANGES.map(key => ({ key, label: RANGE_LABELS[key] }));
+const periods = selectableAnalyticsRanges.map(key => ({ key, label: RANGE_LABELS[key] }));
 const viewLabels = { overview: "Overview", live: "Live", charts: "Charts" };
 
 export function AnalyticsFilters({ location }: { location: ReturnType<typeof useAnalyticsLocation> }) {

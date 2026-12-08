@@ -31,7 +31,7 @@ export function SetupComplete({ onCreateNew, onOpenSetups, createNewButtonRef, b
       <header className="flex items-center gap-3.5 max-[720px]:gap-[11px]">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-[18px] bg-(--friendly-mint-bg) text-(--friendly-mint) max-[720px]:size-[42px]"><Check size={25} aria-hidden="true" /></span>
         <div className="min-w-0">
-          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1}>Workspace created</h1>
+          <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1}>{receipt?.reviewOnly ? "Setup submitted" : "Workspace created"}</h1>
         </div>
       </header>
       <ActivationChecklist draft={draft} receipt={receipt} />
@@ -42,7 +42,7 @@ export function SetupComplete({ onCreateNew, onOpenSetups, createNewButtonRef, b
           appUrl={draft.appUrl} integrationMode={draft.integrationMode} displayName={draft.displayName} partnerName={draft.partnerName} chainIds={draft.chainIds} revenueWallet={draft.revenueWallet} requestedCreatorShareBps={draft.requestedCreatorShareBps} builderFeeTenthsBps={draft.builderFeeTenthsBps} launchPath={draft.launchPath}
         />
       </section>
-      <SetupActions onCreateNew={onCreateNew} onOpenSetups={onOpenSetups ? () => onOpenSetups(receipt?.requestId ?? draft.partnerName, "perps") : undefined} createNewButtonRef={createNewButtonRef} busy={busy}>
+      <SetupActions product="perps" onCreateNew={onCreateNew} onOpenSetups={onOpenSetups ? () => onOpenSetups(receipt?.requestId ?? draft.partnerName, "perps") : undefined} createNewButtonRef={createNewButtonRef} busy={busy}>
         {creator ? <SharePreviewDialog displayName={displayName} partnerId={draft.partnerName} brandColor={draft.brandColor} logoDataUrl={draft.logoDataUrl} busy={busy} /> : null}
       </SetupActions>
     </Card>

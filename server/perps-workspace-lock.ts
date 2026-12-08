@@ -9,7 +9,7 @@ export async function lockPerpsWorkspace(client: PoolClient, request: NewSetupRe
   const owner = request.ownerWallet.toLowerCase();
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`perps-workspace:${owner}`]);
   const existing = await client.query(
-    "SELECT 1 FROM portal_setup_requests WHERE product = 'perps' AND lower(owner_wallet) = $1 AND status <> 'cancelled' AND id <> $2 LIMIT 1",
+    "SELECT 1 FROM workspaces WHERE product = 'perps' AND lower(owner_wallet) = $1 AND status <> 'cancelled' AND id <> $2 LIMIT 1",
     [owner, request.id],
   );
   if (existing.rowCount) throw new PerpsWorkspaceExistsError("This wallet already has a Perps workspace. Open it from My workspaces.");

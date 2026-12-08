@@ -1,26 +1,40 @@
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { withTimeout } from "../../lib/abort-signal.js";
-import { queryOptions } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { formatBuilderFeePercent } from "../onboarding/builder-fee";
 import { readRequest, type PendingRequest } from "./request-record";
 
+export function readWalletRequest(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  return readRequest({ ...item, notification: "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
+}
+
 export function walletRequestsOptions(address: Address) {
   return queryOptions({
-    staleTime: 120_000,
-    refetchInterval: 120_000,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
     queryKey: ["wallet-requests", address.toLowerCase()] as const,
-    queryFn: async ({ signal }) => {
-      const response = await fetch("/api/wallet-requests", { signal: withTimeout(signal), method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
+    queryFn: async () => {
+      // Not tied to unmount (the result is shared), but bounded so a stalled database cannot leave a permanent skeleton.
+      const response = await fetch("/api/wallet-requests", { signal: withTimeout(undefined, 20_000), method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your workspaces are temporarily unavailable.");
       if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("Your workspaces could not be read.");
-      const requests = body.requests.map((value: unknown) => {
-        if (!value || typeof value !== "object") return null;
-        const item = value as Record<string, unknown>;
-        return readRequest({ ...item, notification: "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
-      }).filter((value: PendingRequest | null): value is PendingRequest => !!value);
+      const requests = body.requests.map(readWalletRequest).filter((value: PendingRequest | null): value is PendingRequest => !!value);
       if (body.requests.length && !requests.length) throw new Error("Your workspaces could not be read.");
-      return { requests, perpsIds: requests.filter(request => request.kind === "perps").map(request => request.id) };
+      return { requests, perpsIds: requests.filter(request => request.kind === "perps" && !request.reviewOnly).map(request => request.id) };
     },
   });
+}
+
+export async function refreshAfterWorkspaceCreation(client: QueryClient, address: Address) {
+  const options = { ...walletRequestsOptions(address), staleTime: 0 };
+  // An initial lookup started before the workspace committed can still return an empty list.
+  if (client.isFetching({ queryKey: options.queryKey, exact: true })) await client.prefetchQuery(options);
+  await client.prefetchQuery(options);
 }

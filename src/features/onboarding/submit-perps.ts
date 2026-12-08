@@ -1,7 +1,3 @@
-import type { ReferralAuthorization } from "./affiliate-authorization";
-import { withTimeout } from "../../lib/abort-signal.js";
-import { readDepositReceipt } from "./deposit-receipt-summary";
-import { previousDepositReceipt } from "./stored-deposit-receipt";
 import { AffiliateIdError } from "./perps-affiliate";
 import type { Address, Hash } from "viem";
 import type { OnboardingDraft } from "./state/types";
@@ -16,26 +12,22 @@ export function perpsSubmissionDetails(draft: OnboardingDraft, ownerWallet: Addr
 
 export async function submitPerps(
   draft: OnboardingDraft, ownerWallet: Address, depositTxHash: Hash | undefined,
-  assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, referral?: ReferralAuthorization,
+  assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, registration?: string,
 ): Promise<{ submittedAt: string }> {
   assertCurrent();
   const details = perpsSubmissionDetails(draft, ownerWallet);
-  const chainId = details.chainIds[0];
-  const depositReceipt = depositTxHash
-    ? readDepositReceipt(draft.perpsDeposit?.receipt, { hash: depositTxHash, payer: ownerWallet, chainId })
-    : previousDepositReceipt(chainId, ownerWallet);
   let response: Response;
   try {
     response = await fetch("/api/perps-submit", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: withTimeout(),
-      body: JSON.stringify({ ...details, ...attempt, referral, ...(depositTxHash ? { depositTxHash } : {}), ...(depositReceipt ? { depositReceipt } : {}) }),
+      method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...details, ...attempt, registration, ...(depositTxHash ? { depositTxHash } : {}) }),
     });
-  } catch {
-    throw new Error("We couldn’t confirm delivery to the team. Check your connection and try again. A retry may send another message.");
+  } catch (cause) {
+    throw new Error(`Couldn’t confirm submission. ${cause instanceof Error ? cause.message : "Check your connection."}`);
   }
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = isRecord(result) && typeof result.error === "string" ? result.error : "We couldn’t submit your Perps setup. Please try again.";
+    const message = isRecord(result) && typeof result.error === "string" ? result.error : `Workspace submission failed (HTTP ${response.status}).`;
     if (isRecord(result) && result.code === "affiliate_id_taken") throw new AffiliateIdError(message);
     throw new Error(message);
   }

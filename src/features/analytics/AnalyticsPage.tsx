@@ -1,3 +1,4 @@
+import { analyticsPanel } from "@/components/AnalyticsPanels";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Download, RefreshCw, ShieldCheck } from "lucide-react";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
@@ -46,8 +47,8 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
           <p className="mt-2 max-w-2xl text-sm leading-relaxed wrap-anywhere text-(--muted)">Trading activity and account metrics for {name} on {networks}.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void stats.refetch(); }}>
-            {busy ? <Skeleton className="size-4" /> : <RefreshCw size={15} aria-hidden="true" />}Refresh
+          <Button variant="secondary" size="sm" disabled={busy} aria-busy={busy} onClick={() => { void stats.refetch(); }}>
+            <RefreshCw size={15} aria-hidden="true" className={busy ? "motion-safe:animate-spin" : undefined} />Refresh
           </Button>
           <Button variant="secondary" size="sm" disabled={!data || busy} onClick={() => { if (data) downloadPartnerAnalyticsCsv(data); }}>
             <Download size={15} aria-hidden="true" />Export CSV
@@ -56,7 +57,7 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
       </header>
       <AnalyticsFilters location={location} />
       {error && !data ? (
-        <section role="alert" className="grid justify-items-start gap-3 rounded-2xl border border-(--edge) bg-(--surface) p-6">
+        <section role="alert" className={analyticsPanel + " grid justify-items-start gap-3"}>
           <ShieldCheck size={25} className="text-(--link)" aria-hidden="true" />
           <h2 className="text-lg font-medium">{denied ? "Analytics access is not available" : unavailable ? "Analytics is not available for this workspace" : "Analytics is temporarily unavailable"}</h2>
           <p className="max-w-2xl text-sm leading-relaxed text-(--muted)">{denied

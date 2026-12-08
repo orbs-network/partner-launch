@@ -14,9 +14,10 @@ import { findWorkspace, workspacePartnerId } from "./workspace-location";
 import { WorkspacePreviewRow } from "./WorkspacePreviewRow";
 import { WorkspaceCardSkeleton } from "./WorkspaceCardSkeleton";
 import { SetupHeader } from "./SetupHeader";
-import { SetupTimeline } from "./SetupTimeline";
 import { SetupPrimaryActions } from "./SetupActions";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
+import { isReviewOnlyPerps } from "./request-record";
+import { RequestCard } from "./RequestCard";
 
 /**
  * My workspaces dashboard (`/workspaces?id=…&section=overview|analytics`).
@@ -25,7 +26,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   onCancellationBusyChange?: (busy: boolean) => void;
   onCreateSetup: () => void;
 }) {
-  const { requests, error, loading: requestsLoading, address, refreshError, canCreateWorkspace } = useWalletRequests();
+  const { requests, error, loading: requestsLoading, address, refresh, refreshError, canCreateWorkspace } = useWalletRequests();
   // A returning wallet is still reconnecting: show loading instead of empty lists or the connect prompt.
   const { status: walletStatus } = useAccount();
   const reconnecting = walletStatus === "connecting" || walletStatus === "reconnecting";
@@ -35,28 +36,35 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const requestedId = params.get("id");
   const [cancelling, setCancelling] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const requested = findWorkspace(requests, requestedId, params.get("product"));
-  const selected = requestedId ? requested : undefined;
-  const perps = useRegistryStatus(selected?.kind === "perps" ? selected : undefined);
+  const selected = findWorkspace(requests, requestedId, params.get("product"));
+  const reviewOnly = isReviewOnlyPerps(selected);
+  const recoverToList = !!requestedId && !!address && !loading && !error && !refreshError && !selected && requests.length > 0;
+  const perps = useRegistryStatus(selected?.kind === "perps" && !reviewOnly ? selected : undefined);
   const spot = useSpotConfigStatus(selected?.kind === "spot" ? selected : undefined);
   const config = selected?.kind === "spot" ? spot : perps;
   const configPending = config.eligible && !config.data && !config.isError;
-  const badgeStatus = configPending ? null : (config.isError || perps.data === "access-unavailable") ? "error" : config.ready ? "ready"
-    : selected?.kind === "spot" && selected.status === "approved" ? "approved" : "pending";
-  const section = params.get("section") === "analytics" ? "analytics" : "overview";
+  const websiteApproval = selected?.kind === "perps" ? perps.websiteApproval : undefined;
+  const activationStatus = reviewOnly ? "review-pending" : selected?.kind !== "spot" ? perps.workspaceStatus
+    : !spot.eligible ? "pending" : spot.isError ? "error" : configPending ? "checking" : spot.ready ? "ready" : "pending";
+  const section = !reviewOnly && params.get("section") === "analytics" ? "analytics" : "overview";
   const onCancelBusyChange = useCallback((busy: boolean) => { setCancelling(busy); onCancellationBusyChange?.(busy); }, [onCancellationBusyChange, setCancelling]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
     headingRef.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (!requested || requestedId !== requested.id) return;
+    if (recoverToList) {
+      window.history.replaceState(window.history.state, "", "/workspaces");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      return;
+    }
+    if (!selected || isReviewOnlyPerps(selected) || requestedId !== selected.id) return;
     const next = new URLSearchParams(window.location.search);
-    next.set("id", workspacePartnerId(requested));
-    next.set("product", requested.kind);
+    next.set("id", workspacePartnerId(selected));
+    next.set("product", selected.kind);
     window.history.replaceState(window.history.state, "", `?${next.toString()}`);
     window.dispatchEvent(new PopStateEvent("popstate"));
-  }, [requested, requestedId]);
+  }, [recoverToList, selected, requestedId]);
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(window.location.search);
     for (const [key, value] of Object.entries(changes)) if (value) next.set(key, value); else next.delete(key);
@@ -72,12 +80,12 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
     ))}
   </div> : null;
   const heading = address && !loading && !error && selected
-    ? <SetupHeader request={selected} headingRef={headingRef} actions={<SetupPrimaryActions request={selected} disabled={cancelling} />} />
+    ? <SetupHeader request={selected} status={activationStatus} headingRef={headingRef} actions={reviewOnly ? undefined : <SetupPrimaryActions request={selected} disabled={cancelling} />} />
     : <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold tracking-[-0.3px] focus:outline-none max-[767px]:text-base">My workspaces</h1>;
   const workspaceLoading = <div className="mt-5"><div className="mb-5">{navigation}</div><WorkspaceCardSkeleton label={reconnecting ? "Connecting your wallet" : "Loading workspace"} /></div>;
   return (
-    <main id="main" className={cn("mx-auto mt-8 mb-10 flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]", selected || (requestedId && loading) ? "w-[min(1240px,calc(100%-40px))]" : "w-[min(900px,calc(100%-40px))]")}>
-      {!requestedId || (selected && !loading && !error) ? heading : <h1 ref={headingRef} tabIndex={-1} className="sr-only">Workspace</h1>}
+    <main id="workspaces-main" tabIndex={-1} className={cn("mx-auto mt-8 mb-10 flex-1 max-[767px]:mt-4 max-[720px]:w-[calc(100%-24px)]", (selected || (requestedId && loading)) && section === "analytics" ? "w-[min(1536px,calc(100%-40px))]" : "w-[min(900px,calc(100%-40px))]")}>
+      {!requestedId || recoverToList || (selected && !loading && !error) ? heading : <h1 ref={headingRef} tabIndex={-1} className="sr-only">Workspace</h1>}
       {reconnecting ? requestedId ? workspaceLoading : <div className="mt-6"><ContentSkeleton label="Connecting your wallet" /></div> : !address ? (
         <div className="mt-8 rounded-[24px] border border-(--edge) bg-(--surface) px-6 py-12 text-center">
           <Wallet size={28} className="mx-auto text-(--muted)" aria-hidden="true" />
@@ -88,10 +96,13 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
         </div>
       ) : <>
         {refreshError ? <p role="status" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">Couldn’t refresh your workspaces. Showing the last loaded data.</p> : null}
-        {error ? <p role="alert" className="mt-5 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">{error}</p> : null}
+        {error ? <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" className="min-h-11" onClick={refresh} disabled={loading}>Try again</Button>
+        </div> : null}
         {!error ? <>
         {loading ? requestedId ? workspaceLoading : <div className="mt-5"><ContentSkeleton label="Loading your workspaces" /></div>
-          : !requestedId && requests.length > 0 ? (
+          : (!requestedId || recoverToList) && requests.length > 0 ? (
             <ul className="mt-5 grid list-none gap-3 p-0 [&>li]:rounded-2xl [&>li]:border [&>li]:border-(--edge) [&>li]:bg-(--surface) [&>li>a]:rounded-2xl [&>li>a]:px-4 [&>li>a]:py-4" aria-label="Your workspaces">
               {requests.map(request => <WorkspacePreviewRow key={request.id} request={request} disabled={cancelling} menu={false} visible onSelect={() => {}} />)}
             </ul>
@@ -100,17 +111,17 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
               <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Inbox size={23} aria-hidden="true" /></span>
               <h2 className="mt-4 text-lg font-semibold text-(--text)">{requestedId ? "Workspace not found" : "No workspaces yet"}</h2>
               <p className="mt-2 text-sm text-(--muted)">{requestedId ? "Check the link or return to your workspaces." : "Create a workspace to get started with Spot or Perps."}</p>
-              {canCreateWorkspace ? <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : requests.length > 0 ? (
+              {canCreateWorkspace() ? <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : requests.length > 0 ? (
                 <Button asChild size="sm" className="mt-5 min-h-11 rounded-xl px-4 text-sm"><a href="/workspaces" onClick={navigateWithinApp}>My workspaces</a></Button>
               ) : null}
             </div>
           ) : (
             <div className="mt-7 max-sm:mt-6">
-              {section !== "analytics" ? <><div className="mb-5">{navigation}</div><div className="mb-4"><SetupTimeline request={selected} status={badgeStatus} registration={perps.isError ? undefined : perps.data} /></div></> : null}
+              {!reviewOnly && section !== "analytics" ? <div className="mb-5">{navigation}</div> : null}
               <section aria-label={`${selected.appName} details`} className="min-w-0">
-                {section === "analytics"
+                {reviewOnly ? <RequestCard request={selected} /> : section === "analytics"
                   ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />
-                  : <SetupDetail key={selected.id} request={selected} configurationPending={configPending} showReviewNote={selected.kind === "spot" && selected.status === "pending" && !spot.ready && !spot.isError && selected.notification === "telegram"} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
+                  : <SetupDetail key={selected.id} request={selected} active={activationStatus === "ready"} configurationPending={configPending} websiteApproval={websiteApproval} registration={perps.isError ? undefined : perps.data} showReviewNote={selected.kind === "spot" && selected.status === "pending" && !spot.ready && !spot.isError && selected.notification === "telegram"} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
               </section>
             </div>
           )}

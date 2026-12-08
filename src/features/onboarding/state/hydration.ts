@@ -190,10 +190,11 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   };
   if (isRecord(value.perpsBalanceSkip) && isAddress(value.perpsBalanceSkip.payer) && typeof value.perpsBalanceSkip.chainId === "number" && isSupported(value.perpsBalanceSkip.chainId)) draft.perpsBalanceSkip = { payer: value.perpsBalanceSkip.payer, chainId: value.perpsBalanceSkip.chainId };
   if (typeof value.perpsDepositScope === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value.perpsDepositScope)) draft.perpsDepositScope = value.perpsDepositScope;
-  if (isRecord(value.perpsDeposit) && typeof value.perpsDeposit.hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.perpsDeposit.hash) && isAddress(value.perpsDeposit.payer) && typeof value.perpsDeposit.chainId === "number" && isSupported(value.perpsDeposit.chainId) && draft.perpsDepositScope) {
+  if (isRecord(value.perpsDeposit) && typeof value.perpsDeposit.hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.perpsDeposit.hash) && isAddress(value.perpsDeposit.payer) && typeof value.perpsDeposit.chainId === "number" && isSupported(value.perpsDeposit.chainId)) {
     const deposit = { hash: value.perpsDeposit.hash as `0x${string}`, payer: value.perpsDeposit.payer, chainId: value.perpsDeposit.chainId };
     const receipt = readDepositReceipt(value.perpsDeposit.receipt, deposit);
-    draft.perpsDeposit = receipt ? { ...deposit, receipt } : deposit;
+    if (receipt) draft.perpsDeposit = { ...deposit, receipt };
+    else if (draft.perpsDepositScope) draft.perpsDeposit = deposit;
   }
   draft.fundingConfirmations = getFundingConfirmations({
     partnerName: draft.partnerName,

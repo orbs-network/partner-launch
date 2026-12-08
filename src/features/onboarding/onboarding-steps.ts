@@ -45,7 +45,7 @@ export const onboardingSteps = [
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
   { id: "app-url", name: "Reserved", title: "Reserved", intro: "" },
   { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "" },
-  { id: "dex-name", name: "DEX name", title: "Name your DEX", intro: "We’ll create a Dex ID for your DEX." },
+  { id: "dex-name", name: "DEX name", title: "Name your DEX", intro: "Choose the name people will see in your DEX." },
 ] as const;
 
 export const WELCOME_STEP = 0;

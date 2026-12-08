@@ -15,7 +15,7 @@ export function getSetupCompletionError(
     if (error) return error;
   }
   if (!hasSetupRequestReceipt(draft) || draft.setupRequestReceipt?.notification !== "telegram") return "Send your setup to the team before finishing.";
-  const owner = draft.setupRequestReceipt.verification === "unsigned" ? draft.setupRequestReceipt.ownerWallet :
+  const owner = draft.setupRequestReceipt.verification !== undefined ? draft.setupRequestReceipt.ownerWallet :
     isSetupSubmission(draft.setupSubmission, draft) ? draft.setupSubmission.address : undefined;
   if (wallet.status !== "connected" || !wallet.address || owner?.toLowerCase() !== wallet.address.toLowerCase())
     return "Reconnect the wallet you saved this setup with to continue.";

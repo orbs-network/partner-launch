@@ -37,14 +37,19 @@ function ApiPrompt({ request, disabled, primary }: ActionProps & { primary: bool
 
 /** Page-header action for the primary integration path. */
 export function SetupPrimaryActions({ request, disabled }: ActionProps) {
+  if (!integrating(request)) return null;
   return <div className="flex shrink-0 items-center gap-2 max-sm:w-full" role="group" aria-label="Workspace actions">
-    {integrating(request) ? <ApiPrompt request={request} disabled={disabled} primary /> : <BuildPrompt request={request} disabled={disabled} primary />}
+    <ApiPrompt request={request} disabled={disabled} primary />
   </div>;
 }
 
-/** Secondary integration tools shown under the setup details. Syncing pulls template updates, so it is offered only for a template-built DEX. */
+/** Overview footer. Template-built DEXes also offer sync and launch actions. */
 export function SetupMoreActions({ request, disabled }: ActionProps) {
   return integrating(request)
     ? <BuildPrompt request={request} disabled={disabled} primary={false} />
-    : <><ApiPrompt request={request} disabled={disabled} primary={false} /><SyncDexPrompt request={request} disabled={disabled} /></>;
+    : <>
+        <ApiPrompt request={request} disabled={disabled} primary={false} />
+        <SyncDexPrompt request={request} disabled={disabled} />
+        <div className="ms-auto"><BuildPrompt request={request} disabled={disabled} primary /></div>
+      </>;
 }

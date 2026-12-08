@@ -17,6 +17,7 @@ export const FRONTEND_REPO_URL = httpsUrl(
   process.env.VITE_FRONTEND_REPO_URL,
   "https://github.com/orbs-network/perpetual-hub-frontend",
 )!;
+export const PERPS_CHANGELOG_URL = "https://github.com/orbs-network/perpetual-hub-frontend/blob/main/docs/changelog.md";
 export const FRONTEND_GUIDE_URL = `${FRONTEND_REPO_URL}#readme`;
 
 /** Show a contact action only when a real public HTTPS destination is configured. */
@@ -32,3 +33,4 @@ export const API_GUIDE_URL = httpsUrl(process.env.VITE_API_GUIDE_URL, "https://d
 /** Official Spot integration overview and setup documentation. */
 export const SPOT_DOCS_URL = "https://docs.orbs.com/advanced-orders/shared";
 export const SPOT_APP_REPO_URL = "https://github.com/orbs-network/orbs-spot";
+export const SPOT_COMMITS_URL = `${SPOT_APP_REPO_URL}/commits/main`;

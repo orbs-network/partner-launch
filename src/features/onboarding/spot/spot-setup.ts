@@ -1,4 +1,6 @@
-import { parseSpotFeePercent } from "./spot-fee.js";
+import { generateSpotAppId, isSpotAppIdCandidate } from "./app-id.js";
+import { isLocalTestPartner } from "../local-test-partner.js";
+import { parseSpotFeePercent, validateSpotFeePercent } from "./spot-fee.js";
 import { isAddress, zeroAddress } from "viem";
 import { validateDexName } from "../dex-identity.js";
 import { isRecord, TERMS_VERSION } from "../terms-policy.js";
@@ -10,24 +12,28 @@ export const SPOT_DRAFT_KEY = "partner-portal-spot-draft-v1";
 export const spotSteps = [
   { id: "integration", name: "Integration", title: "How would you like to add spot trading?", intro: "Choose a ready-made trading interface or add Spot to your existing DEX." },
   { id: "app", name: "DEX name", title: "Name your DEX", intro: "Choose the name people will see in your DEX, and how our team can reach you." },
-  { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Choose where to receive your revenue and set the platform fee for Spot trades." },
+  { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Your share of trading fees will be sent to your connected wallet." },
   { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
-  { id: "url", name: "DEX URL", title: "Add your DEX URL", intro: "Enter your published DEX address, or skip this step if it isn’t ready yet." },
   { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
   { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: "Your workspace includes a one-time deployment fee of 0.1 USDC." },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 
-/** Existing integrations skip the ready-made UI build; stable IDs preserve restored drafts. */
-export function spotStepsForMode(mode: SpotDraft["integrationMode"], recoverUrl = false) {
-  return mode === "existing" ? spotSteps.filter(step => step.id !== "url" || recoverUrl).map(step => step.id === "build"
+/** Existing integrations get API instructions at the same build step. */
+export function spotStepsForMode(mode: SpotDraft["integrationMode"]) {
+  return mode === "existing" ? spotSteps.map(step => step.id === "build"
     ? { ...step, name: "Integration prompt", title: "Your Spot integration prompt", intro: "Paste this prompt into your coding agent to add Spot trading to your DEX." } : step) : spotSteps;
 }
+export type SpotEditableField = "appName" | "contact" | "tradingFeePercent";
+
 export interface SpotDraft {
   step: SpotStep;
   integrationMode: "ui" | "existing" | null;
   appName: string;
   localTestPartnerId?: string;
+  /** Keeps this draft’s payment reservation distinct from other setups with the same name. */
+  paymentId?: string;
+  partnerId?: string;
   /** Optional email or Telegram username for the team; never stored in Pending requests. */
   contact: string;
   dexUrl: string;
@@ -37,6 +43,11 @@ export interface SpotDraft {
   policyAccepted: boolean;
   policyVersion: string;
 }
+export function spotDraftPartnerId(draft: SpotDraft): string {
+  if (isLocalTestPartner(draft.appName) && draft.localTestPartnerId) return draft.localTestPartnerId;
+  return draft.partnerId ?? generateSpotAppId(draft.appName);
+}
+
 export interface SpotSetupSnapshot {
   kind: "spot";
   partnerId?: string;
@@ -56,17 +67,18 @@ export function emptySpotDraft(): SpotDraft {
 export function spotStepError(step: SpotStep, draft: SpotDraft): string | undefined {
   if (step === "integration" && draft.integrationMode === null) return "Choose how you want to add Spot.";
   if (step === "app") return validateDexName(draft.appName) ?? validateContact(draft.contact);
-  if (step === "url") return validateDexUrl(draft.dexUrl);
-  if (step === "wallet" && (!isAddress(draft.feesWallet.trim()) || draft.feesWallet.trim().toLowerCase() === zeroAddress)) return "Enter a valid, non-zero EVM fees wallet address.";
-  if (step === "wallet" && parseSpotFeePercent(draft.tradingFeePercent) === null) return "Enter a platform fee from 0% to 1%, in 0.001% increments.";
+  if (step === "wallet" && (!isAddress(draft.feesWallet.trim()) || draft.feesWallet.trim().toLowerCase() === zeroAddress)) return "Connect your wallet to receive Spot fees.";
+  if (step === "wallet") return validateSpotFeePercent(draft.tradingFeePercent);
   if (step === "review" && (!draft.policyAccepted || draft.policyVersion !== TERMS_VERSION)) return "Accept the terms and privacy policy before submitting your Spot setup.";
 }
 export function restoreSpotDraft(value: unknown): SpotDraft {
   if (!isRecord(value)) return emptySpotDraft();
   const draft: SpotDraft = {
-    step: spotSteps.find((step) => step.id === value.step)?.id ?? "app",
+    step: value.step === "url" ? "review" : spotSteps.find((step) => step.id === value.step)?.id ?? "app",
     integrationMode: value.integrationMode === "ui" || value.integrationMode === "existing" ? value.integrationMode : value.step === "integration" ? null : "existing",
     appName: typeof value.appName === "string" ? value.appName.slice(0, 80) : "",
+    ...(typeof value.appName === "string" && isSpotAppIdCandidate(generateSpotAppId(value.appName.slice(0, 80)), value.partnerId) ? { partnerId: value.partnerId } : {}),
+    ...(typeof value.paymentId === "string" && /^[\da-f-]{36}$/i.test(value.paymentId) ? { paymentId: value.paymentId } : {}),
     ...(typeof value.localTestPartnerId === "string" && /^test[a-f0-9]{16}$/.test(value.localTestPartnerId) ? { localTestPartnerId: value.localTestPartnerId } : {}),
     contact: typeof value.contact === "string" ? value.contact.slice(0, MAX_CONTACT_LENGTH + 1) : "",
     dexUrl: typeof value.dexUrl === "string" ? value.dexUrl.slice(0, MAX_DEX_URL_LENGTH + 1) : "",
@@ -76,11 +88,18 @@ export function restoreSpotDraft(value: unknown): SpotDraft {
     policyAccepted: value.policyAccepted === true && value.policyVersion === TERMS_VERSION,
     policyVersion: TERMS_VERSION,
   };
-  if (draft.integrationMode === "existing" && (draft.step === "url" && !validateDexUrl(draft.dexUrl))) draft.step = "review";
-  const steps = spotStepsForMode(draft.integrationMode, !!validateDexUrl(draft.dexUrl));
+  if (validateDexUrl(draft.dexUrl)) {
+    draft.dexUrl = "";
+    draft.policyAccepted = false;
+  }
+  const steps = spotStepsForMode(draft.integrationMode);
   const index = steps.findIndex((step) => step.id === draft.step);
   const invalid = steps.slice(0, index).find((step) => spotStepError(step.id, draft));
   if (invalid) { draft.step = invalid.id; draft.policyAccepted = false; }
+  // Older drafts past the name step used the base ID for their prompt and payment.
+  if (!draft.paymentId && !draft.partnerId && !draft.localTestPartnerId && draft.step !== "app" && draft.step !== "integration") {
+    draft.partnerId = generateSpotAppId(draft.appName);
+  }
   return draft;
 }
 /** Validated details alone do not prove delivery, wallet ownership or activation. */

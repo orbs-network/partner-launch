@@ -6,15 +6,22 @@ export function withUrlScheme(value: string): string {
   return url && !/^[a-z][a-z\d+.-]*:/i.test(url) && /^[^\s/]+\.[^\s/]+(?:\/\S*)?$/.test(url) ? `https://${url}` : value;
 }
 
-/** Optional display/contact URL; it grants no website or trading permissions. */
-export function validateDexUrl(value: string): string | undefined {
+/** Read historical workspace URLs, which could use HTTP. */
+export function isStoredDexUrl(value: string): boolean {
   const url = value.trim();
-  if (!url) return;
-  if (url.length > MAX_DEX_URL_LENGTH) return "Keep your DEX URL to 2,048 characters or fewer.";
+  if (!url) return true;
+  if (url.length > MAX_DEX_URL_LENGTH || !/^https?:\/\//i.test(url) || /\s/.test(url) ||
+    Array.from(url).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return false;
   try {
     const parsed = new URL(url);
-    if (!/^https?:\/\//i.test(url) || !["https:", "http:"].includes(parsed.protocol) || !parsed.hostname ||
-      parsed.username || parsed.password || /\s/.test(url) ||
-      Array.from(url).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) throw new Error("url");
-  } catch { return "Enter a valid DEX URL starting with https:// or http://, or leave it blank."; }
+    return !!parsed.hostname && !parsed.username && !parsed.password;
+  } catch { return false; }
+}
+
+export function validateDexUrl(value: string, required = false): string | undefined {
+  if (!value) return required ? "Enter a website URL starting with https://." : undefined;
+  if (value.length > MAX_DEX_URL_LENGTH) return "Keep your DEX URL to 2,048 characters or fewer.";
+  if (value !== value.trim() || !/^https:\/\/[^/\\?#]/i.test(value) || value.includes("\\") || !isStoredDexUrl(value)) {
+    return "Enter a valid DEX URL starting with https://.";
+  }
 }

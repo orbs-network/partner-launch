@@ -11,8 +11,8 @@ export function submissionToken(id: string) {
 export class PaymentRequired extends Error {}
 export async function claimSpotFee(db: PoolClient, record: NewSetupRequest) {
   if (!record.partnerId || record.accessToken !== submissionToken(record.id)) throw new PaymentRequired("Verify your payment with the setup owner wallet.");
-  const claimed = await db.query(`UPDATE portal_partner_payments SET request_id=$1
-    WHERE product='spot' AND id=$1 AND owner_wallet=$2 AND partner_id=$3 AND verified_at IS NOT NULL
+  const claimed = await db.query(`UPDATE spot_deposits SET request_id=$1
+    WHERE id=$1 AND owner_wallet=$2 AND partner_id=$3 AND verified_at IS NOT NULL
     AND (request_id IS NULL OR request_id=$1) RETURNING id`,
     [record.id, record.ownerWallet?.toLowerCase(), record.partnerId.toLowerCase()]);
   if (!claimed.rowCount) throw new PaymentRequired("Verify the Spot deployment fee for this Partner ID before submitting.");

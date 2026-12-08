@@ -4,14 +4,14 @@ New portal integrations use the `global` Partner ID on the selected network. The
 
 ## Prepare your setup
 
-Choose **Integrate the trading API** during Perps setup. On Review, reuse the connected wallet’s existing Dex ID or confirm the suggested code. After submission, copy the API integration prompt for the exact code and numeric chain ID. Use those values even when the code differs from the DEX name.
+Copy the API integration prompt from Perps setup or My workspaces. If the setup prompt has no DEX ID yet, start with fixtures and copy the updated prompt after workspace creation for the assigned code and numeric chain ID. Use those values even when the code differs from the DEX name.
 
 ## Send the Dex ID
 
 Use the saved Dex ID as `code` and the lane’s routing ID as `partnerId` (`global` for new setups). Send the lane headers on all three requests.
 
-1. Call `GET /api/v1/referrals/check/<code>?partnerId=<partnerId>`. Check the response’s `valid` flag. Skip self-referrals when `creatorAddress` matches the trading account wallet.
-2. Read `GET /api/v1/referrals/user/<user>?partnerId=<partnerId>` for that wallet. If it already has a `linkedCode`, preserve it.
+1. Call `GET /api/v1/referrals/check/<code>?partnerId=<partnerId>`. Require `valid: true` before starting a link. A failed read leaves registration unknown.
+2. Read `GET /api/v1/referrals/user/<user>?partnerId=<partnerId>` for that wallet. Skip self-referrals. Preserve any existing link and compare `linkedCode.code` to the expected DEX ID before counting attribution.
 3. For an unlinked account whose owner consents, have the account wallet sign the lane’s EIP-712 `LinkReferralCode` message containing `partnerChainKeyHash`, `user`, `partnerId`, `code` and a fresh Unix timestamp in milliseconds. Send `partnerId`, `user`, `code`, `timestamp` and `signature` as JSON to `POST /api/v1/referrals/link`. Use the same values that the wallet signed.
 
 A successful link returns HTTP 201. If the result is uncertain, read the wallet’s referral summary before retrying. Subsequent orders use the normal order schema.
@@ -52,7 +52,7 @@ Implement the trading client's current terms/session login and action signing fr
 
 Keep wallet and session private keys out of frontend build variables, URLs, logs and shared setup files. A server integration still needs the correct authorized signatures; removing the browser does not remove protocol authentication. Use exact decimal strings and the current request types for quantities, prices and amounts. Do not infer numeric scales or copy display-rounded values into signed requests.
 
-Begin with market and account reads. Test authenticated operations only in the environment and wallet authorized for that work. Backend/TEE validation remains authoritative for every trading decision.
+Use public config and market reads for connectivity. Exercise signing, order outcomes and funding using offline fixtures. Backend/TEE validation remains authoritative for every trading decision.
 
 ## WebSocket authentication
 
@@ -60,6 +60,6 @@ The public client signs a `WebSocketAuth` request and sends a `SUBSCRIBE` messag
 
 ## Activation and chain discovery
 
-Obtain activated network, contract and collateral configuration from the agreed public discovery boundary or the team. Do not guess addresses or copy another partner's lane. Confirm the selected network is enabled in the global lane independently of referral registration. The requested revenue wallet, partner share and fee cap also remain pending team review.
+Obtain activated network, contract and collateral configuration from the agreed public discovery boundary or the team. Do not guess addresses or copy another partner's lane. Confirm the selected network is enabled in the global lane independently of referral registration. Confirm partner fee settings separately with the team.
 
 Report connectivity, authentication and order/stream checks separately. When something is unavailable, retain the exact public error and ask the team to confirm lane activation or access policy. Do not publish signatures, keys, private configuration or full wallet payloads in bug reports.

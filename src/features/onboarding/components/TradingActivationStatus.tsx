@@ -20,30 +20,32 @@ function activationDescription(status: PartnerActivationStatus | undefined, api:
   }
 }
 
-export function TradingActivationStatus({ receipt, chainIds, appUrl, integrationMode, titleId, descriptionId }: {
+export function TradingActivationStatus({ receipt, chainIds, appUrl, integrationMode, titleId, descriptionId, showPendingOnLoad = false }: {
   receipt: SavedSetupRequestReceipt;
   chainIds: number[];
   appUrl?: string;
   integrationMode?: "ui" | "api" | null;
   titleId?: string;
   descriptionId?: string;
+  showPendingOnLoad?: boolean;
 }) {
   const { status, refresh, isRefreshing } = useSetupRequestStatus(receipt, chainIds, appUrl, integrationMode);
   const generatedDescriptionId = useId();
   const statusDescriptionId = descriptionId ?? generatedDescriptionId;
-  if (status.isPending) return <div role="status" aria-label="Checking trading activation"><Skeleton className="h-20 rounded-2xl" /></div>;
-  const description = status.isError ? "We couldn’t check your workspace status. Try again." : activationDescription(status.data, integrationMode === "api", appUrl);
-  const pending = status.data !== "active" || status.isError;
-  const unavailable = status.isError || status.data === "access-unavailable";
-  const registrationPending = status.data === "pending";
-  const label = unavailable ? "Activation status unavailable" : status.data === "active" ? "Active" : registrationPending ? "DEX ID registration pending" : "Trading activation pending";
-  const StatusIcon = unavailable ? CircleAlert : status.data === "active" ? CircleCheck : LoaderCircle;
+  if (status.isPending && !showPendingOnLoad) return <div role="status" aria-label="Checking trading activation"><Skeleton className="h-20 rounded-2xl" /></div>;
+  const activation = status.isPending ? "pending" : status.data;
+  const description = status.isError ? "We couldn’t check your workspace status. Try again." : activationDescription(activation, integrationMode === "api", appUrl);
+  const pending = activation !== "active" || status.isError;
+  const unavailable = status.isError || activation === "access-unavailable";
+  const registrationPending = activation === "pending";
+  const label = unavailable ? "Activation status unavailable" : activation === "active" ? "Active" : registrationPending ? "DEX ID registration pending" : "Trading activation pending";
+  const StatusIcon = unavailable ? CircleAlert : activation === "active" ? CircleCheck : LoaderCircle;
 
   return (
     <ActivationStatusCard
       titleId={titleId}
       descriptionId={statusDescriptionId}
-      announcement={isRefreshing ? "Refreshing trading activation status…" : label}
+      announcement={status.isRefetching ? "Refreshing trading activation status…" : label}
       title={<>
           <StatusIcon size={18} className={`shrink-0${pending && !unavailable ? " animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
           <span id={pending ? undefined : statusDescriptionId}>{label}</span>

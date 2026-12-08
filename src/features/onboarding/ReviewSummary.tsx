@@ -35,7 +35,7 @@ export function ReviewSummary({ disabled }: {
           validate={ids => ids.length === 1 && selectablePerpsChains.some(chain => chain.id === ids[0]) ? undefined : "Choose a network."}>
           {(selected, change, error) => <NetworkField {...{ selected, error, disabled }} onSelect={id => change([id])} />}
         </ReviewFieldDialog>;
-      case "platform fee":
+      case "trading fee share":
         return <ReviewFieldDialog {...props} value={draft.builderFeeTenthsBps ?? null} validate={validateBuilderFee} onSave={draft.setBuilderFeeTenthsBps}>
           {(fee, onChange, error) => <PlatformFeeField {...{ fee, onChange, error, disabled }} />}
         </ReviewFieldDialog>;

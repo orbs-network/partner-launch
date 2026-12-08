@@ -9,7 +9,16 @@ import { cn } from "@/lib/utils";
 import { FieldHelp } from "@/components/FieldHelp";
 import { WalletExplorerLink } from "./WalletExplorerLink";
 import { SpotNetworksDialog } from "../onboarding/spot/SpotNetworksDialog";
-import type { PendingRequest } from "./request-record";
+import { isReviewOnlyPerps, type PendingRequest } from "./request-record";
+
+import type { WebsiteApproval } from "./useRegistryStatus";
+
+const approvalLabels: Record<Exclude<WebsiteApproval, "pending">, string> = {
+  checking: "Checking website approval…",
+  approved: "Website approved",
+  unavailable: "Website approval unavailable",
+};
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 async function copyWorkspaceId(id: string, label: string) {
   try { await navigator.clipboard.writeText(id); toast.success(`${label} copied`); }
@@ -17,26 +26,31 @@ async function copyWorkspaceId(id: string, label: string) {
 }
 
 /** Read-only workspace details; status, guidance and actions live around it in SetupDetail. */
-export function RequestCard({ request, urlAction, children }: { request: PendingRequest; urlAction?: ReactNode; children?: ReactNode }) {
-  const label = "Revenue wallet";
-  const websiteUrl = request.kind === "spot" ? request.dexUrl : request.appUrl;
+export function RequestCard({ request, websiteApproval, urlAction, children }: { request: PendingRequest; websiteApproval?: WebsiteApproval; urlAction?: ReactNode; children?: ReactNode }) {
+  const reviewOnly = isReviewOnlyPerps(request);
+  const label = reviewOnly ? "Requested revenue wallet" : "Revenue wallet";
+  const websiteUrl = request.kind === "spot" ? request.dexUrl : request.integrationMode !== "api" ? request.appUrl : undefined;
   const owners = request.ownerWallets ?? [];
-  const workspaceId = request.kind === "perps" ? request.affiliateId?.toUpperCase() : request.partnerId;
-  const workspaceIdLabel = request.kind === "perps" ? "Dex ID" : "Partner ID";
+  const workspaceId = reviewOnly ? request.partnerId : request.kind === "perps" ? request.affiliateId?.toUpperCase() : request.partnerId;
+  const workspaceIdLabel = reviewOnly ? "Suggested Partner ID" : request.kind === "perps" ? "Dex ID" : "Partner ID";
   const rows: { label: string; value: ReactNode; help?: string }[] = [
-    ...(workspaceId ? [{ label: workspaceIdLabel, ...(request.kind === "perps" ? { help: AFFILIATE_ID_HELP } : {}), value: <span className="inline-flex min-w-0 items-center gap-1"><span className="select-text [overflow-wrap:anywhere]">{workspaceId}</span><Button type="button" variant="ghost" size="icon" className="-my-2 size-11 shrink-0 bg-transparent text-(--link) hover:bg-transparent hover:text-(--link-hover)" aria-label={`Copy ${workspaceIdLabel}`} onClick={() => { void copyWorkspaceId(workspaceId, workspaceIdLabel); }}><Copy size={16} aria-hidden="true" /></Button></span> }] : []),
-    ...(request.kind === "perps" && request.integrationMode === "api" ? [] : [{ label: "Website URL", value: websiteUrl ? <a href={websiteUrl} target="_blank" rel="noopener noreferrer" title={websiteUrl} className="block min-w-0 truncate text-(--link) underline-offset-4 hover:text-(--link-hover) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">{websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}<span className="sr-only"> (opens in a new tab)</span></a> : urlAction ?? "Not added yet" }]),
-    // Perps network and creation date are in the page header.
+    ...(workspaceId ? [{ label: workspaceIdLabel, ...(request.kind === "perps" && !reviewOnly ? { help: AFFILIATE_ID_HELP } : {}), value: <span className="inline-flex min-w-0 max-w-full items-center gap-1"><span className="min-w-0 overflow-x-auto whitespace-nowrap select-text max-[370px]:text-[13px]">{workspaceId}</span><Button type="button" variant="ghost" size="icon" className="-my-2 size-11 shrink-0 bg-transparent text-(--link) hover:bg-transparent hover:text-(--link-hover)" aria-label={`Copy ${workspaceIdLabel}`} onClick={() => { void copyWorkspaceId(workspaceId, workspaceIdLabel); }}><Copy size={16} aria-hidden="true" /></Button></span> }] : []),
+    ...(websiteUrl ? [{ label: "Website URL", value: <div className="min-w-0 max-w-full"><div className="flex min-w-0 items-center gap-1"><a href={websiteUrl} target="_blank" rel="noopener noreferrer" title={websiteUrl} className="block max-w-full min-w-0 truncate text-(--link) underline-offset-4 hover:text-(--link-hover) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">{websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}<span className="sr-only"> (opens in a new tab)</span></a>{urlAction}</div>
+      {websiteApproval && websiteApproval !== "pending" && <span role="status" className="mt-1 block text-xs text-(--muted)">{approvalLabels[websiteApproval]}</span>}
+    </div> }] : []),
+    ...(request.kind === "perps" ? [
+      { label: reviewOnly ? "Submitted" : "Created", value: <time dateTime={request.savedAt}>{dateFormat.format(new Date(request.savedAt))}</time> },
+    ] : []),
     ...(request.kind === "spot" ? [{ label: "Networks", value: request.spotNetworks ? <SpotNetworksDialog networks={request.spotNetworks} label={`${request.spotNetworks.length} networks`} /> : <SpotNetworksDialog label="All supported networks" /> }] : []),
-    { label: "Platform fee", help: request.kind === "perps" ? PERPS_PLATFORM_FEE_HELP : SPOT_PLATFORM_FEE_HELP, value: request.kind === "spot" ? request.tradingFeeTenthsBps === undefined ? "Not specified" : `${formatSpotFeePercent(request.tradingFeeTenthsBps)}%` : request.extraFeePercent === undefined ? "Not specified" : `${request.extraFeePercent}%` },
+    { label: reviewOnly ? "Requested extra trading fee" : "Platform fee", help: reviewOnly ? undefined : request.kind === "perps" ? PERPS_PLATFORM_FEE_HELP : SPOT_PLATFORM_FEE_HELP, value: request.kind === "spot" ? request.tradingFeeTenthsBps === undefined ? "Not specified" : `${formatSpotFeePercent(request.tradingFeeTenthsBps)}%` : request.extraFeePercent === undefined ? "Not specified" : `${request.extraFeePercent}%` },
   ];
   return (
     <article aria-label={`${request.appName} ${request.kind === "spot" ? "Spot" : "Perps"} request`} className="overflow-hidden rounded-[22px] border border-(--edge) bg-(--surface)">
-      <div className="px-6 pt-5 pb-0 max-[480px]:px-4">
-        <dl className={cn("m-0 grid grid-cols-2 gap-x-5 gap-y-5 max-[360px]:grid-cols-1 md:gap-x-8", rows.length >= 4 ? "md:grid-cols-4" : "md:grid-cols-3")}>
-          {rows.map(row => <div key={row.label} className="min-w-0"><dt className="flex h-5 items-center gap-1 text-xs text-(--muted)">{row.label}{row.help ? <FieldHelp label={row.label}>{row.help}</FieldHelp> : null}</dt><dd className="m-0 mt-1.5 flex min-h-7 min-w-0 items-center select-text text-sm font-medium leading-relaxed [overflow-wrap:anywhere]" translate="no">{row.value}</dd></div>)}
+      <div className="px-6 pt-6 pb-0 max-[480px]:px-4">
+        <dl className={cn("m-0 grid grid-cols-2 gap-x-6 gap-y-6 sm:gap-x-10", rows.length < 4 && (workspaceId ? "lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]" : "lg:grid-cols-3"))}>
+          {rows.map(row => <div key={row.label} className={cn("min-w-0", row.label === workspaceIdLabel && "max-md:col-span-2", row.label === "Website URL" && "max-sm:col-span-2")}><dt className="flex h-5 items-center gap-1 text-xs text-(--muted)">{row.label}{row.help ? <FieldHelp label={row.label}>{row.help}</FieldHelp> : null}</dt><dd className="m-0 mt-2 flex min-h-7 min-w-0 items-center select-text text-sm font-medium leading-relaxed [overflow-wrap:anywhere]" translate="no">{row.value}</dd></div>)}
         </dl>
-        <dl className="m-0 mt-5 grid grid-cols-1 gap-x-8 gap-y-3 border-t border-(--edge) pt-4 sm:grid-cols-2">
+        <dl className="m-0 mt-6 grid grid-cols-1 gap-x-10 gap-y-4 border-t border-(--edge) pt-5 sm:grid-cols-2">
           {owners.length ? <div className="min-w-0"><dt className="text-xs text-(--muted)">{owners.length === 1 ? "DEX owner wallet" : "DEX owner wallets"}</dt>{owners.map(address => <dd key={address} className="m-0 min-w-0"><WalletExplorerLink label="DEX owner wallet" address={address} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd>)}</div> : null}
           <div className="min-w-0"><dt className="text-xs text-(--muted)">{label}</dt><dd className="m-0 min-w-0"><WalletExplorerLink label={label} address={request.kind === "spot" ? request.feesWallet : request.revenueWallet} chainIds={request.kind === "perps" ? request.chainIds : undefined} /></dd></div>
         </dl>

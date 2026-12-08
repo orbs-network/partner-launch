@@ -1,16 +1,22 @@
 import type { StateStorage } from "zustand/middleware";
 
 const memoryStorage = new Map<string, string>();
-let storageAvailable = true;
+const failedWrites = new Set<string>();
+let readable = true;
 
 export const safeStorage: StateStorage = {
   getItem(key) {
     try {
-      const value = globalThis.localStorage.getItem(key);
-      storageAvailable = true;
-      return value ?? memoryStorage.get(key) ?? null;
+      const stored = globalThis.localStorage.getItem(key);
+      readable = true;
+      // A failed write is still the latest edit in this tab. Otherwise storage
+      // is authoritative, including when another tab has removed the key.
+      if (failedWrites.has(key)) return memoryStorage.get(key) ?? null;
+      if (stored === null) memoryStorage.delete(key);
+      else memoryStorage.set(key, stored);
+      return stored;
     } catch {
-      storageAvailable = false;
+      readable = false;
       return memoryStorage.get(key) ?? null;
     }
   },
@@ -18,21 +24,24 @@ export const safeStorage: StateStorage = {
     memoryStorage.set(key, value);
     try {
       globalThis.localStorage.setItem(key, value);
-      storageAvailable = true;
+      failedWrites.delete(key);
+      readable = true;
     } catch {
-      storageAvailable = false;
+      failedWrites.add(key);
     }
   },
   removeItem(key) {
     memoryStorage.delete(key);
     try {
       globalThis.localStorage.removeItem(key);
+      failedWrites.delete(key);
+      readable = true;
     } catch {
-      storageAvailable = false;
+      failedWrites.add(key);
     }
   },
 };
 
 export function getStorageAvailable(): boolean {
-  return storageAvailable;
+  return readable && !failedWrites.size;
 }

@@ -2,7 +2,7 @@ import { isStoredAffiliateId } from "../onboarding/affiliate-id";
 import { isSpotFee } from "../onboarding/spot/spot-fee";
 import { isAddress, zeroAddress } from "viem";
 import { normalizeWorkspaceEdit, type WorkspaceEdit } from "./workspace-edit";
-import { validateDexUrl } from "../../lib/dex-url";
+import { isStoredDexUrl } from "../../lib/dex-url";
 
 interface RequestBase {
   id: string;
@@ -26,6 +26,7 @@ export interface SpotRequest extends RequestBase {
 }
 export interface PerpsRequest extends RequestBase {
   kind: "perps";
+  reviewOnly?: true;
   partnerId: string;
   affiliateId?: string;
   depositTxHash?: string;
@@ -40,6 +41,10 @@ export interface PerpsRequest extends RequestBase {
 }
 export type PendingRequest = SpotRequest | PerpsRequest;
 
+export function isReviewOnlyPerps(request: PendingRequest | undefined): request is PerpsRequest & { reviewOnly: true } {
+  return request?.kind === "perps" && request.reviewOnly === true;
+}
+
 const text = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const wallet = (value: unknown): value is string => typeof value === "string" && isAddress(value) && value.toLowerCase() !== zeroAddress;
 
@@ -47,13 +52,14 @@ const wallet = (value: unknown): value is string => typeof value === "string" &&
 export function readRequest(value: unknown): PendingRequest | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
+  if (row.reviewOnly !== undefined && (row.reviewOnly !== true || row.kind !== "perps" || row.status !== "pending")) return null;
   if (!text(row.id, 220) || !text(row.appName, 80) || !text(row.savedAt, 30) ||
     !Number.isFinite(Date.parse(row.savedAt)) || (row.status !== "pending" && row.status !== "ready" && row.status !== "approved" && !(row.kind === "perps" && row.status === "created")) ||
     (row.status === "ready" && (row.kind !== "perps" || row.notification !== "telegram"))) return null;
   if (row.ownerWallets !== undefined && (!Array.isArray(row.ownerWallets) || row.ownerWallets.length > 11 || !row.ownerWallets.every(wallet))) return null;
   let pendingEdit: WorkspaceEdit | undefined;
   const savedPerpsId = row.kind === "perps" ? row.affiliateId ?? row.partnerId : undefined;
-  try { if (row.pendingEdit !== undefined && row.pendingEdit !== null) pendingEdit = normalizeWorkspaceEdit(row.pendingEdit, typeof savedPerpsId === "string" ? savedPerpsId : undefined); }
+  try { if (row.pendingEdit !== undefined && row.pendingEdit !== null) pendingEdit = normalizeWorkspaceEdit(row.pendingEdit, typeof savedPerpsId === "string" ? savedPerpsId : undefined, true); }
   catch { return null; }
   if (pendingEdit && pendingEdit.product !== row.kind) return null;
   if (row.workspaceVersion !== undefined && (!Number.isSafeInteger(row.workspaceVersion) || (row.workspaceVersion as number) < 0)) return null;
@@ -66,7 +72,7 @@ export function readRequest(value: unknown): PendingRequest | null {
     (row.integrationMode === undefined || row.integrationMode === "ui" || row.integrationMode === "existing") &&
     (row.partnerId === undefined || text(row.partnerId, 80)) &&
     (row.tradingFeeTenthsBps === undefined || isSpotFee(row.tradingFeeTenthsBps)) &&
-    (row.dexUrl === undefined || (typeof row.dexUrl === "string" && !validateDexUrl(row.dexUrl)))) return { ...base, kind: "spot", feesWallet: row.feesWallet,
+    (row.dexUrl === undefined || (typeof row.dexUrl === "string" && isStoredDexUrl(row.dexUrl)))) return { ...base, kind: "spot", feesWallet: row.feesWallet,
     ...(row.integrationMode === "ui" || row.integrationMode === "existing" ? { integrationMode: row.integrationMode } : {}),
     ...(Array.isArray(row.spotNetworks) ? { spotNetworks: row.spotNetworks.map(item => ({ id: item.id as number, name: item.name as string })) } : {}),
     ...(isSpotFee(row.tradingFeeTenthsBps) ? { tradingFeeTenthsBps: row.tradingFeeTenthsBps } : {}),
@@ -78,9 +84,13 @@ export function readRequest(value: unknown): PendingRequest | null {
     !Array.isArray(row.chainIds) || !row.chainIds.length || row.chainIds.length > 30 ||
     !row.chainIds.every(id => Number.isSafeInteger(id) && id > 0) ||
     (row.integrationMode !== undefined && row.integrationMode !== "ui" && row.integrationMode !== "api") ||
-    (row.appUrl !== undefined && (typeof row.appUrl !== "string" || !row.appUrl.trim() || !!validateDexUrl(row.appUrl))) ||
+    (row.appUrl !== undefined && (typeof row.appUrl !== "string" || !row.appUrl.trim() || !isStoredDexUrl(row.appUrl))) ||
     (row.appUrlVersion !== undefined && (!Number.isSafeInteger(row.appUrlVersion) || (row.appUrlVersion as number) < 0)) ||
     (row.extraFeePercent !== undefined && (typeof row.extraFeePercent !== "string" || !/^0\.(?:0\d{2}|100)$/.test(row.extraFeePercent)))) return null;
+  if (row.reviewOnly === true) return { id: base.id, appName: base.appName, savedAt: base.savedAt, status: "pending",
+    kind: "perps", reviewOnly: true, partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
+    ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}),
+    ...(typeof row.extraFeePercent === "string" ? { extraFeePercent: row.extraFeePercent } : {}) };
   return { ...base, kind: "perps", ...(typeof row.affiliateId === "string" ? { affiliateId: row.affiliateId } : {}), ...(typeof row.depositTxHash === "string" && typeof row.depositChainId === "number" ? { depositTxHash: row.depositTxHash, depositChainId: row.depositChainId } : {}), ...(typeof row.appUrlVersion === "number" ? { appUrlVersion: row.appUrlVersion } : {}), ...(typeof row.appUrl === "string" ? { appUrl: row.appUrl } : {}), ...(row.integrationMode === "ui" || row.integrationMode === "api" ? { integrationMode: row.integrationMode } : {}), partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}),
     ...(row.extraFeePercent === undefined ? {} : { extraFeePercent: row.extraFeePercent as string }) };

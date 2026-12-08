@@ -1,4 +1,5 @@
 import { readBoundedJson } from "./bounded-json.js";
+import { API_TIMEOUT_MS } from "../src/config/api-timeout.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
@@ -43,9 +44,9 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       data = value as Record<string, unknown>;
     }
   } catch { reply(400, { error: "Invalid request." }); return; }
-  const chainId = typeof data.chainId === "string" && /^[1-9]\d*$/.test(data.chainId) ? Number(data.chainId) : 0;
+  const chainId = typeof data.chainId === "string" && /^[1-9]\d*$/.test(data.chainId) ? Number(data.chainId) : undefined;
   const address = typeof data.address === "string" ? data.address : "";
-  if (!chainById(chainId) || !addressPattern.test(address) || !isAddress(address) || address.toLowerCase() === zeroAddress) { reply(400, { error: "Invalid wallet or network." }); return; }
+  if (((req.method === "POST" || data.chainId !== undefined) && !chainById(chainId ?? 0)) || !addressPattern.test(address) || !isAddress(address) || address.toLowerCase() === zeroAddress) { reply(400, { error: "Invalid wallet or network." }); return; }
   const headers = referralHeaders(chainId);
   try {
     if (req.method === "GET") {
@@ -53,9 +54,9 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       if (code && !isReferralCode(code)) { reply(400, { error: "Invalid Dex ID." }); return; }
       const [status, created] = await Promise.all([
         code ? referralCodeStatus(code, fetch, chainId) : undefined,
-        walletCreatedCode(chainId, address),
+        walletCreatedCode(address),
       ]);
-      if (status?.registered && status.creatorAddress) rememberReferralOwner(chainId, code, status.creatorAddress);
+      if (chainId && status?.registered && status.creatorAddress) rememberReferralOwner(chainId, code, status.creatorAddress);
       reply(200, { ...status, ...(created ? { createdCode: created } : {}) });
       return;
     }
@@ -68,6 +69,7 @@ export async function perpsReferralHandler(req: IncomingMessage, res: ServerResp
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify(body),
       redirect: "error",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
     const result: unknown = await readBoundedJson(upstream, 16_384);
     if (!upstream.ok) { reply(503, { error: "The Perps server could not enable the trading connection. Please try again." }); return; }

@@ -1,5 +1,7 @@
 import type { OnboardingDraft } from "../../state/types";
 import type { SavedSetupRequestReceipt } from "../../setup-request-receipt";
+import { LoaderCircle } from "lucide-react";
+import { ActivationStatusCard } from "../ActivationStatusCard";
 import { TradingActivationStatus } from "../TradingActivationStatus";
 import { DepositReceipt } from "../funding/DepositReceipt";
 
@@ -8,7 +10,12 @@ export function ActivationChecklist({ draft, receipt }: { draft: OnboardingDraft
   if (!receipt && !pending.length) return null;
   return (
     <div className="mt-5">
-      {receipt && <TradingActivationStatus key={receipt.partnerId} receipt={receipt} chainIds={draft.chainIds} appUrl={draft.appUrl} integrationMode={draft.integrationMode} titleId="activation-title" descriptionId="activation-description" />}
+      {receipt?.reviewOnly ? (
+        <ActivationStatusCard title={<><LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />Trading activation pending</>}
+          announcement="Trading activation pending">
+          The dPERPS team will review your setup before activating trading.
+        </ActivationStatusCard>
+      ) : receipt && <TradingActivationStatus showPendingOnLoad key={receipt.partnerId} receipt={receipt} chainIds={draft.chainIds} appUrl={draft.appUrl} integrationMode={draft.integrationMode} titleId="activation-title" descriptionId="activation-description" />}
       {pending.map(deposit => <DepositReceipt key={`${deposit.chainId}:${deposit.hash}`} deposit={deposit} />)}
     </div>
   );

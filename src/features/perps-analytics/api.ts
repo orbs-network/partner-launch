@@ -20,7 +20,6 @@ export interface PerpsAnalytics {
   updatedAt: number;
   activity: Activity;
   indexedWalletCount?: number;
-  scope?: "network";
   platform: Platform | null;
 }
 
@@ -131,7 +130,7 @@ export function parseAnalyticsResponse(value: unknown, now: number): PerpsAnalyt
   };
 }
 
-export async function fetchPerpsAnalytics(partnerId: string, chainId: number, signal?: AbortSignal, range: PerpsAnalyticsRange = "30d"): Promise<PerpsAnalytics> {
+export async function fetchPerpsAnalytics(partnerId: string, chainId: number, range: PerpsAnalyticsRange = "30d", signal?: AbortSignal): Promise<PerpsAnalytics> {
   if (!/^(?:[a-z0-9-]{1,64}|QuickSwap1)$/.test(partnerId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid analytics scope");
   const now = Date.now();
   const response = await fetch(ANALYTICS_BI_URL, {
@@ -139,7 +138,7 @@ export async function fetchPerpsAnalytics(partnerId: string, chainId: number, si
     headers: { "Content-Type": "application/json" },
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    signal: withTimeout(signal),
+    signal: withTimeout(signal, 20_000),
     body: JSON.stringify(buildAnalyticsQuery(partnerId, chainId, now, range)),
   });
   if (!response.ok) throw new Error("Analytics service is unavailable");

@@ -34,7 +34,7 @@ export function WizardIntro({ id, title, intro, headingRef }: {
         <span className={`flex shrink-0 items-center justify-center ${review ? "size-9 rounded-xl" : "size-[46px] rounded-2xl max-[720px]:size-10 max-[720px]:rounded-[14px]"} ${id === "welcome" ? "bg-(--friendly-mint-bg) text-(--friendly-mint)" : "bg-(--primary-soft) text-(--link)"}`} aria-hidden="true"><Icon size={23} strokeWidth={1.7} className="max-[720px]:size-[21px]" /></span>
         <h1 className={`leading-[1.25] font-semibold tracking-[-0.8px] focus:outline-none ${review ? "text-[26px] max-[720px]:text-2xl" : "text-[31px] tracking-[-1px] max-[720px]:text-[28px] max-[720px]:tracking-[-0.8px] max-[370px]:text-[26px]"}`} ref={headingRef} tabIndex={-1}>{title}</h1>
       </div>
-      {description && <p className="mt-3 max-w-[490px] text-[15px] leading-[1.7] text-pretty text-(--muted) max-[720px]:mt-[11px] max-[720px]:text-[14px]">{description}</p>}
+      {description && <p className={`mt-3 ${id === "revenue" ? "" : "max-w-[490px]"} text-[15px] leading-[1.7] text-pretty text-(--muted) max-[720px]:mt-[11px] max-[720px]:text-[14px]`}>{description}</p>}
     </div>
   );
 }

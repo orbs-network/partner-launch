@@ -2,7 +2,7 @@ import type { PartnerAnalyticsStats } from "../reference";
 import { MetricSummary, type SummaryMetric } from "./MetricSummary";
 
 const accountMetrics: readonly SummaryMetric[] = [
-  { key: "volume", label: "24h executed volume", format: "currency" },
+  { key: "volume", label: "24h total volume", format: "currency" },
   { key: "feeRevenue", label: "Cumulative fees", format: "currency" },
   { key: "balance", label: "Account balance", format: "currency" },
   { key: "upnl", label: "Unrealized PNL", format: "currency" },
@@ -22,7 +22,7 @@ const platformMetrics: readonly SummaryMetric[] = [
 
 export function AnalyticsLive({ stats }: { stats: PartnerAnalyticsStats }) {
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <MetricSummary title="Live account metrics" totals={stats.totals} metrics={accountMetrics} />
       <MetricSummary title="Live platform state" totals={stats.totals} metrics={platformMetrics} />
     </div>

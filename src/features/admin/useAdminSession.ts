@@ -1,50 +1,32 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAccount, useConfig } from "wagmi";
-import { getAccount, signMessage, watchAccount } from "wagmi/actions";
-import { fetchRead } from "@/lib/fetch-read";
-import { useMountedRef } from "@/hooks/useMountedRef";
-import { adminSignInMessage, type AdminProof } from "./admin-proof";
-import { clearAdminProof, readAdminProof, saveAdminProof } from "./admin-proof-storage";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-async function checkSession(address: string, proof?: AdminProof, signal?: AbortSignal) {
-  const response = await fetchRead("/api/admin-requests", { method: "POST", headers: { "Content-Type": "application/json" }, signal,
-    body: JSON.stringify({ action: "session", address, proof: proof ?? readAdminProof(address) }) }, fetch, true);
-  if (response.status === 401) return false;
-  if (!response.ok) throw new Error("Admin access is unavailable. Try again.");
-  return true;
+type Session = { email: string } | { email: null; nonce: string };
+export const adminSessionKey = ["google-admin-session"] as const;
+
+async function sessionRequest(action: "session" | "login" | "logout", credential?: string) {
+  const response = await fetch("/api/admin-requests", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, credential }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "Admin sign-in is unavailable. Try again.");
+  return body;
 }
-
 export function useAdminSession() {
-  const account = useAccount();
-  const config = useConfig();
   const client = useQueryClient();
-  const mounted = useMountedRef();
-  const signing = useRef(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [signInError, setSignInError] = useState("");
-  const address = account.isConnected ? account.address : undefined;
-  const queryKey = ["admin-session", address?.toLowerCase()] as const;
-  const query = useQuery({ queryKey, enabled: !!address, retry: false, queryFn: ({ signal }) => checkSession(address!, undefined, signal) });
-  useEffect(() => watchAccount(config, { onChange(next, prior) {
-    if ((prior.address && prior.address.toLowerCase() !== next.address?.toLowerCase()) || (prior.isConnected && !next.isConnected)) clearAdminProof();
-  } }), [config]);
-  async function signIn() {
-    if (!address || signing.current) return;
-    signing.current = true; setSigningIn(true); setSignInError("");
-    try {
-      const details = { address, origin: window.location.origin, issuedAt: new Date().toISOString(), nonce: crypto.randomUUID() };
-      const signature = await signMessage(config, { account: address, message: adminSignInMessage(details) });
-      const proof = { ...details, signature };
-      if (!mounted.current || getAccount(config).address?.toLowerCase() !== address.toLowerCase()) return;
-      if (!await checkSession(address, proof)) throw new Error("This wallet is not authorized for admin access.");
-      if (!mounted.current || getAccount(config).address?.toLowerCase() !== address.toLowerCase()) return;
-      saveAdminProof(proof); client.setQueryData(queryKey, true);
-    } catch (cause) {
-      if (mounted.current && cause instanceof Error && !/reject|denied|cancel/i.test(cause.message)) setSignInError(cause.message.split("\n")[0]);
-    } finally { signing.current = false; if (mounted.current) setSigningIn(false); }
-  }
-  return { connected: !!address, needsSignIn: !!address && query.data === false, signIn, signingIn,
-    loading: !!address && query.isPending, error: signInError || query.error?.message || "",
-    retry: () => { setSignInError(""); void query.refetch(); } };
+  const session = useQuery<Session>({
+    queryKey: adminSessionKey, queryFn: () => sessionRequest("session"), enabled: false, retry: false, gcTime: 0,
+  });
+  const auth = useMutation({
+    mutationFn: (credential: string | null) => credential ? sessionRequest("login", credential) : sessionRequest("logout"),
+    onSuccess: async (result, credential) => {
+      await client.cancelQueries({ queryKey: adminSessionKey });
+      client.removeQueries({ queryKey: ["admin-workspaces"] });
+      if (credential) client.setQueryData<Session>(adminSessionKey, { email: result.email });
+      else await client.resetQueries({ queryKey: adminSessionKey });
+    },
+    onError: () => { void session.refetch(); },
+    retry: false,
+  });
+  return { session, auth };
 }

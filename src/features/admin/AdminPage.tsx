@@ -1,22 +1,57 @@
-import { useConnectModal } from "@rainbow-me/rainbowkit";
-import { ArrowLeft } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
 import { Button } from "@/components/ui/button";
-import { navigateWithinApp } from "@/hooks/useSearchLocation";
-import { AdminDexChanges } from "./AdminDexChanges";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ADMIN_GOOGLE_DOMAIN } from "@/config/admin-google";
+import { AdminWorkspaceDetails } from "./AdminWorkspaceDetails";
+import { AdminWorkspaces } from "./AdminWorkspaces";
+import { GoogleAdminButton } from "./GoogleAdminButton";
 import { useAdminSession } from "./useAdminSession";
 
-export function AdminPage() {
-  const { openConnectModal } = useConnectModal();
-  const { connected, needsSignIn, signIn, signingIn, loading, error, retry } = useAdminSession();
-  return <AppLayout hideDisconnectedWallet homeDisabled={signingIn}><main id="main" className="mx-auto w-[min(900px,calc(100%-40px))] flex-1 py-10 max-[720px]:w-[calc(100%-24px)] max-[720px]:py-6">
-    <a href="/" onClick={navigateWithinApp} className="inline-flex min-h-11 items-center gap-2 text-sm text-(--link) hover:underline"><ArrowLeft size={16} aria-hidden="true" /> Back to setup</a>
-    <h1 className="mt-4 text-3xl font-semibold tracking-tight">Admin</h1>
-    <p className="mt-2 text-sm text-(--muted)">Sign in with an authorized wallet to manage DEX changes.</p>
-    {error ? <div role="alert" className="mt-4 rounded-xl border border-(--warning-border) bg-(--warning-bg) p-3 text-sm text-(--warning-text)">{error} <Button type="button" variant="ghost" size="sm" onClick={retry} className="min-h-11">Try again</Button></div> : null}
-    {!connected ? <Button type="button" className="mt-6" disabled={!openConnectModal} onClick={openConnectModal}>Connect admin wallet</Button>
-      : needsSignIn ? <Button type="button" className="mt-6" disabled={signingIn} onClick={() => void signIn()}>{signingIn ? "Check your wallet…" : "Sign in as admin"}</Button>
-      : loading ? <div className="mt-6"><ContentSkeleton label="Loading admin access" /></div> : !error ? <AdminDexChanges /> : null}
-  </main></AppLayout>;
+export function AdminPage({ workspaceId }: { workspaceId?: string }) {
+  const { session, auth } = useAdminSession();
+  const current = session.isError ? undefined : session.data;
+
+  return (
+    <AppLayout showWallet={false}>
+      <main id="main" className="mx-auto flex w-full max-w-[1248px] flex-1 flex-col px-4 py-5 md:px-6 md:py-8">
+        {current?.email ? (
+          <>
+            <header className="mt-5 flex flex-wrap items-center justify-between gap-4 border-b border-(--edge) pb-6">
+              <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Partner admin</h1>
+              <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm text-(--muted)">
+                <span className="[overflow-wrap:anywhere]">{current.email}</span>
+                <Button size="sm" variant="secondary" className="min-h-11 rounded-xl" disabled={auth.isPending} onClick={() => auth.mutate(null)}>Sign out</Button>
+              </div>
+            </header>
+            {auth.error && <p role="alert" className="mt-4 text-sm text-(--error-text)">{auth.error.message}</p>}
+            {auth.isPending ? <div className="mt-6"><ContentSkeleton label="Signing out" /></div> : workspaceId ? <AdminWorkspaceDetails key={workspaceId} id={workspaceId} email={current.email} /> : <AdminWorkspaces key={current.email} email={current.email} />}
+          </>
+        ) : (
+          <div className="grid flex-1 place-items-center py-8">
+            <section aria-labelledby="admin-title" className="grid w-full max-w-[480px] justify-items-center rounded-[28px] border border-(--panel-border) bg-(--surface) px-6 py-10 text-center shadow-[0_12px_48px_var(--card-shadow)] sm:px-12 sm:py-12">
+              <div className="mb-5 grid size-14 place-items-center rounded-[18px] bg-(--primary-soft) text-(--link)">
+                <ShieldCheck size={28} strokeWidth={1.65} aria-hidden="true" />
+              </div>
+              <h1 id="admin-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">Partner admin</h1>
+              <p className="mt-3 max-w-xs text-pretty text-[15px] leading-relaxed text-(--secondary-text)">
+                Sign in with your @{ADMIN_GOOGLE_DOMAIN} Google Workspace account to manage partner workspaces.
+              </p>
+              <div className="mt-7 grid w-full justify-items-center gap-3">
+                {session.isError ? <>
+                  <p role="alert" className="text-sm text-(--error-text)">{session.error.message}</p>
+                  <Button onClick={() => void session.refetch()}>Try again</Button>
+                </> : session.isFetching || auth.isPending ? (
+                  <div role="status" aria-label="Checking admin access" aria-busy="true"><Skeleton className="h-[51px] w-52 rounded-[19px]" /></div>
+                ) : current?.email === null ? <GoogleAdminButton nonce={current.nonce} onCredential={auth.mutate} />
+                  : <Button type="button" onClick={() => void session.refetch()}>Continue to admin</Button>}
+                {auth.error && <p role="alert" className="text-sm text-(--error-text)">{auth.error.message}</p>}
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </AppLayout>
+  );
 }

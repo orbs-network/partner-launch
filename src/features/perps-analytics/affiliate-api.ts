@@ -3,7 +3,7 @@ import { validateAffiliateId } from "../onboarding/affiliate-id";
 import { readRecordedFees } from "./trading-fees";
 import type { HistoryPoint } from "./history";
 import type { Activity } from "./analytics-details";
-import { fetchPerpsAnalytics, parseAnalyticsResponse, type PerpsAnalytics } from "./api";
+import type { PerpsAnalytics } from "./api";
 import type { PerpsAnalyticsRange } from "./range";
 
 function record(value: unknown): Record<string, unknown> {
@@ -43,6 +43,13 @@ function validateActivity(value: unknown): Activity {
     }
     return nonnegative(point.timestamp) && Number.isSafeInteger(point.timestamp) && Number.isFinite(new Date(point.timestamp).getTime()) && nonnegative(point.value) && (point.trades === undefined || (nonnegative(point.trades) && Number.isSafeInteger(point.trades)));
   })) throw new Error("Invalid volume intervals");
+  if (activity.tradeMarkets !== undefined && (!Array.isArray(activity.tradeMarkets) || activity.tradeMarkets.length > 5 ||
+    !activity.tradeMarkets.every(entry => {
+      const market = record(entry);
+      return typeof market.symbol === "string" && !!market.symbol && Array.isArray(market.intervals) && market.intervals.length <= 366 &&
+        market.intervals.every(entry => { const point = record(entry); return nonnegative(point.timestamp) && Number.isSafeInteger(point.timestamp) &&
+          nonnegative(point.trades) && Number.isSafeInteger(point.trades); });
+    }))) throw new Error("Invalid trade market intervals");
   if (activity.flows !== undefined && (!Array.isArray(activity.flows) || activity.flows.length > 366 || !activity.flows.every(value => {
     const point = record(value);
     return nonnegative(point.timestamp) && Number.isSafeInteger(point.timestamp) && Number.isFinite(new Date(point.timestamp).getTime()) && typeof point.value === "number" && Number.isFinite(point.value);
@@ -50,40 +57,25 @@ function validateActivity(value: unknown): Activity {
   return { ...activity, intervals } as Activity;
 }
 
-async function readAffiliateAnalytics(params: URLSearchParams, signal?: AbortSignal) {
-  const response = await fetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: withTimeout(signal) });
-  if (response.status >= 500 || response.status === 408 || response.status === 429) return undefined;
-  if (!response.ok) throw new Error("Affiliate analytics is unavailable");
-  return record(await response.json());
-}
-
 async function loadAffiliateData(affiliateId: string, chainId: number, range: PerpsAnalyticsRange, signal?: AbortSignal, metric?: "open-interest") {
   if (validateAffiliateId(affiliateId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid affiliate analytics scope");
   const params = new URLSearchParams({ affiliateId, chainId: String(chainId), range });
   if (metric) params.set("metric", metric);
-  let data: Record<string, unknown> | undefined;
-  try { data = await readAffiliateAnalytics(params, signal); }
-  catch (error) {
-    if (signal?.aborted || !(error instanceof Error) || (error.name !== "TimeoutError" && !(error instanceof TypeError))) throw error;
-  }
-  // The public network index remains reachable independently of the portal and Perps APIs.
-  if (!data) return { network: { ...await fetchPerpsAnalytics("global", chainId, signal, range), scope: "network" as const } };
-  if (data.affiliateId !== affiliateId || data.chainId !== chainId || data.range !== range || !Number.isSafeInteger(data.updatedAt) || Number(data.updatedAt) <= 0) throw new Error("Invalid analytics scope");
-  if (data.scope === "network") {
-    if (data.partnerId !== "global") throw new Error("Invalid network analytics scope");
-    return { network: { ...parseAnalyticsResponse(data.network, Number(data.updatedAt)), scope: "network" as const } };
-  }
+  const response = await fetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: withTimeout(signal, 20_000) });
+  if (!response.ok) throw new Error("DEX analytics is temporarily unavailable.");
+  const data = record(await response.json());
+  if (data.scope !== "affiliate" || data.affiliateId !== affiliateId || data.chainId !== chainId || data.range !== range ||
+      !Number.isSafeInteger(data.updatedAt) || Number(data.updatedAt) <= 0) throw new Error("Invalid DEX analytics scope");
   const indexedCount = data.indexedWalletCount;
   if (indexedCount === undefined ? !nonnegative(data.referralCount) || !Number.isSafeInteger(data.referralCount) :
     data.referralCount !== null || !nonnegative(indexedCount) || !Number.isSafeInteger(indexedCount) || indexedCount > 1000) throw new Error("Invalid analytics response");
   return { data, coverage: typeof indexedCount === "number" ? { indexedWalletCount: indexedCount } : {} };
 }
 
-export type InterestMetrics = Pick<PerpsAnalytics, "interestHistory" | "scope" | "openInterest" | "updatedAt" | "snapshotAt" | "indexedWalletCount"> & { openInterest24hAgo?: number | null };
+export type InterestMetrics = Pick<PerpsAnalytics, "interestHistory" | "openInterest" | "updatedAt" | "snapshotAt" | "indexedWalletCount"> & { openInterest24hAgo?: number | null };
 
 export async function fetchAffiliateInterest(affiliateId: string, chainId: number, range: PerpsAnalyticsRange, signal?: AbortSignal): Promise<InterestMetrics> {
   const result = await loadAffiliateData(affiliateId, chainId, range, signal, "open-interest");
-  if (result.network) return result.network;
   const openInterest24hAgo = nonnegative(result.data.openInterest24hAgo) ? result.data.openInterest24hAgo : null;
   return { ...result.coverage, openInterest24hAgo, interestHistory: readInterestHistory(result.data.interestHistory),
     updatedAt: Number(result.data.updatedAt), openInterest: null, snapshotAt: null };
@@ -91,7 +83,6 @@ export async function fetchAffiliateInterest(affiliateId: string, chainId: numbe
 
 export async function fetchAffiliateAnalytics(affiliateId: string, chainId: number, range: PerpsAnalyticsRange, signal?: AbortSignal): Promise<PerpsAnalytics> {
   const result = await loadAffiliateData(affiliateId, chainId, range, signal);
-  if (result.network) return result.network;
   const { data, coverage } = result;
   const base = { ...coverage, interestHistory: [], platform: null, snapshotAt: null, openInterest: null, firstTradeAt: null, updatedAt: Number(data.updatedAt) };
   if (data.activity === null) throw new Error(Number(data.referralCount) > 1000 ? "Trading activity is not available for more than 1,000 linked wallets." : "Affiliate trading activity is temporarily unavailable.");

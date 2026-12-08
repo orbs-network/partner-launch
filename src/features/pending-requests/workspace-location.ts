@@ -1,5 +1,13 @@
 import { generateSpotAppId } from "../onboarding/spot/app-id";
-import type { PendingRequest } from "./request-record";
+import { isReviewOnlyPerps, type PendingRequest } from "./request-record";
+
+export function openWorkspaces(id?: string, product?: "perps" | "spot") {
+  const href = id && product ? `/workspaces?${new URLSearchParams({ id, product })}` : "/workspaces";
+  if (window.location.pathname + window.location.search === href) return;
+  const mode = window.history.state?.portalLaunch ? "replaceState" : "pushState";
+  window.history[mode](window.location.pathname === "/workspaces" ? window.history.state : { portalFromSetup: true }, "", href);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
 
 export function workspacePartnerId(request: PendingRequest): string {
   return request.kind === "spot" ? request.partnerId ?? generateSpotAppId(request.appName) : request.affiliateId ?? request.partnerId;
@@ -7,7 +15,7 @@ export function workspacePartnerId(request: PendingRequest): string {
 
 export function workspaceHref(request: PendingRequest, search?: string): string {
   const params = new URLSearchParams(search);
-  params.set("id", workspacePartnerId(request));
+  params.set("id", isReviewOnlyPerps(request) ? request.id : workspacePartnerId(request));
   params.set("product", request.kind);
   return `/workspaces?${params}`;
 }
@@ -16,5 +24,5 @@ export function workspaceHref(request: PendingRequest, search?: string): string 
 export function findWorkspace(requests: PendingRequest[], id: string | null, product: string | null): PendingRequest | undefined {
   if (!id) return undefined;
   return requests.find(request => request.id === id) ?? requests.find(request =>
-    (!product || request.kind === product) && (request.kind === "spot" ? workspacePartnerId(request) === id : workspacePartnerId(request).toLowerCase() === id.toLowerCase()));
+    !isReviewOnlyPerps(request) && (!product || request.kind === product) && (request.kind === "spot" ? workspacePartnerId(request) === id : workspacePartnerId(request).toLowerCase() === id.toLowerCase()));
 }

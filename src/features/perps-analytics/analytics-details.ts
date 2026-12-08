@@ -6,6 +6,7 @@ export type Activity = {
   volume: number; trades: number; traders: number; average: number | null;
   deposits: number; withdrawals: number; liquidations: number;
   intervals: { timestamp: number; value: number; trades?: number; fees?: RecordedFees }[];
+  tradeMarkets?: { symbol: string; intervals: { timestamp: number; trades: number }[] }[];
   flows?: { timestamp: number; value: number }[];
   markets: { symbol: string; volume: number; trades: number; traders: number; intervals?: { timestamp: number; value: number }[] }[];
 };
@@ -37,7 +38,14 @@ export function parseActivity(value: unknown): Activity {
     const intervals = intervalBuckets(market.intervals).map(({ bucket, timestamp }) => ({ timestamp, value: bucketDollars(bucket) }));
     return { symbol: market.key, intervals, volume: bucketDollars(market), trades: count(market.doc_count), traders: count(object(market.users).value) };
   });
-  return { volume, intervals, flows, trades: tradeCount, traders: count(object(trades.users).value), average: tradeCount ? volume / tradeCount : null,
+  const ranked = trades.tradeMarkets == null ? undefined : object(trades.tradeMarkets);
+  if (ranked && !Array.isArray(ranked.buckets)) throw new Error("Invalid trade market counts");
+  const tradeMarkets = ranked?.doc_count_error_upper_bound === 0 && Array.isArray(ranked.buckets) ? ranked.buckets.map(entry => {
+    const market = object(entry);
+    if (typeof market.key !== "string" || !market.key) throw new Error("Invalid trade market");
+    return { symbol: market.key, intervals: intervalBuckets(market.intervals).map(({ bucket, timestamp }) => ({ timestamp, trades: count(bucket.doc_count) })) };
+  }) : undefined;
+  return { volume, intervals, flows, tradeMarkets, trades: tradeCount, traders: count(object(trades.users).value), average: tradeCount ? volume / tradeCount : null,
     deposits: bucketDollars(period.deposits), withdrawals: bucketDollars(period.withdrawals), liquidations: count(object(period.liquidations).doc_count), markets };
 }
 

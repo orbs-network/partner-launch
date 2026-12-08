@@ -4,11 +4,11 @@ import { validateDexName } from "../onboarding/dex-identity";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
 import type { SpotRequest } from "./request-record";
 
-export function useSpotConfigStatus(request: SpotRequest | undefined) {
+export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification"> | undefined, enabled = true) {
   const eligible = !!request && request.notification === "telegram" && !validateDexName(request.appName);
   const query = useQuery({
     queryKey: ["spot-config-status"],
-    enabled: eligible,
+    enabled: enabled && eligible,
     queryFn: async ({ signal }) => {
       const response = await fetch("/api/spot-config-status", { signal: withTimeout(signal), cache: "no-store" });
       if (!response.ok) throw new Error("Spot configuration unavailable");

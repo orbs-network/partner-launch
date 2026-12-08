@@ -1,14 +1,17 @@
-import { useRef } from "react";
-import { ArrowLeft, CircleCheck, LoaderCircle } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ArrowLeft } from "lucide-react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import type { DepositCheck } from "../hooks/usePerpsFundingRequirement";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
+import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
+import { CreatePerpsWorkspaceDialog } from "../components/CreatePerpsWorkspaceDialog";
+import { RecoverDepositDialog } from "../components/RecoverDepositDialog";
+import { DepositedBadge } from "../components/DepositedBadge";
 import { DepositSummary } from "../components/DepositSummary";
 import { SetupSummary } from "../components/SetupSummary";
-import { DexIdSigningSummary } from "../components/DexIdSigningSummary";
 import { DepositProgressDialog } from "../components/DepositProgressDialog";
 import { usePerpsDepositStep } from "../hooks/usePerpsDepositStep";
 import { useSetupSubmission } from "../hooks/useSetupSubmission";
@@ -29,7 +32,11 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
   const { chainIds } = draft;
   const chainId = chainIds.length === 1 ? chainIds[0] : null;
   const deposit = usePerpsDepositStep(onBusyChange);
-  const setup = useSetupSubmission({ onSubmittingChange, onComplete });
+  const [createOpen, setCreateOpen] = useState(false);
+  const setup = useSetupSubmission({ confirmedHash: check.confirmedHash, onSubmittingChange, onComplete: () => {
+    setCreateOpen(false);
+    onComplete();
+  } });
   const { isConnected, address, isConnecting, isReconnecting } = useAccount();
   const { loading: checkingWorkspaces, canCreateWorkspace } = useWalletRequests();
 
@@ -37,52 +44,60 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
   const needsWallet = !isConnected || !address;
   const restoringWallet = isConnecting || isReconnecting;
   const loadingData = restoringWallet || checkingWorkspaces || (!needsWallet && check.checking);
+  const verificationToastId = useId();
+  const { verificationFailed, retrying, retry } = check;
+  useEffect(() => {
+    if (needsWallet || !verificationFailed || retrying) return;
+    toast.error("Couldn’t verify your deposit.", {
+      id: verificationToastId, duration: Infinity, action: { label: "Retry", onClick: retry },
+    });
+    return () => { toast.dismiss(verificationToastId); };
+  }, [address, chainId, needsWallet, verificationFailed, retrying, retry, verificationToastId]);
   const controlsDisabled = disabled || deposit.busy || setup.busy;
   const { canReopen } = deposit.progress;
-  const issue = setup.affiliateError?.message;
+  const createDisabled = !check.confirmedHash || controlsDisabled || loadingData || needsWallet;
+  function handleCreateWorkspace() {
+    if (setup.phase) { setCreateOpen(true); return; }
+    if (createDisabled) return;
+    setCreateOpen(true);
+    setup.save();
+  }
   function handleDeposit() {
     if (canReopen) { deposit.progress.reopen(); return; }
     if (controlsDisabled || loadingData) return;
     if (needsWallet) { openConnectModal?.(); return; }
-    if (!check.met) void deposit.deposit();
+    if (verificationFailed) { retry(); return; }
+    if (check.requiresDeposit) void deposit.deposit();
   }
   const depositLabel = canReopen ? "View deposit progress" : needsWallet ? "Connect wallet" :
-    check.canRecover ? "Recover deposit" : "Deposit";
-
-  const showDepositStatus = !needsWallet && !loadingData && !deposit.busy && !check.canRecover;
-  const depositMessage = check.hasDeposited ? "Your deposit has been confirmed" :
-    check.requiresDeposit ? "Complete your deposit to continue" : undefined;
+    verificationFailed ? "Retry deposit check" : check.verificationPending ? "Verifying deposit…" : "Deposit";
 
   const confirming = deposit.busy && deposit.progress.progress?.step === "deposit-confirm";
-  if (confirming || (loadingData && !deposit.busy && !setup.busy)) {
-    return <div role="status" aria-busy="true" aria-label={confirming ? "Confirming your deposit" : "Checking deposit requirement"} className="grid gap-4">
-      <Skeleton className="h-32 w-full rounded-[20px]" />
-      <Skeleton className="h-24 w-full rounded-[20px]" />
-      <Skeleton className="h-12 w-full rounded-2xl" />
-    </div>;
-  }
+  const verifying = confirming || check.verificationPending;
+  const depositMessage = needsWallet || verificationFailed ? undefined :
+    check.confirmedHash ? "Your deposit has been confirmed" :
+    verifying ? "Waiting for your deposit to be confirmed." :
+    check.invalidDeposit ? "The transaction did not complete this deposit. You can try again." :
+    check.requiresDeposit ? "Complete your deposit to continue" : undefined;
+
   return (
     <>
       <div className="grid gap-4">
         <DepositSummary chainId={chainId}>
-          {check.met ? (
-            <p role="status" className="ml-auto flex items-center gap-1.5 rounded-full bg-(--friendly-mint-bg) px-3 py-1.5 text-[13px] font-medium text-(--friendly-mint)">
-              <CircleCheck size={20} className="shrink-0" aria-hidden="true" />
-              Deposited
-            </p>
+          {check.confirmedHash ? (
+            <DepositedBadge />
+          ) : check.missingHash && address && chainId ? (
+            <RecoverDepositDialog key={chainId + address} chainId={chainId} payer={address} disabled={controlsDisabled} onRecover={retry} />
           ) : (
             <Button ref={depositRef} type="button" className="ml-auto" onClick={handleDeposit}
-              disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet && !openConnectModal))}>
+              disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.requiresDeposit && (!verificationFailed || retrying)))}>
               {depositLabel}
             </Button>
           )}
         </DepositSummary>
-        {needsDexId && address && chainId !== null
-          ? <DexIdSigningSummary address={address} chainId={chainId} />
-          : <SetupSummary draft={draft} label="Workspace details to submit" showNetwork={false} />}
+        {!needsDexId && <SetupSummary draft={draft} label="Workspace details to submit" showNetwork={false} showUrl={false} />}
       </div>
-      <DepositProgressDialog progress={setup.depositProgress ?? deposit.progress.progress} open={setup.progressOpen || deposit.progress.open} onClose={setup.depositProgress ? setup.closeProgress : deposit.progress.close} returnFocusRef={check.met ? actionRef : depositRef} chainId={chainId} />
-      {issue && <p role="alert" className="mt-3 text-sm text-(--danger)">{issue} Go back to Review to check your Dex ID.</p>}
+      <DepositProgressDialog transferAmount={PERPS_DEPOSIT_AMOUNT} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.confirmedHash ? actionRef : depositRef} chainId={chainId} />
       <div className="mt-5 flex items-start gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button
@@ -96,21 +111,20 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
             Back
           </Button>
         ) : null}
-        {canCreateWorkspace && <Button
-          ref={actionRef}
-          type="button"
-          className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
-          onClick={() => setup.save(useOnboardingStore.getState().affiliateSource === "wallet")}
-          disabled={!check.met || controlsDisabled || loadingData || needsWallet}
-          aria-describedby={showDepositStatus && depositMessage ? "workspace-deposit-status" : undefined}
-          aria-busy={setup.busy}
-        >
-          Create workspace
-          {setup.busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
-        </Button>}
+        {(canCreateWorkspace("perps") || setup.phase) && (
+          <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
+            className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
+            aria-haspopup="dialog" aria-describedby={depositMessage ? "workspace-deposit-status" : undefined}>
+            {setup.phase ? "View workspace progress" : "Create workspace"}
+          </Button>
+        )}
       </div>
-      {showDepositStatus && depositMessage && (
-        <p id="workspace-deposit-status" className="pt-4 text-center text-[13px] leading-normal text-(--muted)">{depositMessage}</p>
+      <CreatePerpsWorkspaceDialog phase={setup.phase} open={createOpen} onClose={() => {
+        setCreateOpen(false);
+        setup.showProgressToast();
+      }} returnFocusRef={actionRef} />
+      {depositMessage && (
+        <p role="status" id="workspace-deposit-status" className="pt-4 text-center text-[13px] leading-normal text-(--muted)">{depositMessage}</p>
       )}
       <span role="status" className="sr-only">{setup.phase || (deposit.busy ? deposit.phase || "Checking deposit." : loadingData ? "Loading deposit details." : "")}</span>
     </>

@@ -50,6 +50,9 @@ export function activityQuery(now: number, range: PerpsAnalyticsRange) {
           date_histogram: intervalHistogram(now, range),
           aggs: { amount: { sum: { field: "positionUsdMicros" } }, fees: { stats: { field: "feeMicros" } } },
         },
+        tradeMarkets: { terms: { field: "symbol.keyword", size: 5, show_term_doc_count_error: true }, aggs: {
+          intervals: { date_histogram: intervalHistogram(now, range) },
+        } },
         markets: { terms: { field: "symbol.keyword", order: { amount: "desc" }, size: 5 }, aggs: {
           intervals: { date_histogram: intervalHistogram(now, range), aggs: { amount: { sum: { field: "positionUsdMicros" } } } },
           amount: { sum: { field: "positionUsdMicros" } },

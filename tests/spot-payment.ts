@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type TransactionReceipt } from "viem";
 import type { PoolClient } from "pg";
-import { matchingFeeLog } from "../server/spot-fee-chain";
+import { feeRecipient, matchingFeeLog } from "../server/spot-fee-chain";
 import { claimSpotFee, PaymentRequired, submissionToken } from "../server/spot-fee-claim";
 import { FUNDING_TOKEN_ADDRESS } from "../src/config/funding";
 
 const owner = "0x1234567890123456789012345678901234567890" as Address;
-const recipient = "0xa256c6eDdE61e66A113334315caC9C2C8a5ac668" as Address;
+const recipient = "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1" as Address;
 const other = "0x1111111111111111111111111111111111111111" as Address;
+delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
+assert.equal(feeRecipient(), recipient);
 const expected = { owner_wallet: owner.toLowerCase(), recipient: recipient.toLowerCase(), first_block: "100", amount_raw: "100000" };
 function receipt(from: Address, to: Address, amount: bigint, token = FUNDING_TOKEN_ADDRESS, block = 101n, status = "success") {
   return { status, blockNumber: block, logs: [{ address: token, topics: encodeEventTopics({ abi: erc20Abi, eventName: "Transfer", args: { from, to } }),
@@ -42,13 +44,13 @@ process.env.SPOT_TELEGRAM_CHAT_ID = "123";
 const commands: string[] = [];
 const transaction = { query: async (sql: string) => {
   commands.push(sql);
-  if (sql.startsWith("INSERT INTO portal_setup_requests")) return { rowCount: 1, rows: [{ delivered_at: null }] };
-  if (sql.startsWith("UPDATE portal_partner_payments")) return { rowCount: 0, rows: [] };
+  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: null }] };
+  if (sql.startsWith("UPDATE spot_deposits")) return { rowCount: 0, rows: [] };
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
 const database = { connect: async () => transaction } as unknown as import("pg").Pool;
 const request = { method: "POST", url: "/api/spot-submit", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json" },
-  socket: { remoteAddress: "127.0.0.1" }, body: { appName: "Sample Dex", feesWallet: owner, ownerWallet: owner, integrationMode: "existing",
+  socket: { remoteAddress: "127.0.0.1" }, body: { appName: "Sample Dex", feesWallet: owner, ownerWallet: owner, integrationMode: "existing", dexUrl: "https://example.org/dex?a=1&b=2",
     tradingFeePercent: "0", policyAccepted: true, policyVersion: "2026-05-27", requestId: id, accessToken: record.accessToken } } as unknown as import("node:http").IncomingMessage;
 let status = 0, responseBody = "", deliveries = 0;
 const response = { setHeader: () => {}, writeHead: (value: number) => { status = value; return response; }, end: (body: string) => { responseBody = body; return response; } } as unknown as import("node:http").ServerResponse;
@@ -64,19 +66,28 @@ console.log("Unverified Spot payments cannot submit or notify the team.");
 const confirmedCommands: string[] = [];
 const confirmedTransaction = { query: async (sql: string) => {
   confirmedCommands.push(sql);
-  if (sql.startsWith("INSERT INTO portal_setup_requests")) return { rowCount: 1, rows: [{ delivered_at: null }] };
-  if (sql.startsWith("UPDATE portal_partner_payments")) return { rowCount: 1, rows: [{ id }] };
-  if (sql.startsWith("UPDATE portal_setup_requests SET delivered_at")) return { rowCount: 1, rows: [{ delivered_at: new Date("2026-12-03T00:00:00Z") }] };
+  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: null }] };
+  if (sql.startsWith("UPDATE spot_deposits")) return { rowCount: 1, rows: [{ id }] };
+  if (sql.startsWith("UPDATE workspaces SET delivered_at")) return { rowCount: 1, rows: [{ delivered_at: new Date("2026-12-03T00:00:00Z") }] };
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
 const confirmedDatabase = { connect: async () => confirmedTransaction } as unknown as import("pg").Pool;
 status = 0; responseBody = ""; deliveries = 0;
-globalThis.fetch = async () => { deliveries++; return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 }); };
+globalThis.fetch = async (_url, init) => {
+  deliveries++;
+  const payload = JSON.parse(String(init?.body));
+  assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "Open workspace", url: `https://launch.orbs.network/admin/workspaces/${id}` }]]);
+  assert.equal(payload.parse_mode, "HTML");
+  assert.match(payload.text, /<b>Sample Dex · Spot workspace request<\/b>/);
+  assert.ok(payload.text.includes('<a href="https://example.org/dex?a=1&amp;b=2">example.org</a>'));
+  assert.ok(payload.text.includes(`Fees wallet: <code>${owner}</code>`));
+  return Response.json({ ok: true, result: { message_id: 1 } });
+};
 try { await spotSubmitHandler(request, response, confirmedDatabase); } finally { globalThis.fetch = oldFetch; }
 assert.equal(status, 200);
 assert.equal(deliveries, 1);
 assert.ok(confirmedCommands.includes("COMMIT"));
-assert.ok(confirmedCommands.findIndex(sql => sql.startsWith("UPDATE portal_partner_payments")) < confirmedCommands.findIndex(sql => sql.startsWith("UPDATE portal_setup_requests SET delivered_at")));
+assert.ok(confirmedCommands.findIndex(sql => sql.startsWith("UPDATE spot_deposits")) < confirmedCommands.findIndex(sql => sql.startsWith("UPDATE workspaces SET delivered_at")));
 console.log("Verified Spot payments are claimed before acknowledged delivery.");
 
 confirmedCommands.length = 0; status = 0; deliveries = 0;
@@ -87,3 +98,5 @@ assert.equal(deliveries, 1);
 assert.ok(confirmedCommands.includes("ROLLBACK"));
 assert.ok(!confirmedCommands.includes("COMMIT"));
 console.log("A failed notification rolls back the payment claim for retry.");
+
+await import("./spot-payment-recovery");

@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { validateDexName } from "../src/features/onboarding/dex-identity.js";
 import { generateSpotAppId } from "../src/features/onboarding/spot/app-id.js";
 import { requestDatabase } from "./request-database.js";
-import { partnerIdExists } from "./request-repository.js";
+import { availableSpotAppId } from "./available-spot-app-id.js";
 
 export async function spotAppIdStatusHandler(request: IncomingMessage, response: ServerResponse, database?: Pool): Promise<void> {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -13,7 +13,7 @@ export async function spotAppIdStatusHandler(request: IncomingMessage, response:
   if (names.length !== 1 || validateDexName(names[0])) { response.writeHead(400).end(JSON.stringify({ error: "Enter a valid DEX name." })); return; }
   const appId = generateSpotAppId(names[0]);
   try {
-    const exists = await partnerIdExists(database ?? requestDatabase(), appId, "spot");
-    response.writeHead(200).end(JSON.stringify({ appId, exists }));
+    const availableId = await availableSpotAppId(database ?? requestDatabase(), appId);
+    response.writeHead(200).end(JSON.stringify({ appId, exists: availableId !== appId, availableId }));
   } catch { response.writeHead(503).end(JSON.stringify({ error: "Spot Partner ID availability is temporarily unavailable." })); }
 }

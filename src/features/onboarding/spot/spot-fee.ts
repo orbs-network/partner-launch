@@ -15,3 +15,7 @@ export function isSpotFee(value: unknown): value is number {
 export function formatSpotFeePercent(value: number): string {
   return (value / 1000).toFixed(3).replace(/\.?0+$/, "") || "0";
 }
+
+export function validateSpotFeePercent(value: string): string | undefined {
+  if (parseSpotFeePercent(value) === null) return "Enter a platform fee from 0% to 1%, in 0.001% increments.";
+}

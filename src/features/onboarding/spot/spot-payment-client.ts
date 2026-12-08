@@ -1,0 +1,55 @@
+import { isAddress, isHash, type Address, type Hex } from "viem";
+import { withTimeout } from "@/lib/abort-signal";
+import { readLoginSession } from "@/features/login/login-session";
+
+export type SpotPayment = {
+  state: "unpaid" | "pending" | "paid";
+  recipient?: Address;
+  id?: string;
+  token?: string;
+  hash?: Hex;
+  tag?: Hex;
+  started?: boolean;
+  promptAvailable?: boolean;
+};
+
+export class SpotPaymentError extends Error {
+  constructor(message: string, readonly code?: string, readonly status?: number, readonly transactionHash?: Hex) { super(message); }
+}
+
+type PaymentAction = "owner-status" | "status" | "start" | "reserve" | "prompt" | "check" | "recover" | "release";
+type PaymentDetails = { id?: string; hash?: Hex; promptId?: string };
+type WalletRequest = (body: Record<string, unknown>) => Promise<Response>;
+
+export async function requestSpotPayment(address: Address, partnerId: string, paymentId: string,
+  action: PaymentAction, details?: PaymentDetails, signal?: AbortSignal, asWallet?: WalletRequest): Promise<SpotPayment> {
+  const body = { tagged: true, address, partnerId, paymentId, action, ...details };
+  const deadline = withTimeout(signal, 30_000);
+  const response = asWallet ? await asWallet(body) : await fetch("/api/spot-payment", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal: deadline,
+    body: JSON.stringify({ ...body, proof: readLoginSession(address, window.location.origin) ?? undefined }),
+  });
+  if (response.status === 408 || response.status === 504) throw new DOMException("Spot payment request timed out.", "TimeoutError");
+  const value = await response.json().catch(() => {
+    deadline.throwIfAborted();
+    return null;
+  });
+  if (!response.ok) throw new SpotPaymentError(value?.error || "Couldn’t load your deposit. Try again.", value?.code, response.status, details?.hash);
+  if (!value || !["unpaid", "pending", "paid"].includes(value.state) ||
+    (value.state !== "paid" && !isAddress(value.recipient ?? "")) ||
+    (value.state !== "unpaid" && !/^[\da-f-]{36}$/i.test(value.id ?? "")) ||
+    (value.state === "paid" && !/^[\da-f]{64}$/i.test(value.token ?? "")) ||
+    (value.tag != null && !isHash(value.tag)) || (value.hash != null && !isHash(value.hash))) {
+    throw new Error("Couldn’t read the deposit details. Try again.");
+  }
+  return value;
+}
+
+export function isSpotPaymentTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
+export function isTemporarySpotPaymentError(error: unknown): boolean {
+  return isSpotPaymentTimeout(error) || error instanceof TypeError ||
+    (error instanceof SpotPaymentError && (error.status === 429 || (error.status ?? 0) >= 500));
+}

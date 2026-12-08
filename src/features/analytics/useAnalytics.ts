@@ -16,7 +16,7 @@ export function useAnalytics(identity: AnalyticsIdentity, range: AnalyticsRange,
   // The stats endpoint independently checks access for every request.
   const stats = useQuery({
     queryKey: [...walletKey, "stats", range],
-    queryFn: ({ signal }) => fetchAnalytics(identity, range, signal, workspace),
+    queryFn: ({ signal }) => fetchAnalytics(identity, range, workspace, signal),
     gcTime: 5 * 60_000,
     staleTime: 0,
     refetchOnMount: "always",

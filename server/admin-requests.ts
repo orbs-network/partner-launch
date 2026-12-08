@@ -1,9 +1,9 @@
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { verifyAdminProof } from "./admin-session.js";
+import { AdminLoginError, adminEmail, createGoogleAdminSession, endAdminSession, signInChallenge } from "./admin-session.js";
 import { requestDatabase } from "./request-database.js";
-import { addDexChange } from "./dex-changes.js";
+import { getAdminWorkspace, listAdminWorkspaces } from "./admin-workspaces.js";
 
 async function jsonBody(request: IncomingMessage): Promise<unknown> {
   const parsed = (request as IncomingMessage & { body?: unknown }).body;
@@ -37,16 +37,32 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
   try { body = await jsonBody(request); } catch { reply(400, { error: "Send a valid request." }); return; }
   if (!body || typeof body !== "object" || Array.isArray(body)) { reply(400, { error: "Send a valid request." }); return; }
   const data = body as Record<string, unknown>;
-  const admin = await verifyAdminProof(data.proof, request);
-  if (!admin) { reply(401, { error: "Sign in with an authorized admin wallet.", signIn: true }); return; }
-  if (typeof data.address !== "string" || data.address.toLowerCase() !== admin.toLowerCase()) { reply(403, { error: "Reconnect the signed admin wallet." }); return; }
-  if (data.action !== "add-dex-change" && data.action !== "session") { reply(400, { error: "Invalid action." }); return; }
-  if (data.action === "session") { reply(200, { authorized: true }); return; }
   try {
-    const db = database ?? requestDatabase();
-    if (!await addDexChange(db, data, admin)) { reply(400, { error: "Enter a valid product, title and description." }); return; }
-    reply(201, { created: true });
-  } catch {
-    reply(503, { error: "DEX change storage is unavailable. Please try again." });
+    if (data.action === "login") {
+      reply(200, await createGoogleAdminSession(request, response, origin, data.credential));
+      return;
+    }
+    if (data.action === "logout") {
+      await endAdminSession(request, response, origin);
+      reply(200, { signedOut: true }); return;
+    }
+    const admin = await adminEmail(request, origin);
+    if (data.action === "session") { reply(200, admin ? { email: admin } : signInChallenge(request, response, origin)); return; }
+    if (!admin) { reply(401, { error: "Sign in with your Orbs Google Workspace account." }); return; }
+    if (data.action === "workspace") {
+      if (typeof data.id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(data.id)) {
+        reply(404, { error: "Workspace not found." }); return;
+      }
+      const workspace = await getAdminWorkspace(database ?? requestDatabase(), data.id);
+      reply(workspace ? 200 : 404, workspace ?? { error: "Workspace not found." }); return;
+    }
+    if (data.action !== "list") { reply(400, { error: "Invalid action." }); return; }
+    if (typeof data.page !== "number" || !Number.isSafeInteger(data.page) || data.page < 0 || data.page > 2_147_483_647 ||
+      typeof data.search !== "string" || data.search.length > 160) { reply(400, { error: "Invalid workspace filters." }); return; }
+    reply(200, await listAdminWorkspaces(database ?? requestDatabase(), data.page, data.search.trim()));
+  } catch (error) {
+    if (error instanceof AdminLoginError) { reply(403, { error: error.message }); return; }
+    if (["session", "login", "logout"].includes(String(data.action))) { reply(503, { error: "Admin sign-in is temporarily unavailable. Try again." }); return; }
+    reply(503, { error: (data.action === "list" || data.action === "workspace") ? "Workspaces could not be loaded. Try again." : "DEX change storage is unavailable. Please try again." });
   }
 }

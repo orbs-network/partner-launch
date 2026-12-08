@@ -1,11 +1,12 @@
-import { withTimeout } from "../src/lib/abort-signal.js";
+import { workspaceNotificationLink } from "./workspace-notification-link.js";
 import { setRemovalCookie } from "./workspace-removal-cookie.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { requestDatabase } from "./request-database.js";
-import { markRequestDelivered, saveSetupRequest, type NewSetupRequest } from "./request-repository.js";
+import { markRequestDelivered, saveSetupRequest, SetupAttemptChangedError, type NewSetupRequest } from "./request-repository.js";
+
 import { lockPerpsWorkspace, PerpsWorkspaceExistsError } from "./perps-workspace-lock.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -51,10 +52,11 @@ export class NotificationRequestError extends Error {
 
 export async function setupNotificationHandler(request: IncomingMessage, response: ServerResponse, options: {
   unavailable: string;
+  parseMode?: "HTML";
   prepare: (body: unknown) => { text: string; submittedAt: string; record?: NewSetupRequest } | Promise<{ text: string; submittedAt: string; record?: NewSetupRequest }>;
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
   beforeDelivery?: (record: NewSetupRequest, transaction: PoolClient) => Promise<void>;
-  verifyNewRequest?: (record: NewSetupRequest, transaction: PoolClient, body: unknown) => Promise<string | void>;
+  verifyNewRequest?: (record: NewSetupRequest, transaction: PoolClient, body: unknown, summary: string) => Promise<{ html: string }>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
   database?: Pool;
@@ -110,6 +112,8 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       return;
     }
   }
+  const deliveryStatus = notification.record?.details.reviewOnly === true ? { status: "pending" } : {};
+  let parseMode = options.parseMode;
   let transaction: PoolClient | undefined;
   if (notification.record) {
     try {
@@ -123,25 +127,31 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         await transaction.query("COMMIT");
         transaction.release();
         transaction = undefined;
-        if (!notification.record.details.unsignedSubmission) setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
-        reply(200, { delivered: true, submittedAt: deliveredAt.toISOString() });
+        if (notification.record.product === "spot") setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
+        reply(200, { delivered: true, submittedAt: deliveredAt.toISOString(), ...deliveryStatus });
         return;
       }
-      const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body);
-      if (operatorDetails) notification.text += "\n\n" + operatorDetails;
+      const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body, notification.text);
+      if (operatorDetails) { notification.text = operatorDetails.html; parseMode = "HTML"; }
     } catch (cause) {
       if (transaction) { await transaction.query("ROLLBACK").catch(() => {}); transaction.release(); }
       if (cause instanceof PerpsWorkspaceExistsError) {
         reply(409, { code: "perps_workspace_exists", error: cause.message });
         return;
       }
+      if (cause instanceof SetupAttemptChangedError) {
+        reply(409, { code: "attempt_changed", error: cause.message });
+        return;
+      }
       if (cause instanceof NotificationRequestError) { reply(cause.status, { error: cause.message }); return; }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_partner_id_unique") {
-        reply(409, { code: notification.record.product === "spot" ? "spot_app_id_taken" : "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });
+        reply(409, notification.record.product === "spot"
+          ? { code: "spot_app_id_taken", error: "This Spot Partner ID is already assigned." }
+          : { code: "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
-        reply(409, { code: "affiliate_id_taken", error: "This Dex ID was just claimed. Start a new setup or contact support." });
+        reply(409, { code: "affiliate_id_taken", error: "This DEX ID is reserved. Contact the team about the existing workspace." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {
@@ -152,28 +162,38 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       return;
     }
   }
+  let accepted = false;
   try {
     const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      signal: withTimeout(), redirect: "error",
-      body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text: notification.text }),
+      // Bound delivery so a stalled Telegram call releases the transaction; the error copy already covers uncertain delivery.
+      redirect: "error", signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ chat_id: chatId, parse_mode: parseMode, reply_markup: notification.record ? workspaceNotificationLink(notification.record.id) : undefined, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
     const result: unknown = await upstream.json();
+    if (isRecord(result) && result.ok === false && upstream.status >= 400 && upstream.status < 500) {
+      if (upstream.status === 429) throw new NotificationRequestError(429, "The team’s notification channel is busy. Please try again shortly.");
+      throw new NotificationRequestError(502, "The team’s notification channel rejected the message. Your details are saved. Contact support if this continues.");
+    }
     if (!upstream.ok || !isRecord(result) || result.ok !== true || !isRecord(result.result) ||
       !Number.isSafeInteger(result.result.message_id) || (result.result.message_id as number) <= 0) throw new Error("delivery");
+    accepted = true;
     let submittedAt = notification.submittedAt;
     if (notification.record && transaction) {
       const delivery = await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken);
       submittedAt = delivery.toISOString();
       await transaction.query("COMMIT");
-      if (!notification.record.details.unsignedSubmission) setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
+      if (notification.record.product === "spot") setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
     }
     if (options.afterDelivery) await options.afterDelivery();
     // Never return Telegram's response, token, destination or error description.
-    reply(200, { delivered: true, submittedAt });
-  } catch {
+    reply(200, { delivered: true, submittedAt, ...deliveryStatus });
+  } catch (cause) {
     if (transaction) await transaction.query("ROLLBACK").catch(() => {});
-    reply(502, { error: "We couldn’t confirm delivery to the team. Your details are kept here. Try again; if delivery was delayed, a retry may send another message." });
+    if (cause instanceof NotificationRequestError) reply(cause.status, { error: cause.message });
+    else reply(502, { error: accepted
+      ? "The team received your message, but the portal couldn’t save the confirmation. Check My workspaces before retrying."
+      : "Delivery is unconfirmed. Check My workspaces before retrying. A retry could send a second message." });
   } finally {
     transaction?.release();
     await options.finalize?.();

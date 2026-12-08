@@ -1,22 +1,21 @@
 import { queryOptions } from "@tanstack/react-query";
-import { withTimeout } from "../../lib/abort-signal.js";
-import { validateAffiliateId } from "./affiliate-id";
+import { readPerpsLookup } from "./perps-lookup.js";
+import { isReferralCode } from "./affiliate-id";
 
 /** Keep the wallet's result, including no ID, until a registration changes it. */
-export function existingAffiliateOptions(address: string | undefined, chainId: number | undefined) {
+export function existingAffiliateOptions(address: string | undefined) {
   return queryOptions({
-    queryKey: ["existing-perps-affiliate", address?.toLowerCase(), chainId] as const,
+    queryKey: ["existing-perps-affiliate", address?.toLowerCase()] as const,
     staleTime: Infinity,
     gcTime: Infinity,
-    retry: 1,
+    retry: false,
     queryFn: async () => {
-      const params = new URLSearchParams({ chainId: String(chainId), address: address! });
-      const response = await fetch(`/api/perps-referral?${params}`, { cache: "no-store", signal: withTimeout() });
-      const value: unknown = await response.json();
-      if (!response.ok || !value || typeof value !== "object" || Array.isArray(value)) throw new Error("Could not check your Dex ID.");
+      const params = new URLSearchParams({ address: address! });
+      const value = await readPerpsLookup(`/api/perps-referral?${params}`, "Could not check your Dex ID.");
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Could not check your Dex ID.");
       if (!("createdCode" in value) || value.createdCode == null) return null;
       const code = value.createdCode;
-      if (typeof code !== "string" || validateAffiliateId(code)) throw new Error("Your existing Dex ID is not supported.");
+      if (typeof code !== "string" || !isReferralCode(code)) throw new Error("Your existing Dex ID is not supported.");
       return code.toUpperCase();
     },
   });

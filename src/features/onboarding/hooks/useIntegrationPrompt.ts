@@ -16,8 +16,12 @@ export function useIntegrationPrompt(draft?: PromptSetup, path?: OnboardingDraft
   const affiliateSource = useOnboardingStore(state => state.affiliateSource);
   // Always subscribe in the same order; an explicit saved copy owns the handoff data.
   const details: PromptSetup = draft ?? { partnerName, chainIds, launchPath, displayName, setupRequestReceipt: receipt, affiliateSource };
-  const affiliateId = details.affiliateId ?? details.setupRequestReceipt?.affiliateId ?? (details.affiliateSource ? details.partnerName : undefined);
-  const legacyPartnerId = !affiliateId && (draft || details.setupRequestReceipt) ? details.partnerName : undefined;
+  const reviewOnly = details.setupRequestReceipt?.reviewOnly;
+  // A restored draft can still contain an old suggestion. Workspace creation assigns the final code.
+  const savedCode = details.affiliateId ?? details.setupRequestReceipt?.affiliateId;
+  const hasKnownCode = details.affiliateSource === "wallet" || (details.setupRequestReceipt && details.affiliateSource);
+  const affiliateId = reviewOnly ? undefined : savedCode ?? (hasKnownCode ? details.partnerName : undefined);
+  const legacyPartnerId = !reviewOnly && !affiliateId && !details.affiliateSource && (draft || details.setupRequestReceipt) ? details.partnerName : undefined;
   // The integration choice changes the instructions, never the submitted setup.
   const promptPath = path ?? details.launchPath;
   const scope = JSON.stringify([promptPath, affiliateId, legacyPartnerId, details.displayName, details.chainIds, draft?.setupRequestReceipt?.requestId]);
@@ -25,7 +29,7 @@ export function useIntegrationPrompt(draft?: PromptSetup, path?: OnboardingDraft
   if (brandingChoice.scope !== scope) setBrandingChoice({ scope, chosen: false });
   const chooseBranding = promptPath !== "api" && brandingChoice.scope === scope && brandingChoice.chosen;
   const prompt = createIntegrationPrompt({
-    affiliateId, legacyPartnerId,
+    affiliateId, legacyPartnerId, requestedPartnerId: reviewOnly ? details.partnerName : undefined,
     networks: details.chainIds.map(id => `${chainById(id)?.name ?? "Network"} (chain ID ${id})`),
     launchPath: promptPath,
     displayName: details.displayName,

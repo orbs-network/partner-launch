@@ -6,7 +6,7 @@ export const analyticsValue = "m-0 text-[clamp(1.6rem,3vw,2.15rem)] leading-tigh
 
 export function AnalyticsSection({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   const id = useId();
-  return <section aria-labelledby={id} className="grid min-w-0 gap-3">
+  return <section aria-labelledby={id} className="grid min-w-0 gap-4">
     <div className="flex items-center gap-3 text-[13px] text-(--muted)">
       <h2 id={id} className="text-[13px] font-medium">{title}</h2>
       <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-(--edge)" />

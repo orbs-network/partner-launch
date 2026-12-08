@@ -21,7 +21,8 @@ export function WalletButton({ hideWhileConnecting = false }: { hideWhileConnect
   const button = (
     <Button
       variant="ghost"
-      className={cn("h-11 min-h-11 max-w-[190px] gap-[9px] rounded-full border-0 bg-(--surface) px-[17px] py-2.5 text-[13px] font-medium text-(--secondary-text) enabled:hover:bg-(--primary-soft) max-[720px]:min-h-11 max-[720px]:max-w-[153px] max-[720px]:px-[13px] max-[720px]:py-2.5 max-[720px]:text-xs max-[370px]:max-w-[110px] max-[370px]:px-[9px] max-[370px]:py-[9px] max-[370px]:text-[12px]", connected && "border border-(--edge) bg-(--control-bg) text-(--text) enabled:hover:border-(--selected-border) enabled:hover:bg-(--control-bg) max-[720px]:group-data-[has-login=true]/header:w-11 max-[720px]:group-data-[has-login=true]/header:max-w-11 max-[720px]:group-data-[has-login=true]/header:p-0")}
+      data-focus-style={connected ? "background" : undefined}
+      className={cn("h-11 min-h-11 max-w-[190px] gap-[9px] rounded-full border-0 bg-(--surface) px-[17px] py-2.5 text-[13px] font-medium text-(--secondary-text) enabled:hover:bg-(--primary-soft) max-[720px]:min-h-11 max-[720px]:max-w-[153px] max-[720px]:px-[13px] max-[720px]:py-2.5 max-[720px]:text-xs max-[370px]:max-w-[110px] max-[370px]:px-[9px] max-[370px]:py-[9px] max-[370px]:text-[12px]", connected && "bg-(--control-bg) text-(--text) focus-visible:bg-(--primary-soft) focus-visible:text-(--link) focus-visible:outline-none forced-colors:focus-visible:forced-color-adjust-none forced-colors:focus-visible:bg-[Highlight] forced-colors:focus-visible:text-[HighlightText] max-[720px]:group-data-[has-login=true]/header:w-11 max-[720px]:group-data-[has-login=true]/header:max-w-11 max-[720px]:group-data-[has-login=true]/header:p-0")}
       type="button"
       aria-label={!connected ? "Connect wallet" : `Wallet ${displayName}`}
       onClick={!connected ? openConnectModal : undefined}

@@ -1,11 +1,29 @@
-import { ArrowLeftRight, ArrowRight, Rocket } from "lucide-react";
+import { useContext } from "react";
+import { SetupVisibilityContext } from "../setup-visibility-context";
+import { ArrowLeftRight, ArrowRight } from "lucide-react";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
+import { useAccount } from "wagmi";
+import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
+import { openWorkspaces } from "@/features/pending-requests/workspace-location";
+import { PerpsLaunchChoice } from "../components/PerpsLaunchChoice";
+import { openPendingProductLaunch } from "../pending-product-launch";
 import { Button } from "@/components/ui/button";
 
 export function WelcomeStep({ onCreator, onSpot }: {
   onCreator: () => void;
   onSpot?: () => void;
 }) {
+  const { loading, workspaceFor, error } = useWalletRequests();
+  const { isConnecting, isReconnecting } = useAccount();
+  const checking = loading || isConnecting || isReconnecting;
+  const visible = useContext(SetupVisibilityContext);
+  if (!visible) return null;
+  function launch(product: "perps" | "spot") {
+    if (checking || error) { openPendingProductLaunch(product); return; }
+    if (workspaceFor(product)) { openWorkspaces(); return; }
+    if (product === "perps") onCreator();
+    else onSpot?.();
+  }
   return (
     <section aria-labelledby="creator-welcome-title" className="py-1">
       <h1 id="creator-welcome-title" tabIndex={-1} className="text-[46px] leading-[1.08] font-semibold tracking-[-1.9px] text-(--text) focus:outline-none max-[480px]:text-[39px] max-[480px]:tracking-[-1.5px] max-[370px]:text-[35px]">
@@ -16,21 +34,7 @@ export function WelcomeStep({ onCreator, onSpot }: {
         Launch a DEX under your brand. Set your fees and earn from every trade.
       </p>
       <div className="mt-8 grid gap-3 max-[480px]:mt-7">
-        <Button
-          type="button"
-          className="min-h-[88px] w-full justify-between gap-3 rounded-[20px] px-5 py-4 text-left whitespace-normal max-[720px]:min-h-[88px] max-[720px]:px-4 max-[720px]:py-4"
-          aria-label="Launch perpetuals"
-          aria-describedby="creator-path-description"
-          onClick={onCreator}
-        >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-current/10"><Rocket size={21} aria-hidden="true" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] leading-[1.5] font-semibold max-[370px]:text-sm">Launch perpetuals</span>
-            <span id="creator-path-description" className="mt-1 block text-sm leading-[1.5] font-normal text-primary-foreground/80">Launch a branded perpetual DEX or integrate perpetual trading through our API.</span>
-          </span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </Button>
-
+        <PerpsLaunchChoice onClick={() => launch("perps")} />
         <Button
           type="button"
           variant="secondary"
@@ -38,7 +42,7 @@ export function WelcomeStep({ onCreator, onSpot }: {
           disabled={!SPOT_ONBOARDING_ENABLED}
           aria-label={SPOT_ONBOARDING_ENABLED ? "Launch spot" : "Spot, coming soon"}
           aria-describedby="spot-path-description"
-          onClick={onSpot}
+          onClick={() => launch("spot")}
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--primary-soft) text-(--link)"><ArrowLeftRight size={21} aria-hidden="true" /></span>
           <span className="min-w-0 flex-1">

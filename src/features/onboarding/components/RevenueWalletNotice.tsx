@@ -1,11 +1,14 @@
+import { arbitrum } from "viem/chains";
 import { useAccount } from "wagmi";
-import { useOnboardingStore } from "../store";
 import { RevenueWalletLink } from "./RevenueWalletLink";
 
 export function RevenueWalletNotice() {
-  const { address, status } = useAccount();
-  const chainIds = useOnboardingStore(state => state.chainIds);
-  return <>Your platform fees will be sent to your {status === "connected" && address
-    ? <RevenueWalletLink address={address} chainIds={chainIds} label="connected wallet" />
-    : "connected wallet"}.</>;
+  const { address, isConnected } = useAccount();
+  if (!isConnected || !address) return <>Your share of trading fees will be sent to your connected wallet.</>;
+
+  return <>Your share of trading fees will be sent to connected wallet{" "}
+    <span className="wrap-anywhere" translate="no">
+      <RevenueWalletLink address={address} chainIds={[arbitrum.id]} walletLabel="connected wallet" showIcon={false} />
+    </span>
+  </>;
 }

@@ -1,6 +1,10 @@
 /** Enforce the decoded byte limit even when the upstream omits Content-Length. */
 export async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
-  if (!response.body) throw new Error("Empty JSON response");
+  return JSON.parse(await readBoundedText(response, maxBytes));
+}
+
+export async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) throw new Error("Empty response");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -11,11 +15,11 @@ export async function readBoundedJson(response: Response, maxBytes: number): Pro
       bytes += value.byteLength;
       if (bytes > maxBytes) {
         await reader.cancel();
-        throw new Error("JSON response exceeds its size limit");
+        throw new Error("Response exceeds its size limit");
       }
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
+    return Buffer.concat(chunks, bytes).toString("utf8");
   } finally {
     reader.releaseLock();
   }

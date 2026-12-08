@@ -1,8 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+function subscribeToNavigation(notify: () => void) {
+  window.addEventListener("popstate", notify);
+  return () => window.removeEventListener("popstate", notify);
+}
+
+function wizardVisible() {
+  return window.location.pathname === "/" && !window.history.state?.portalWelcome;
+}
 
 const STATE_KEY = "portalStep";
 
-interface StepEntry<T> { flow: string; step: T }
+interface StepEntry<T> { flow: string; step: T; previous?: T[] }
 
 function readEntry<T>(state: unknown, flow: string): StepEntry<T> | null {
   const entry = (state as Record<string, unknown> | null)?.[STATE_KEY] as StepEntry<T> | undefined;
@@ -10,7 +19,10 @@ function readEntry<T>(state: unknown, flow: string): StepEntry<T> | null {
 }
 
 function writeEntry<T>(flow: string, step: T, mode: "push" | "replace", urlForStep?: (step: T) => string) {
-  const state = { ...(window.history.state ?? {}), [STATE_KEY]: { flow, step } };
+  const current = readEntry<T>(window.history.state, flow);
+  const previous = current?.previous ?? [];
+  const state = { ...window.history.state, [STATE_KEY]: { flow, step, previous: mode === "push" && current ? [...previous, current.step] : previous } };
+  delete state.portalHome;
   const url = urlForStep ? urlForStep(step) : window.location.href;
   if (mode === "push") window.history.pushState(state, "", url);
   else window.history.replaceState(state, "", url);
@@ -24,6 +36,7 @@ function writeEntry<T>(flow: string, step: T, mode: "push" | "replace", urlForSt
  * pushed back so history and screen stay in sync.
  */
 export function useStepHistory<T extends string | number>(flow: string, step: T | null, onPop: (step: T) => boolean, urlForStep?: (step: T) => string) {
+  const visible = useSyncExternalStore(subscribeToNavigation, wizardVisible, () => false);
   const stepRef = useRef(step);
   const onPopRef = useRef(onPop);
   const popping = useRef(false);
@@ -37,7 +50,7 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
   useEffect(() => {
     stepRef.current = step;
     // A setup stays mounted behind the dashboard or welcome view without rewriting their history.
-    if (window.location.pathname === "/workspaces" || window.history.state?.portalWelcome) return;
+    if (!visible || !wizardVisible()) return;
     if (step === null) {
       completionEntry.current = { url: window.location.href, state: window.history.state };
       return;
@@ -56,12 +69,19 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
         writeEntry(flow, step, "replace", urlForStepRef.current);
       return;
     }
-    // The first step of a flow takes over its entry; later steps add one each.
+    // Revisit the existing browser entry for Back and earlier progress targets.
+    // A restored draft or a new product entry may have no prior wizard entries.
+    const trail = current?.previous;
+    const earlier = trail?.lastIndexOf(step) ?? -1;
+    if (trail && earlier >= 0) {
+      window.history.go(earlier - trail.length);
+      return;
+    }
     writeEntry(flow, step, current ? "push" : "replace", urlForStepRef.current);
-  }, [flow, step]);
+  }, [flow, step, visible]);
   useEffect(() => {
     function onPopState(event: PopStateEvent) {
-      if ((event.state as { portalHome?: boolean } | null)?.portalHome) return;
+      if (event.state?.portalWelcome || (event.state?.portalHome && !event.state.portalStep)) return;
       if (window.location.pathname === "/workspaces") return;
       if (restoringCompletion.current) return;
       const entry = readEntry<T>(event.state, flow);

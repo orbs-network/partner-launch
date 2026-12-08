@@ -23,7 +23,7 @@ function showsProgressDialog(progress: DepositProgress | null) {
 }
 
 /** Keep one attempt's progress available while its dialog is hidden. */
-export function useDepositProgress(attemptId: () => string | undefined) {
+export function useDepositProgress(attemptId: () => string | undefined, loadingMessage?: string) {
   const [progress, setProgressState] = useState<DepositProgress | null>(null);
   const [open, setOpen] = useState(false);
   const hidden = useRef(false);
@@ -39,7 +39,7 @@ export function useDepositProgress(attemptId: () => string | undefined) {
     const id = attemptId();
     if (!id) return;
     activeToast.current ??= `${id}-progress-${++toastSequence.current}`;
-    toast.loading(messages[value.step], { id: activeToast.current, duration: Infinity, dismissible: false, closeButton: false,
+    toast.loading(loadingMessage ?? messages[value.step], { id: activeToast.current, duration: Infinity, dismissible: false, closeButton: false,
       action: showsProgressDialog(value) ? { label: "View progress", onClick: reopen } : undefined });
   }
   function reopen() {

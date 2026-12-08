@@ -2,13 +2,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, isHash, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
 import { requestDatabase } from "./request-database.js";
-import { PerpsDepositPending } from "./perps-deposit-receipt.js";
+import { InvalidDepositTransaction, PerpsDepositPending } from "./perps-deposit-errors.js";
 import { servingOrigin } from "./request-origin.js";
 import { recordPerpsDeposit, verifiedPerpsFunding } from "./perps-verified-funding.js";
 
 const attempts = new Map<string, { count: number; until: number }>();
 
-export async function perpsAccountBalanceHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+export async function perpsDepositsHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "private, no-store");
   const reply = (status: number, body: object) => response.writeHead(status).end(JSON.stringify(body));
@@ -39,11 +39,12 @@ export async function perpsAccountBalanceHandler(request: IncomingMessage, respo
       reply(200, { recorded: true });
     } else {
       const funding = await verifiedPerpsFunding(requestDatabase(), chainId, address, hash);
-      reply(200, { ...funding, hasBalance: false });
+      reply(200, funding);
     }
   }
   catch (error) {
     if (error instanceof PerpsDepositPending) reply(202, { pending: true });
+    else if (error instanceof InvalidDepositTransaction) reply(422, { error: error.message });
     else reply(503, { error: "Deposit history is temporarily unavailable. Try again." });
   }
 }

@@ -5,8 +5,7 @@ import { validateBuilderFee, formatBuilderFeePercent } from "./builder-fee";
 import { isPartnerIdFormat, validateDexName } from "./dex-identity";
 import { TERMS_VERSION } from "./terms-policy";
 import { validateRevenueWallet } from "./revenue-settings";
-import { isLocalTestPartner } from "./local-test-partner";
-import { generateSpotAppId } from "./spot/app-id";
+import { spotDraftPartnerId } from "./spot/spot-setup";
 import type { SpotDraft } from "./spot/spot-setup";
 import type { OnboardingDraft } from "./state/types";
 
@@ -16,7 +15,7 @@ export function spotStoryDetails(draft: SpotDraft): StoryFields {
   const validName = !validateDexName(draft.appName);
   const validUrl = !validateDexUrl(draft.dexUrl);
   return {
-    ...(validName ? { appName: draft.appName, partnerId: isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? draft.localTestPartnerId : generateSpotAppId(draft.appName) } : {}),
+    ...(validName ? { appName: draft.appName, partnerId: spotDraftPartnerId(draft) } : {}),
     ...(draft.integrationMode ? { integrationMode: draft.integrationMode } : {}),
     ...(validUrl ? { hasDexUrl: !!draft.dexUrl.trim(), ...(draft.dexUrl.trim() ? { dexUrl: draft.dexUrl.trim() } : {}) } : {}),
     ...(!validateRevenueWallet(draft.feesWallet) ? { feesWallet: draft.feesWallet } : {}),
