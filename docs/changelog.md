@@ -4,6 +4,7 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-08 | Use verified Orbs Workspace membership for admin access | Any verified `@orbs.com` Google Workspace account can sign in. Admin requests still require an unexpired, unrevoked session. The deploy runner skips retired admin allowlist settings in older local files. |
 | 2026-12-08 | Combine DEX ID signing and submission into one progress row | Create workspace shows “Create and submit DEX ID” through wallet signing and submission for team approval. Closing progress shows a loading toast that updates to success after completion or displays the error. |
 | 2026-12-08 | Link the connected fees wallet on both fee steps | Spot and Perps display the full connected address after the fee notice and link it to Arbiscan. |
 | 2026-12-08 | Restore the Perps platform fee title and help | The Set your platform fee step labels the field Platform fee and shows the same explanation as the workspace fee editor on hover, keyboard activation, or tap. |

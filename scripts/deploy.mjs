@@ -20,6 +20,9 @@ function pageTitle(html) {
 async function readPortalEnv(root) {
   const template = parseEnv(await readFile(path.join(root, '.env.example'), 'utf8'));
   const local = parseEnv(await readFile(path.join(root, '.env.local'), 'utf8'));
+  // Older local files may still contain retired admin lists. Neither is deployed.
+  delete local.PORTAL_ADMIN_EMAILS;
+  delete local.PORTAL_ADMIN_WALLETS;
   const unknown = Object.keys(local).filter(key => !Object.hasOwn(template, key));
   if (unknown.length) throw new Error(`Undeclared settings in .env.local: ${unknown.join(', ')}. Declare portal settings in .env.example before publishing them.`);
   if (!URL.canParse(local.RPC_URL) || !['http:', 'https:'].includes(new URL(local.RPC_URL).protocol))

@@ -12,8 +12,10 @@ const randomToken = () => randomBytes(32).toString("hex");
 const sessionIssuer = "partner-portal-admin";
 const sessionType = "admin-session+jwt";
 
-function allowedAdmin(email: string) {
-  return (process.env.PORTAL_ADMIN_EMAILS ?? "").split(",").some(entry => entry.trim().toLowerCase() === email);
+function isWorkspaceEmail(email: unknown): email is string {
+  if (typeof email !== "string") return false;
+  const [local, domain, extra] = email.split("@");
+  return !!local && domain === ADMIN_GOOGLE_DOMAIN && extra === undefined;
 }
 
 function sessionHash(token: string) {
@@ -54,11 +56,8 @@ export async function verifyGoogleAdmin(credential: unknown, nonce: string | und
   });
   if (claims.nonce !== nonce) throw new AdminLoginError("Your sign-in expired. Try again.");
   const email = typeof claims.email === "string" ? claims.email.toLowerCase() : "";
-  const [local, domain, extra] = email.split("@");
-  if (!claims.sub || claims.email_verified !== true || claims.hd !== ADMIN_GOOGLE_DOMAIN ||
-    !local || domain !== ADMIN_GOOGLE_DOMAIN || extra !== undefined)
+  if (!claims.sub || claims.email_verified !== true || claims.hd !== ADMIN_GOOGLE_DOMAIN || !isWorkspaceEmail(email))
     throw new AdminLoginError("Sign in with your Orbs Google Workspace account.");
-  if (!allowedAdmin(email)) throw new AdminLoginError("This account does not have portal admin access.");
   return { email, subject: claims.sub };
 }
 export async function createGoogleAdminSession(request: IncomingMessage, response: ServerResponse, origin: string, credential: unknown) {
@@ -83,7 +82,7 @@ export async function adminEmail(request: IncomingMessage, origin: string) {
       algorithms: ["HS256"], typ: sessionType, issuer: sessionIssuer, audience: origin,
       requiredClaims: ["sub", "email", "iat", "exp"], maxTokenAge: lifetime,
     });
-    if (typeof payload.email !== "string" || !allowedAdmin(payload.email)) return null;
+    if (!isWorkspaceEmail(payload.email)) return null;
     const session = await requestDatabase().query("SELECT 1 FROM admin_sessions WHERE token_hash = $1 AND expires_at > now()", [sessionHash(token)]);
     return session.rowCount ? payload.email : null;
   } catch (error) {
