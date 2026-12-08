@@ -1,5 +1,4 @@
-import { requestDatabase } from "./request-database.js";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRemoteJWKSet, errors, jwtVerify, SignJWT } from "jose";
 import { ADMIN_GOOGLE_CLIENT_ID, ADMIN_GOOGLE_DOMAIN } from "../src/config/admin-google.js";
@@ -10,16 +9,13 @@ const sessionCookie = "portal_google_admin";
 const lifetime = 8 * 60 * 60;
 const randomToken = () => randomBytes(32).toString("hex");
 const sessionIssuer = "partner-portal-admin";
-const sessionType = "admin-session+jwt";
+// Previously issued tokens required a live database row and may have been revoked.
+const sessionType = "admin-session-v2+jwt";
 
 function isWorkspaceEmail(email: unknown): email is string {
   if (typeof email !== "string") return false;
   const [local, domain, extra] = email.split("@");
   return !!local && domain === ADMIN_GOOGLE_DOMAIN && extra === undefined;
-}
-
-function sessionHash(token: string) {
-  return createHash("sha256").update(token).digest("hex");
 }
 
 function sessionKey() {
@@ -67,9 +63,6 @@ export async function createGoogleAdminSession(request: IncomingMessage, respons
     .setJti(randomToken()).setIssuer(sessionIssuer).setAudience(origin).setSubject(identity.subject)
     .setIssuedAt().setExpirationTime(Math.floor(Date.now() / 1000) + lifetime)
     .sign(sessionKey());
-  const db = requestDatabase();
-  await db.query("DELETE FROM admin_sessions WHERE expires_at <= now()");
-  await db.query("INSERT INTO admin_sessions (token_hash, expires_at) VALUES ($1, now() + interval '8 hours')", [sessionHash(token)]);
   response.setHeader("Set-Cookie", [cookie(sessionCookie, token, lifetime, origin), cookie(nonceCookie, "", 0, origin)]);
   return { email: identity.email };
 }
@@ -82,17 +75,13 @@ export async function adminEmail(request: IncomingMessage, origin: string) {
       algorithms: ["HS256"], typ: sessionType, issuer: sessionIssuer, audience: origin,
       requiredClaims: ["sub", "email", "iat", "exp"], maxTokenAge: lifetime,
     });
-    if (!isWorkspaceEmail(payload.email)) return null;
-    const session = await requestDatabase().query("SELECT 1 FROM admin_sessions WHERE token_hash = $1 AND expires_at > now()", [sessionHash(token)]);
-    return session.rowCount ? payload.email : null;
+    return isWorkspaceEmail(payload.email) ? payload.email : null;
   } catch (error) {
     if (error instanceof errors.JOSEError) return null;
     throw error;
   }
 }
 
-export async function endAdminSession(request: IncomingMessage, response: ServerResponse, origin: string) {
-  const token = readCookie(request, sessionCookie);
-  if (token) await requestDatabase().query("DELETE FROM admin_sessions WHERE token_hash = $1", [sessionHash(token)]);
+export function endAdminSession(response: ServerResponse, origin: string): void {
   response.setHeader("Set-Cookie", [cookie(sessionCookie, "", 0, origin), cookie(nonceCookie, "", 0, origin)]);
 }

@@ -43,7 +43,7 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
       return;
     }
     if (data.action === "logout") {
-      await endAdminSession(request, response, origin);
+      endAdminSession(response, origin);
       reply(200, { signedOut: true }); return;
     }
     const admin = await adminEmail(request, origin);
