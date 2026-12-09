@@ -1,7 +1,7 @@
 import { formatSpotFeePercent } from "./spot-fee";
 import { SPOT_APP_REPO_URL, SPOT_DOCS_URL, AGENT_SKILLS_URL } from "@/config/links";
 import { generateSpotAppId } from "./app-id";
-import { agentGuidance, hostingGuidance, integrationGuidance } from "../prompt-guidance";
+import { agentGuidance, faviconGuidance, hostingGuidance, integrationGuidance } from "../prompt-guidance";
 import type { SpotSetupSnapshot } from "./spot-setup";
 
 export type SpotIntegrationDetails = Pick<SpotSetupSnapshot, "appName" | "feesWallet" | "dexUrl"> &
@@ -31,8 +31,10 @@ ${safeId ? `Permanent project folder: ${JSON.stringify(`~/Documents/Spot/${partn
 Use ${SPOT_APP_REPO_URL}. Follow its README and the official launch skill, including its theme and hosting references: ${AGENT_SKILLS_URL}/spot-dex-launch/SKILL.md
 Reuse any earlier branded checkout and its recorded APP_ID even if the Portal ID changed. Clone only into an absent or empty folder. Set APP_NAME to the DEX name and NEXT_PARTNER to the exact Portal partner ID. Keep a separate, stable APP_ID for the deployment. On updates, reuse its recorded APP_ID. For a new site, if the suggested APP_ID is taken, append the first available numeric suffix starting at 1. Before publishing, compare NEXT_PARTNER with the ID in the submitted workspace. An ID shown before payment can change. If the workspace is still a draft, finish the local preview and defer publication. Keep fee settings with the Orbs team.
 
+For a new site, if I haven’t supplied a WalletConnect project ID or already chosen, ask once during setup whether I want QR and mobile wallet pairing. Offer to use my existing public project ID, help me create one in Reown, or skip pairing. Continue the launch if I skip or leave this unanswered.
 Set NEXT_PUBLIC_DEVELOPER_TOOLS=false locally and in the hosting build. Use the default RPC endpoints unless I request an override. Show the local branded preview, then validate the full app with preview mode off. The published app needs a host that runs Next.js server routes and supports the required shared RPC rate limits.
 ${options.chooseBranding ? "Use available branding or sensible defaults and finalize the design without another approval." : "Use available branding and ask about missing preferences. Show the actual preview for my design approval."}
+${faviconGuidance}
 ${agentGuidance}
 Free hosting only. ${hostingGuidance} Compare the workspace network list with the checkout’s SPOT_CHAINS. Report any networks missing from the trade forms and check the intended trading networks with read-only requests. Confirm partner activation for each chain before reporting readiness. Return to the Partner Portal at https://launch.orbs.network/.`;
   return `Integrate Orbs Spot into my existing DEX.

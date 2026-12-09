@@ -4,6 +4,8 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-09 | Ask about favicons during Spot and Perps branding | Both launch prompts explain the browser tab icon and offer a separate upload, logo reuse or skipping. |
+| 2026-12-09 | Offer optional WalletConnect setup in the Spot launch prompt | Partners can provide their public project ID, get help creating one, or skip pairing and continue launching. |
 | 2026-12-09 | Remove the admin approval button | Pending workspace details display their status without an approval action. |
 | 2026-12-09 | Check the admin session on arrival | Signed-out admins see Google sign-in directly. Returning admins with a valid session open the requested page. |
 | 2026-12-09 | Align Spot and Perps agent handoffs | Draft Spot IDs are provisional until submission. Launch prompts cover actual template chain support, SDK-specific swap review and React integration, and the Perps website URL handoff. |

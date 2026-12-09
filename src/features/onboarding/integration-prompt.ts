@@ -1,7 +1,7 @@
 import { AGENT_SKILLS_URL, API_GUIDE_URL, FRONTEND_REPO_URL, PERPS_API_SKILL_URL } from "../../config/links";
 import { generateAccountId } from "./dex-identity";
 import { validateAffiliateId } from "./affiliate-id";
-import { agentGuidance, hostingGuidance, integrationGuidance } from "./prompt-guidance";
+import { agentGuidance, faviconGuidance, hostingGuidance, integrationGuidance } from "./prompt-guidance";
 
 const PORTAL = "https://launch.orbs.network";
 
@@ -89,6 +89,7 @@ ${legacy ? "Verify the assigned lane against the deployed client before reportin
 Show the branded app running locally. Use the development proxy for read-only market data and treat the bundled chain registry as preview configuration. The stock registry contains only Arbitrum One. Report any requested network missing from the checkout and verify deployed-origin REST and WebSocket access before reporting trading readiness.
 
 ${branding}
+${faviconGuidance}
 ${agentGuidance}
 Free hosting only. ${hostingGuidance} Use read-only checks without wallet signatures or transactions. If my Perps workspace has no website URL after publication, direct me to add the verified HTTPS address in My workspaces. Return me to the original Partner Portal tab (${portal}/).`;
 }
