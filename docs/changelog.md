@@ -4,6 +4,8 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-09 | Load workspace statuses before opening My workspaces | Eligible Spot and Perps rows fetch their first status when the wallet’s workspace list arrives. The preview shares cached results and refreshes stale statuses when opened. |
+| 2026-12-09 | Rename the workspace status endpoints | Perps uses `/api/perps-status` and Spot uses `/api/spot-status` with their existing query parameters and response formats. |
 | 2026-12-09 | Remove the workspace summary card from Perps Deposit & submit | Partners review the DEX name, platform fee and revenue wallet on the Review step. |
 | 2026-12-09 | Allow existing Perps referrals with `?debug=true` | A wallet can use its own registered referral code as the workspace Dex ID. The server verifies ownership, the signed registration and the deposit, and enforces the existing workspace limit. |
 | 2026-12-09 | Show payment confirmation progress after wallet broadcast | Spot and Perps show a progress toast when the payment dialog closes. Once the wallet returns a hash, the confirmation toast stays visible until verification succeeds or reports an error. Spot rechecks a new transfer every two seconds for the first twelve seconds, then resumes its usual recovery checks. |

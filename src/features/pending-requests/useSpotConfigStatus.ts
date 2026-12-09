@@ -5,13 +5,13 @@ import { generateSpotAppId } from "../onboarding/spot/app-id";
 import type { WorkspaceStatus } from "./WorkspaceStatusBadge";
 import type { SpotRequest } from "./request-record";
 
-export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "status"> | undefined, enabled = true) {
+export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "status"> | undefined, visible = true) {
   const eligible = !!request && request.notification === "telegram" && !validateDexName(request.appName);
-  const query = useQuery({
+  const query = useQuery<string[]>({
     queryKey: ["spot-config-status"],
-    enabled: enabled && eligible,
+    enabled: q => eligible && (visible || q.state.status === "pending"),
     queryFn: async ({ signal }) => {
-      const response = await fetch("/api/spot-config-status", { signal: withTimeout(signal), cache: "no-store" });
+      const response = await fetch("/api/spot-status", { signal: withTimeout(signal), cache: "no-store" });
       if (!response.ok) throw new Error("Spot configuration unavailable");
       const data: unknown = await response.json();
       if (!data || typeof data !== "object" || !("keys" in data) || !Array.isArray(data.keys) ||

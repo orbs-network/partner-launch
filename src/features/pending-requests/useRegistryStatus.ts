@@ -14,17 +14,18 @@ async function checkOrigin(origin: string, signal: AbortSignal): Promise<boolean
   return data.allowed;
 }
 
-export function useRegistryStatus(request: Pick<PerpsRequest, "partnerId" | "affiliateId" | "integrationMode" | "appUrl" | "chainIds" | "notification" | "ownerWallets"> | undefined, enabled = true) {
+export function useRegistryStatus(request: Pick<PerpsRequest, "partnerId" | "affiliateId" | "integrationMode" | "appUrl" | "chainIds" | "notification" | "ownerWallets"> | undefined, visible = true) {
   const eligible = request?.notification === "telegram";
   const origin = request?.integrationMode !== "api" && request?.appUrl ? new URL(request.appUrl).origin : undefined;
   // Registration and website approval can arrive in either order.
   const query = useQuery({
     ...activationOptions(eligible ? { ...request, appUrl: undefined, owner: request.ownerWallets?.[0] } : {}),
-    enabled: enabled && eligible,
+    // A closed preview loads each missing status once. Opening it resumes normal refreshes.
+    enabled: q => eligible && (visible || q.state.status === "pending"),
   });
   const website = useQuery({
     queryKey: ["perps-website-approval", origin],
-    enabled: enabled && !!origin,
+    enabled: q => !!origin && eligible && (visible || q.state.status === "pending"),
     queryFn: origin ? ({ signal }) => checkOrigin(origin, signal) : skipToken,
     staleTime: 20_000,
     retry: 1,

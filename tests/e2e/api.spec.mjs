@@ -4,7 +4,7 @@ test("local API validates funding queries, JSON requests, session origin and sco
   const headers = { Origin: process.env.QA_URL };
   const wallet = "0x" + "3".repeat(40);
   const calls = [
-    [request.get("/api/spot-config-status"), 200, { keys: [] }],
+    [request.get("/api/spot-status"), 200, { keys: [] }],
     [request.get("/api/perps-deposits?address=" + wallet + "&chainId=42161"), 200, { hasDeposited: false }],
     [request.get("/api/perps-deposits?address=" + wallet + "&chainId=0"), 400],
     [request.get("/api/perps-deposits?address=" + wallet + "&chainId=42161&hash=bad"), 400],
