@@ -10,6 +10,13 @@ export function WalletApprovalNotifications() {
   const shown = useRef(new Set<string>());
   const dismissedInMemory = useRef(new Set<string>());
   useEffect(() => {
+    const visible = shown.current;
+    return () => {
+      for (const id of visible) toast.dismiss(id);
+      visible.clear();
+    };
+  }, [address]);
+  useEffect(() => {
     if (!address || error || loading) return;
     const wallet = address.toLowerCase();
     for (const request of requests) {
@@ -25,6 +32,7 @@ export function WalletApprovalNotifications() {
         closeButton: true,
         dismissible: true,
         onDismiss: () => {
+          if (!shown.current.delete(key)) return;
           dismissedInMemory.current.add(key);
           try { localStorage.setItem(key, "1"); } catch { /* Keep the dismissal for this page session. */ }
         },

@@ -11,7 +11,8 @@ import { validateRevenueWallet } from "../src/features/onboarding/revenue-settin
 import { normalizeOwnerWallets, validateOwnerWallets } from "../src/features/onboarding/owner-wallets.js";
 import { verifySpotCancelProof } from "./spot-cancel-proof.js";
 import { requestDatabase } from "./request-database.js";
-import { cancelOwnedSpotRequest, lockOwnedSpotRequest } from "./spot-owner-authorization.js";
+import { resolveWorkspaceChange, stageWorkspaceChange, WorkspaceChangePending } from "./workspace-change.js";
+import { lockOwnedSpotRequest } from "./spot-owner-authorization.js";
 import { spotSupportedChains } from "../src/config/spot-chains.js";
 
 import { setupNotificationHandler } from "./setup-notification.js";
@@ -79,12 +80,12 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
   ];
   return { submittedAt, text: text.join("\n"),
     ...(!cancelling ? { record: { id: body.requestId as string, accessToken: body.accessToken as string, product: "spot" as const,
-      ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets, spotNetworks: spotSupportedChains.map(({ id, name }) => ({ id, name })),
+      ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { policyVersion: TERMS_VERSION, appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets, spotNetworks: spotSupportedChains.map(({ id, name }) => ({ id, name })),
         // Contact goes only to the team's Telegram message; it is never stored.
         ...(setup.dexUrl ? { dexUrl: setup.dexUrl } : {}) } } } : {}) };
 }
 
-export async function spotSubmitHandler(request: IncomingMessage, response: ServerResponse, database?: Pool): Promise<void> {
+export async function spotSubmitHandler(request: IncomingMessage, response: ServerResponse, database?: Pool, verify?: typeof import("./spot-fee-chain.js").verifyFee): Promise<void> {
   if (!SPOT_ONBOARDING_ENABLED && request.method === "POST") {
     response.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" })
       .end(JSON.stringify({ error: "Spot setup is coming soon." }));
@@ -97,19 +98,20 @@ export async function spotSubmitHandler(request: IncomingMessage, response: Serv
     prepare: body => prepareSpotNotification(body, false, process.env.NODE_ENV === "development" && !process.env.VERCEL && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(`http://${request.headers.host ?? ""}`).hostname)),
     async beforeDelivery(record, transaction) {
       if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
-      try { await claimSpotFee(transaction, record); }
+      try { await claimSpotFee(transaction, record, verify); }
       catch (error) { if (error instanceof PaymentRequired) throw new NotificationRequestError(409, error.message); throw error; }
     },
   });
 }
 
 export function spotCancelHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  let authorized: { id: string; owner: string } | undefined;
+  let notice: ReturnType<typeof prepareSpotNotification>;
+  let authorized: { id: string; change: string } | undefined;
   let transaction: PoolClient | undefined;
   let committed = false;
   return setupNotificationHandler(request, response, {
     unavailable: "Spot cancellation is not available yet. Your request is kept here; please try again later.",
-    prepare: body => prepareSpotNotification(body, true),
+    prepare: body => (notice = prepareSpotNotification(body, true)),
     async authorize(body, incoming) {
       if (!isRecord(body) || typeof body.requestId !== "string" || !/^[\da-f-]{36}$/i.test(body.requestId)) throw new Error("invalid request");
       const owner = await verifySpotCancelProof(body.proof, incoming, body.requestId);
@@ -120,13 +122,21 @@ export function spotCancelHandler(request: IncomingMessage, response: ServerResp
       if (!details || details.appName !== body.appName || details.feesWallet !== body.feesWallet || (details.dexUrl ?? "") !== (body.dexUrl ?? "")) throw new Error("request changed");
       const originalId = generateSpotAppId(body.appName as string);
       if ((body.partnerId ?? originalId) !== (details.partnerId ?? originalId)) throw new Error("request changed");
-      authorized = { id: body.requestId, owner };
+      try {
+        const change = await stageWorkspaceChange(transaction, body.requestId, Number(details.workspaceVersion ?? 0), { kind: "cancel" });
+        authorized = { id: body.requestId, change };
+        notice.text += "\nChange ID: " + change;
+        await transaction.query("COMMIT");
+        committed = true;
+      } catch (error) {
+        if (error instanceof WorkspaceChangePending) throw new NotificationRequestError(409, error.message);
+        throw error;
+      }
     },
+    async onRejected() { if (authorized && transaction) await resolveWorkspaceChange(transaction, authorized.id, authorized.change, false); },
     async afterDelivery() {
       if (!authorized || !transaction) throw new Error("unauthorized");
-      if (!await cancelOwnedSpotRequest(transaction, authorized.id, authorized.owner)) throw new Error("request changed");
-      await transaction.query("COMMIT");
-      committed = true;
+      if (!await resolveWorkspaceChange(transaction, authorized.id, authorized.change, true)) throw new Error("request changed");
     },
     async finalize() {
       if (transaction) {

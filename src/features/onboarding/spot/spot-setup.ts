@@ -33,6 +33,8 @@ export interface SpotDraft {
   localTestPartnerId?: string;
   /** Keeps this draft’s payment reservation distinct from other setups with the same name. */
   paymentId?: string;
+  /** Original ID bound into the transfer tag when another deposit claimed the name first. */
+  paymentPartnerId?: string;
   partnerId?: string;
   /** Optional email or Telegram username for the team; never stored in Pending requests. */
   contact: string;
@@ -44,8 +46,7 @@ export interface SpotDraft {
   policyVersion: string;
 }
 export function spotDraftPartnerId(draft: SpotDraft): string {
-  if (isLocalTestPartner(draft.appName) && draft.localTestPartnerId) return draft.localTestPartnerId;
-  return draft.partnerId ?? generateSpotAppId(draft.appName);
+  return draft.partnerId ?? (isLocalTestPartner(draft.appName) ? draft.localTestPartnerId : undefined) ?? generateSpotAppId(draft.appName);
 }
 
 export interface SpotSetupSnapshot {
@@ -73,13 +74,17 @@ export function spotStepError(step: SpotStep, draft: SpotDraft): string | undefi
 }
 export function restoreSpotDraft(value: unknown): SpotDraft {
   if (!isRecord(value)) return emptySpotDraft();
+  const localTestPartnerId = typeof value.localTestPartnerId === "string" && /^test[a-f0-9]{16}$/.test(value.localTestPartnerId) ? value.localTestPartnerId : undefined;
+  const appName = typeof value.appName === "string" ? value.appName.slice(0, 80) : "";
+  const baseId = isLocalTestPartner(appName) && localTestPartnerId ? localTestPartnerId : generateSpotAppId(appName);
   const draft: SpotDraft = {
     step: value.step === "url" ? "review" : spotSteps.find((step) => step.id === value.step)?.id ?? "app",
     integrationMode: value.integrationMode === "ui" || value.integrationMode === "existing" ? value.integrationMode : value.step === "integration" ? null : "existing",
-    appName: typeof value.appName === "string" ? value.appName.slice(0, 80) : "",
-    ...(typeof value.appName === "string" && isSpotAppIdCandidate(generateSpotAppId(value.appName.slice(0, 80)), value.partnerId) ? { partnerId: value.partnerId } : {}),
+    appName,
+    ...(isSpotAppIdCandidate(baseId, value.partnerId) ? { partnerId: value.partnerId } : {}),
+    ...(isSpotAppIdCandidate(baseId, value.paymentPartnerId) ? { paymentPartnerId: value.paymentPartnerId } : {}),
     ...(typeof value.paymentId === "string" && /^[\da-f-]{36}$/i.test(value.paymentId) ? { paymentId: value.paymentId } : {}),
-    ...(typeof value.localTestPartnerId === "string" && /^test[a-f0-9]{16}$/.test(value.localTestPartnerId) ? { localTestPartnerId: value.localTestPartnerId } : {}),
+    ...(localTestPartnerId ? { localTestPartnerId } : {}),
     contact: typeof value.contact === "string" ? value.contact.slice(0, MAX_CONTACT_LENGTH + 1) : "",
     dexUrl: typeof value.dexUrl === "string" ? value.dexUrl.slice(0, MAX_DEX_URL_LENGTH + 1) : "",
     feesWallet: typeof value.feesWallet === "string" ? value.feesWallet.slice(0, 100) : "",

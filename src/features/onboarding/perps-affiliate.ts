@@ -5,7 +5,7 @@ import { getAccount, signTypedData, switchChain } from "wagmi/actions";
 import type { Address } from "viem";
 import { readRegistrationConfig, signSubpartnerRegistration, SUBPARTNER_CHAIN_ID } from "./subpartner-registration";
 import { isGeneratedDexId, validateAffiliateId } from "./affiliate-id";
-import { depositTargetOptions } from "./deposit-target-query";
+import { registrationTarget } from "./deposit-target-query";
 import { existingAffiliateOptions } from "./existing-affiliate-query";
 export { referralTypedData, tradingTypedData } from "./affiliate-authorization";
 
@@ -31,7 +31,7 @@ export async function checkAffiliateAvailability(queryClient: QueryClient, chain
 }
 
 export async function signWorkspaceSubpartner(queryClient: QueryClient, config: Config, payer: Address, fee: number, assertCurrent: () => void, code?: string) {
-  const target = await queryClient.ensureQueryData(depositTargetOptions(SUBPARTNER_CHAIN_ID));
+  const target = await registrationTarget(queryClient, SUBPARTNER_CHAIN_ID);
   const lane = readRegistrationConfig({ chainId: target.chainId, contractAddress: target.rollup });
   assertCurrent();
   if (getAccount(config).chainId !== lane.chainId) await switchChain(config, { chainId: lane.chainId });

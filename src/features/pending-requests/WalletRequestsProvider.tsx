@@ -10,7 +10,9 @@ export function WalletRequestsProvider({ children }: { children: ReactNode }) {
   const account = useAccount();
   const address = account.isConnected ? account.address ?? null : null;
   const options = walletRequestsOptions(address ?? "0x0000000000000000000000000000000000000000");
-  const query = useQuery({ ...options, enabled: !!address });
+  const query = useQuery({ ...options, enabled: !!address,
+    refetchInterval: current => current.state.data?.requests.some(request => request.kind === "spot" && request.status === "pending") ? 60_000 : false,
+  });
   const checkingEmpty = !query.data?.requests.length && query.isFetching;
   const value = useMemo(() => {
     const requests = address ? query.data?.requests ?? [] : [];

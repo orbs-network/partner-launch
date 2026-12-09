@@ -31,11 +31,11 @@ async function loadSpotConfigDexKeys(): Promise<string[]> {
   return spotConfigDexKeys(await readBoundedJson(upstream, MAX_BYTES));
 }
 
-// Share successful public configuration briefly; failed fetches are never cached.
+// Share successful public configuration briefly. Reservation can force a fresh read; failed fetches are never cached.
 let cached: { keys: string[]; expires: number } | undefined;
 let pending: Promise<string[]> | undefined;
-export async function fetchSpotConfigDexKeys(): Promise<string[]> {
-  if (cached && cached.expires > Date.now()) return [...cached.keys];
+export async function fetchSpotConfigDexKeys(refresh = false): Promise<string[]> {
+  if (!refresh && cached && cached.expires > Date.now()) return [...cached.keys];
   if (!pending) {
     pending = loadSpotConfigDexKeys().then(keys => {
       cached = { keys, expires: Date.now() + 10_000 };

@@ -32,7 +32,14 @@ export interface AdminWorkspaceDetail extends AdminWorkspace {
   owners: string[];
   fee: number | null;
   spotNetworks: { id: number; name: string }[] | null;
-  deliveredAt: string;
+  deliveredAt: string | null;
+  version: number;
+  changeId: string | null;
+  changeKind: "cancel" | "edit" | null;
+  canResolveChange: boolean;
+  notificationState: "queued" | "sending" | "delivered" | null;
+  canReconcile: boolean;
+  notificationAttempt: number | null;
   approvedAt: string | null;
   approvedBy: string | null;
   depositHash: string | null;

@@ -7,16 +7,17 @@ import { spotDraftPartnerId, type SpotDraft, type SpotSetupSnapshot } from "./sp
 export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; accessToken: string }): Promise<SpotSetupSnapshot> {
   const partnerId = spotDraftPartnerId(draft);
   let response: Response;
+  let result: unknown;
   try {
     response = await fetch("/api/spot-submit", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ partnerId, integrationMode: draft.integrationMode, appName: draft.appName, contact: draft.contact, dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeePercent: draft.tradingFeePercent,
         ...(isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? { localTestPartnerId: draft.localTestPartnerId } : {}), policyAccepted: draft.policyAccepted, policyVersion: draft.policyVersion, ownerWallet, ...attempt }),
     });
+    result = await response.json();
   } catch {
-    throw new Error("We couldn’t confirm delivery to the team. Check your connection and try again. A retry may send another message.");
+    throw new Error("Submission could not be confirmed. Your payment is saved. Check My workspaces or retry this submission.");
   }
-  const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const message = isRecord(result) && typeof result.error === "string" ? result.error : "We couldn’t submit your Spot setup. Please try again.";
     throw new Error(message);

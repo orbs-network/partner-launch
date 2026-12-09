@@ -39,7 +39,7 @@ export const initialDraft: OnboardingDraft = {
   completed: false,
 };
 
-/** Chain-scoped queries start once the user confirms the network. */
+/** Wallet-specific funding and referral checks wait for network confirmation. */
 export function confirmedPerpsChainId(draft: Pick<OnboardingDraft, "networkSelectionPending" | "chainIds">) {
   return !draft.networkSelectionPending && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
 }

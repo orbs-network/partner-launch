@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type TransactionReceipt } from "viem";
+import { matchesSpotTransferCall } from "../server/spot-transfer-call";
+import { concatHex, encodeFunctionData, encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type TransactionReceipt } from "viem";
 import type { PoolClient } from "pg";
 import { feeRecipient, matchingFeeLog } from "../server/spot-fee-chain";
 import { claimSpotFee, PaymentRequired, submissionToken } from "../server/spot-fee-claim";
@@ -29,9 +30,11 @@ process.env.SPOT_PAYMENT_RECEIPT_KEY = "a".repeat(64);
 const id = "6cb11ea4-274b-4c49-8e88-33ed2b59dfad";
 const record = { id, product: "spot" as const, accessToken: submissionToken(id), ownerWallet: owner, partnerId: "example", details: {} };
 let calls = 0;
-const client = { query: async (_query: string, parameters: unknown[]) => { calls++; assert.deepEqual(parameters, [id, owner.toLowerCase(), "example"]); return { rowCount: 1 }; } } as unknown as PoolClient;
-await claimSpotFee(client, record);
-assert.equal(calls, 1);
+const client = { query: async (_query: string, parameters: unknown[]) => { calls++; assert.deepEqual(parameters, [id, owner.toLowerCase(), "example"]); return { rowCount: 1, rows: [{ tx_hash: "0x" + "1".repeat(64) }] }; } } as unknown as PoolClient;
+const verify = (async () => ({ state: "confirmed" })) as typeof import("../server/spot-fee-chain").verifyFee;
+await claimSpotFee(client, record, verify);
+await assert.rejects(() => claimSpotFee(client, record, async () => ({ state: "pending" })), PaymentRequired);
+assert.equal(calls, 2);
 await assert.rejects(() => claimSpotFee(client, { ...record, accessToken: "0".repeat(64) }), PaymentRequired);
 const unpaid = { query: async () => ({ rowCount: 0 }) } as unknown as PoolClient;
 await assert.rejects(() => claimSpotFee(unpaid, record), PaymentRequired);
@@ -66,8 +69,9 @@ console.log("Unverified Spot payments cannot submit or notify the team.");
 const confirmedCommands: string[] = [];
 const confirmedTransaction = { query: async (sql: string) => {
   confirmedCommands.push(sql);
+  if (sql.startsWith("UPDATE workspaces SET notification_state = 'sending'")) return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
   if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: null }] };
-  if (sql.startsWith("UPDATE spot_deposits")) return { rowCount: 1, rows: [{ id }] };
+  if (sql.startsWith("UPDATE spot_deposits")) return { rowCount: 1, rows: [{ id, tx_hash: "0x" + "1".repeat(64) }] };
   if (sql.startsWith("UPDATE workspaces SET delivered_at")) return { rowCount: 1, rows: [{ delivered_at: new Date("2026-12-03T00:00:00Z") }] };
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
@@ -75,6 +79,7 @@ const confirmedDatabase = { connect: async () => confirmedTransaction } as unkno
 status = 0; responseBody = ""; deliveries = 0;
 globalThis.fetch = async (_url, init) => {
   deliveries++;
+  assert.ok(confirmedCommands.includes("COMMIT"), "Workspace must exist before sending its link");
   const payload = JSON.parse(String(init?.body));
   assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "Open workspace", url: `https://launch.orbs.network/admin/workspaces/${id}` }]]);
   assert.equal(payload.parse_mode, "HTML");
@@ -83,7 +88,7 @@ globalThis.fetch = async (_url, init) => {
   assert.ok(payload.text.includes(`Fees wallet: <code>${owner}</code>`));
   return Response.json({ ok: true, result: { message_id: 1 } });
 };
-try { await spotSubmitHandler(request, response, confirmedDatabase); } finally { globalThis.fetch = oldFetch; }
+try { await spotSubmitHandler(request, response, confirmedDatabase, verify); } finally { globalThis.fetch = oldFetch; }
 assert.equal(status, 200);
 assert.equal(deliveries, 1);
 assert.ok(confirmedCommands.includes("COMMIT"));
@@ -92,11 +97,30 @@ console.log("Verified Spot payments are claimed before acknowledged delivery.");
 
 confirmedCommands.length = 0; status = 0; deliveries = 0;
 globalThis.fetch = async () => { deliveries++; return new Response(JSON.stringify({ ok: false }), { status: 500 }); };
-try { await spotSubmitHandler(request, response, confirmedDatabase); } finally { globalThis.fetch = oldFetch; }
+try { await spotSubmitHandler(request, response, confirmedDatabase, verify); } finally { globalThis.fetch = oldFetch; }
 assert.equal(status, 502);
 assert.equal(deliveries, 1);
-assert.ok(confirmedCommands.includes("ROLLBACK"));
-assert.ok(!confirmedCommands.includes("COMMIT"));
-console.log("A failed notification rolls back the payment claim for retry.");
+assert.ok(!confirmedCommands.some(sql => sql.startsWith("UPDATE workspaces SET delivered_at")));
+assert.ok(confirmedCommands.includes("COMMIT"));
+console.log("Uncertain delivery preserves the workspace and payment claim for reconciliation.");
 
 await import("./spot-payment-recovery");
+
+await import("./workspace-change");
+
+// A reverted outer batch can prove a failed tagged transfer, even if its inner frame reverted.
+const savedRpc = process.env.RPC_URL;
+process.env.RPC_URL = "https://rpc.example.test";
+const tag = `0x${"ab".repeat(32)}` as const;
+const tagged = concatHex([encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [recipient, amount] }), tag]);
+const batch = { to: other, hash: tag } as import("viem").Transaction;
+globalThis.fetch = async () => Response.json({ result: { type: "CALL", error: "reverted",
+  calls: [{ type: "CALL", error: "reverted", from: owner, to: FUNDING_TOKEN_ADDRESS, input: tagged }] } });
+try {
+  assert.equal(await matchesSpotTransferCall(batch, owner.toLowerCase(), recipient, amount, tag, true), true);
+  assert.equal(await matchesSpotTransferCall(batch, owner.toLowerCase(), recipient, amount, tag), false);
+  assert.equal(await matchesSpotTransferCall(batch, owner.toLowerCase(), recipient, amount, "0x01", true), false);
+} finally {
+  globalThis.fetch = oldFetch;
+  if (savedRpc === undefined) delete process.env.RPC_URL; else process.env.RPC_URL = savedRpc;
+}

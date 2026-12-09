@@ -15,6 +15,7 @@ db.public.none(`CREATE TABLE workspaces (product text, partner_id text);
     token_address text, amount_raw bigint, first_block bigint, partner_id text UNIQUE, attempt_tag text,
     tx_hash text, verified_at timestamptz, log_index int, transaction_details jsonb, request_id uuid);`);
 db.public.none(await readFile("migrations/032_spot_wallet_prompt.sql", "utf8"));
+db.public.none((await readFile("migrations/036_spot_deposit_drafts.sql", "utf8")).replace("SET LOCAL lock_timeout = '5s';", ""));
 const { Pool } = db.adapters.createPg();
 const database = new Pool();
 const wallet = privateKeyToAccount(generatePrivateKey());
@@ -24,9 +25,11 @@ const proof = { ...login, signature: await wallet.signMessage({ message: createL
 const paymentId = randomUUID();
 const original = `0x${"a".repeat(64)}` as Hex;
 const replacement = `0x${"b".repeat(64)}` as Hex;
-let outcome: "pending" | "invalid" | "confirmed" = "pending";
+let outcome: "pending" | "invalid" | "confirmed" | "reverted" = "pending";
+let remoteAddress = "127.0.0.2";
 const verify: typeof verifyFee = async (hash, attempt) => {
   assert.equal(attempt.owner_wallet, address);
+  if (outcome === "reverted") return { state: "reverted" };
   assert.equal(attempt.attempt_tag, expectedTag);
   if (outcome !== "confirmed" || hash !== replacement) return { state: outcome === "invalid" ? "invalid" : "pending" };
   return { state: "confirmed", index: 0, details: {
@@ -35,11 +38,12 @@ const verify: typeof verifyFee = async (hash, attempt) => {
 };
 async function post(action: string, values: Record<string, unknown> = {}) {
   const req = { method: "POST", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json" },
-    socket: { remoteAddress: "127.0.0.2" }, body: { partnerId: "recovery", address, paymentId, tagged: true, action, proof, ...values } } as NextApiRequest;
+    socket: { remoteAddress }, body: { partnerId: "recovery", address, paymentId, tagged: true, action, ...values } } as NextApiRequest;
   let status = 200;
-  let body = {} as { state: string; id: string; hash?: Hex; tag: Hex; started: boolean; promptAvailable: boolean; token?: string; code?: string };
+  let body = {} as { state: string; id: string; hash?: Hex; tag: Hex; started: boolean; promptAvailable: boolean; token?: string; code?: string; assignedPartnerId?: string };
   const res = { setHeader() {}, status(value: number) { status = value; return this; }, json(value: typeof body) { body = value; } } as unknown as NextApiResponse;
-  await spotPaymentHandler(req, res, { database, nextBlock: async () => 100n, verify });
+  await spotPaymentHandler(req, res, { database, registryKeys: async () => [], nextBlock: async () => 100n, verify,
+    availableId: async (_db, requested) => requested + "1" });
   return { status, ...body };
 }
 
@@ -47,6 +51,7 @@ const first = await post("reserve");
 assert.equal(first.status, 200);
 const { id } = first;
 const expectedTag = first.tag;
+assert.equal(db.public.one("SELECT partner_id FROM spot_deposits").partner_id, null);
 // A lost reservation response or a reload must not strand an unprompted payment.
 assert.equal((await post("status")).promptAvailable, true);
 assert.equal((await post("reserve")).id, id);
@@ -68,11 +73,14 @@ assert.equal((await post("status")).hash, original);
 outcome = "invalid";
 assert.equal((await post("recover", { id, hash: replacement })).code, "invalid_candidate");
 assert.equal((await post("status")).hash, original);
-assert.equal((await post("recover", { id, hash: replacement, paymentId: randomUUID(), proof: undefined })).status, 409);
+assert.equal((await post("recover", { id, hash: replacement, paymentId: randomUUID() })).state, "unpaid");
+assert.equal((await post("status")).hash, original);
 outcome = "confirmed";
 const recovered = await post("recover", { id, hash: replacement });
 assert.equal(recovered.state, "paid");
 assert.equal(recovered.hash, replacement);
+assert.equal(recovered.assignedPartnerId, "recovery1");
+assert.equal((await post("status", { partnerId: "recovery1" })).token, recovered.token);
 assert.ok(recovered.token);
 assert.equal((await post("check", { id, hash: original })).hash, replacement);
 assert.equal((await post("reserve")).state, "paid");
@@ -84,16 +92,34 @@ assert.equal((await post("prompt", claim)).started, true);
 assert.equal((await post("release", claim)).state, "unpaid");
 assert.equal((await post("status", otherAttempt)).state, "unpaid");
 
-const legacy = { partnerId: "legacy", paymentId: randomUUID() };
+const legacy = { partnerId: "legacy", paymentId: randomUUID(), proof };
 const oldFlow = await post("start", legacy);
 assert.equal(oldFlow.started, true);
 assert.equal((await post("status", legacy)).promptAvailable, false);
 assert.equal((await post("prompt", { ...legacy, id: oldFlow.id, promptId: randomUUID() })).started, false);
 assert.equal((await post("release", { ...legacy, id: oldFlow.id })).state, "unpaid");
 // The original authenticated owner can recover the paid attempt from a different browser.
-const recoveredByOwner = await post("owner-status", { paymentId: randomUUID() });
+const recoveredByOwner = await post("owner-status", { paymentId: randomUUID(), proof });
 assert.equal(recoveredByOwner.state, "paid");
 assert.equal(recoveredByOwner.token, recovered.token);
-assert.equal((await post("reserve", { partnerId: "another", proof: undefined })).status, 401);
+assert.equal((await post("owner-status", { paymentId: randomUUID() })).status, 401);
+remoteAddress = "127.0.0.3";
+const freshBrowser = { partnerId: "recovery", paymentId: randomUUID() };
+assert.equal((await post("owner-lookup", freshBrowser)).status, 401);
+const previousPayment = await post("owner-lookup", { ...freshBrowser, proof });
+assert.equal(previousPayment.token, recovered.token);
+assert.equal(previousPayment.requestedPartnerId, "recovery");
+assert.equal(previousPayment.assignedPartnerId, "recovery1");
+assert.equal((await post("owner-lookup", { ...freshBrowser, partnerId: "different", proof })).state, "unpaid");
+const retry = { partnerId: "retry", paymentId: randomUUID() };
+const failed = await post("reserve", retry);
+assert.equal((await post("prompt", { ...retry, id: failed.id, promptId: randomUUID() })).started, true);
+outcome = "reverted";
+assert.equal((await post("check", { ...retry, id: failed.id, hash: original })).code, "reverted");
+assert.equal((await post("check", { ...retry, id: failed.id, hash: original })).state, "unpaid");
+const fresh = await post("reserve", retry);
+assert.notEqual(fresh.id, failed.id);
+assert.equal((await post("check", { ...retry, id: failed.id, hash: original })).id, fresh.id);
+assert.equal((await post("prompt", { ...retry, id: fresh.id, promptId: randomUUID() })).started, true);
 await database.end();
 console.log("Lost reservations, concurrent wallet prompts and verified replacement hashes recover on the original Spot payment.");

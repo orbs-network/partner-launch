@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { perpsDepositStatusOptions } from "../hooks/usePerpsDeposits";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
@@ -26,6 +28,7 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
   onBack?: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const queryClient = useQueryClient();
   const actionRef = useRef<HTMLButtonElement>(null);
   const depositRef = useRef<HTMLButtonElement>(null);
   const draft = useOnboardingStore();
@@ -38,7 +41,7 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
     onComplete();
   } });
   const { isConnected, address, isConnecting, isReconnecting } = useAccount();
-  const { loading: checkingWorkspaces, canCreateWorkspace } = useWalletRequests();
+  const { loading: checkingWorkspaces, canCreateWorkspace, error: workspaceError, refreshError, refresh } = useWalletRequests();
 
   const { openConnectModal } = useConnectModal();
   const needsWallet = !isConnected || !address;
@@ -86,8 +89,16 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
         <DepositSummary chainId={chainId}>
           {check.confirmedHash ? (
             <DepositedBadge />
-          ) : check.missingHash && address && chainId ? (
-            <RecoverDepositDialog key={chainId + address} chainId={chainId} payer={address} disabled={controlsDisabled} onRecover={retry} />
+          ) : (check.missingHash || check.verificationPending) && address && chainId ? (
+            <RecoverDepositDialog key={chainId + address} chainId={chainId} payer={address} disabled={controlsDisabled} onRecover={hash => {
+              // Recovery verifies a different hash from the one still being polled.
+              // Cancel that read before publishing the verified result to the shared cache.
+              void queryClient.cancelQueries({ queryKey: perpsDepositStatusOptions(chainId, address).queryKey.slice(0, 3) });
+              const result = { hasDeposited: true, verifiedHash: hash };
+              queryClient.setQueryData(perpsDepositStatusOptions(chainId, address, hash).queryKey, result);
+              queryClient.setQueryData(perpsDepositStatusOptions(chainId, address).queryKey, result);
+              useOnboardingStore.getState().setPerpsDeposit({ chainId, payer: address, hash });
+            }} />
           ) : (
             <Button ref={depositRef} type="button" className="ml-auto" onClick={handleDeposit}
               disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.requiresDeposit && (!verificationFailed || retrying)))}>
@@ -111,6 +122,10 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
             Back
           </Button>
         ) : null}
+        {(refreshError || workspaceError) && !setup.phase && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+          Couldn’t check your workspaces.
+          <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry workspace check</Button>
+        </div>}
         {(canCreateWorkspace("perps") || setup.phase) && (
           <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
             className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"

@@ -206,3 +206,5 @@ await import("./affiliate-open-interest");
 
 await import("./subpartner-registration");
 await import("./perps-pending-request");
+
+await import("./deposit-target-rotation");

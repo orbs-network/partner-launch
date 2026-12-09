@@ -1,6 +1,7 @@
 import { isAddress, isHash, type Address, type Hex } from "viem";
 import { withTimeout } from "@/lib/abort-signal";
 import { readLoginSession } from "@/features/login/login-session";
+import { isSpotAppIdCandidate } from "./app-id";
 
 export type SpotPayment = {
   state: "unpaid" | "pending" | "paid";
@@ -11,21 +12,23 @@ export type SpotPayment = {
   tag?: Hex;
   started?: boolean;
   promptAvailable?: boolean;
+  assignedPartnerId?: string;
+  revertedHash?: Hex;
+  nextCursor?: string;
 };
 
 export class SpotPaymentError extends Error {
   constructor(message: string, readonly code?: string, readonly status?: number, readonly transactionHash?: Hex) { super(message); }
 }
 
-type PaymentAction = "owner-status" | "status" | "start" | "reserve" | "prompt" | "check" | "recover" | "release";
-type PaymentDetails = { id?: string; hash?: Hex; promptId?: string };
-type WalletRequest = (body: Record<string, unknown>) => Promise<Response>;
+type PaymentAction = "status" | "reserve" | "prompt" | "check" | "locate" | "recover" | "release";
+type PaymentDetails = { id?: string; hash?: Hex; promptId?: string; cursor?: string };
 
 export async function requestSpotPayment(address: Address, partnerId: string, paymentId: string,
-  action: PaymentAction, details?: PaymentDetails, signal?: AbortSignal, asWallet?: WalletRequest): Promise<SpotPayment> {
+  action: PaymentAction, details?: PaymentDetails, signal?: AbortSignal): Promise<SpotPayment> {
   const body = { tagged: true, address, partnerId, paymentId, action, ...details };
   const deadline = withTimeout(signal, 30_000);
-  const response = asWallet ? await asWallet(body) : await fetch("/api/spot-payment", {
+  const response = await fetch("/api/spot-payment", {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: deadline,
     body: JSON.stringify({ ...body, proof: readLoginSession(address, window.location.origin) ?? undefined }),
   });
@@ -39,6 +42,7 @@ export async function requestSpotPayment(address: Address, partnerId: string, pa
     (value.state !== "paid" && !isAddress(value.recipient ?? "")) ||
     (value.state !== "unpaid" && !/^[\da-f-]{36}$/i.test(value.id ?? "")) ||
     (value.state === "paid" && !/^[\da-f]{64}$/i.test(value.token ?? "")) ||
+    (value.assignedPartnerId !== undefined && (value.state !== "paid" || !isSpotAppIdCandidate(partnerId, value.assignedPartnerId))) ||
     (value.tag != null && !isHash(value.tag)) || (value.hash != null && !isHash(value.hash))) {
     throw new Error("Couldn’t read the deposit details. Try again.");
   }

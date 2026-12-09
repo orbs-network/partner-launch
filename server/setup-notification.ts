@@ -57,6 +57,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
   authorize?: (body: unknown, request: IncomingMessage, response: ServerResponse) => Promise<void>;
   beforeDelivery?: (record: NewSetupRequest, transaction: PoolClient) => Promise<void>;
   verifyNewRequest?: (record: NewSetupRequest, transaction: PoolClient, body: unknown, summary: string) => Promise<{ html: string }>;
+  onRejected?: () => Promise<void>;
   afterDelivery?: () => Promise<void>;
   finalize?: () => Promise<void>;
   database?: Pool;
@@ -113,6 +114,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     }
   }
   const deliveryStatus = notification.record?.details.reviewOnly === true ? { status: "pending" } : {};
+  let attempt: number | undefined;
   let parseMode = options.parseMode;
   let transaction: PoolClient | undefined;
   if (notification.record) {
@@ -120,9 +122,8 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       transaction = await (options.database ?? requestDatabase()).connect();
       await transaction.query("BEGIN");
       await lockPerpsWorkspace(transaction, notification.record);
-      // The upsert locks the ID until delivery is recorded, serializing retries.
+      // The workspace, payment claim and notification reservation commit together.
       const deliveredAt = await saveSetupRequest(transaction, notification.record);
-      await options.beforeDelivery?.(notification.record, transaction);
       if (deliveredAt) {
         await transaction.query("COMMIT");
         transaction.release();
@@ -131,8 +132,16 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         reply(200, { delivered: true, submittedAt: deliveredAt.toISOString(), ...deliveryStatus });
         return;
       }
+      await options.beforeDelivery?.(notification.record, transaction);
+      const reservation = await transaction.query<{ notification_attempts: number }>(
+        `UPDATE workspaces SET notification_state = 'sending', notification_attempts = notification_attempts + 1, notification_started_at = now()
+         WHERE id = $1 AND delivered_at IS NULL AND (notification_state IS NULL OR notification_state = 'queued')
+         RETURNING notification_attempts`, [notification.record.id]);
+      if (!reservation.rowCount) throw new NotificationRequestError(409, "Your workspace is saved. The team can check its notification before you retry.");
+      attempt = reservation.rows[0].notification_attempts;
       const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body, notification.text);
       if (operatorDetails) { notification.text = operatorDetails.html; parseMode = "HTML"; }
+      await transaction.query("COMMIT");
     } catch (cause) {
       if (transaction) { await transaction.query("ROLLBACK").catch(() => {}); transaction.release(); }
       if (cause instanceof PerpsWorkspaceExistsError) {
@@ -166,7 +175,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
   try {
     const upstream = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      // Bound delivery so a stalled Telegram call releases the transaction; the error copy already covers uncertain delivery.
+      // A definite rejection can be retried. Preserve the attempted delivery on timeout.
       redirect: "error", signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({ chat_id: chatId, parse_mode: parseMode, reply_markup: notification.record ? workspaceNotificationLink(notification.record.id) : undefined, link_preview_options: { is_disabled: true }, text: notification.text }),
     });
@@ -180,20 +189,24 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
     accepted = true;
     let submittedAt = notification.submittedAt;
     if (notification.record && transaction) {
-      const delivery = await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken);
+      if (attempt === undefined) throw new Error("Missing notification attempt.");
+      const delivery = await markRequestDelivered(transaction, notification.record.id, notification.record.accessToken, attempt);
       submittedAt = delivery.toISOString();
-      await transaction.query("COMMIT");
       if (notification.record.product === "spot") setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
     }
     if (options.afterDelivery) await options.afterDelivery();
     // Never return Telegram's response, token, destination or error description.
     reply(200, { delivered: true, submittedAt, ...deliveryStatus });
   } catch (cause) {
-    if (transaction) await transaction.query("ROLLBACK").catch(() => {});
+    if (cause instanceof NotificationRequestError && !accepted) await options.onRejected?.().catch(() => {});
+    if (cause instanceof NotificationRequestError && transaction && notification.record) {
+      // A definite rejection is safe to retry. An unknown outcome needs operator reconciliation.
+      await transaction.query("UPDATE workspaces SET notification_state = 'queued' WHERE id = $1 AND notification_attempts = $2 AND notification_state = 'sending'", [notification.record.id, attempt]).catch(() => {});
+    }
     if (cause instanceof NotificationRequestError) reply(cause.status, { error: cause.message });
     else reply(502, { error: accepted
       ? "The team received your message, but the portal couldn’t save the confirmation. Check My workspaces before retrying."
-      : "Delivery is unconfirmed. Check My workspaces before retrying. A retry could send a second message." });
+      : "Delivery is unconfirmed. Contact the team to check the notification before retrying." });
   } finally {
     transaction?.release();
     await options.finalize?.();

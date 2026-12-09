@@ -1,5 +1,6 @@
+import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { formatSpotFeePercent } from "../onboarding/spot/spot-fee";
-import { Check, Clock3, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { chainById } from "@/config/chains";
 import type { PendingRequest } from "../pending-requests";
@@ -26,7 +27,7 @@ export function AdminRequestCard({ request, unsignedSubmission, previous, approv
     <article className="rounded-2xl border border-(--edge) bg-(--surface) p-5 max-[480px]:p-4" aria-label={`${request.appName} ${request.kind} request`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-(--muted)">{request.kind === "spot" ? "Spot" : "Perps"}</p><h2 className="mt-1 text-lg font-semibold [overflow-wrap:anywhere]">{request.appName}</h2><p className="mt-1 text-xs text-(--muted)">Submitted {dates.format(new Date(request.savedAt))}</p></div>
-        {request.kind === "spot" ? <span className="inline-flex items-center gap-1.5 rounded-full bg-(--primary-soft) px-3 py-1.5 text-xs font-medium text-(--link)">{approvedAt ? <Check size={14} aria-hidden="true" /> : <Clock3 size={14} aria-hidden="true" />}{approvedAt ? "Approved" : "Pending"}</span> : null}
+        {request.kind === "spot" ? <WorkspaceStatusBadge status={approvedAt ? "approved" : "pending"} /> : null}
       </div>
       {previous ? <p className="mt-3 text-xs font-medium text-(--link)">Workspace changes submitted for review</p> : null}
       <dl className="mt-4 grid gap-3 border-t border-(--edge) pt-4 sm:grid-cols-2">

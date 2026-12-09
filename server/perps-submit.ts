@@ -14,7 +14,7 @@ import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { submissionReferralStatus } from "./referral-registry.js";
 import type { Pool } from "pg";
 
-export function perpsSubmitHandler(request: IncomingMessage, response: ServerResponse, options: { database?: Pool; referralStatus?: typeof submissionReferralStatus; fundingStatus?: typeof verifiedPerpsFunding } = {}): Promise<void> {
+export function perpsSubmitHandler(request: IncomingMessage, response: ServerResponse, options: { database?: Pool; referralStatus?: typeof submissionReferralStatus; fundingStatus?: typeof verifiedPerpsFunding; recordDeposit?: typeof recordPerpsDeposit } = {}): Promise<void> {
   return setupNotificationHandler(request, response, {
     database: options.database,
     unavailable: "Perps submission is not available yet. Your details are kept here; please try again later.",
@@ -57,10 +57,11 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
       if (affiliate.registered && affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the Dex ID.");
       const depositHash = record.details.reportedDepositTxHash as Hash | undefined;
       try {
-        if (depositHash) {
-          // Reuse the saved receipt, or record it if the signature arrived first.
-          await recordPerpsDeposit(transaction, chainId, owner, depositHash);
-        } else if (!(await (options.fundingStatus ?? verifiedPerpsFunding)(transaction, chainId, owner)).hasDeposited) {
+        const stored = depositHash ? undefined : await (options.fundingStatus ?? verifiedPerpsFunding)(transaction, chainId, owner);
+        const hash = depositHash ?? stored?.verifiedHash;
+        if (hash) {
+          await (options.recordDeposit ?? recordPerpsDeposit)(transaction, chainId, owner, hash, true);
+        } else {
           throw new NotificationRequestError(409, "Complete your trading account deposit before submitting.");
         }
       } catch (error) {

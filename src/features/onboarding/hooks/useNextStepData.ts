@@ -6,9 +6,7 @@ import { walletRequestsOptions } from "@/features/pending-requests/wallet-reques
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
 import { hasNonSubpartnerReferral } from "../affiliate-id";
-import { confirmedPerpsChainId } from "../state/draft";
-import { depositTargetOptions } from "../deposit-target-query";
-import { INTEGRATION_CHOICE_STEP, NETWORKS_STEP } from "../onboarding-steps";
+import { INTEGRATION_CHOICE_STEP } from "../onboarding-steps";
 import { useOnboardingStore } from "../store";
 
 export function useNextStepData(onError: (message: string) => void) {
@@ -26,10 +24,6 @@ export function useNextStepData(onError: (message: string) => void) {
       const draft = useOnboardingStore.getState();
       return mounted.current && draft.step === source.step && draft.revision === source.revision &&
         draft.integrationMode === source.integrationMode && getAccount(config).address === address;
-    }
-    if (source.step === NETWORKS_STEP) {
-      const chainId = confirmedPerpsChainId(source);
-      if (chainId) void client.prefetchQuery(depositTargetOptions(chainId));
     }
     if (source.step !== INTEGRATION_CHOICE_STEP || !address) {
       commit(target);

@@ -1,4 +1,6 @@
 import { useCallback, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { depositTargetOptions } from "../deposit-target-query";
 import { confirmedPerpsChainId } from "../state/draft";
 import type { Hash } from "viem";
 import { DepositHashMissingError } from "../perps-deposit-status";
@@ -23,6 +25,11 @@ export interface DepositCheck {
 
 export function usePerpsFundingRequirement(busy: boolean) {
   const draft = useOnboardingStore();
+  const client = useQueryClient();
+  const selectedChainId = !draft.completed && draft.step !== WELCOME_STEP && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
+  useEffect(() => {
+    if (selectedChainId) void client.prefetchQuery(depositTargetOptions(selectedChainId));
+  }, [client, selectedChainId]);
   const { address, isConnected } = useAccount();
   const chainId = confirmedPerpsChainId(draft);
   const saved = draft.perpsDeposit;

@@ -1,3 +1,4 @@
+import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { useState } from "react";
 import { navigateWithinApp } from "@/hooks/useSearchLocation";
 import { adminWorkspacePath } from "./admin-workspace";
@@ -39,7 +40,7 @@ function WorkspaceRow({ workspace }: { workspace: AdminWorkspace }) {
         </Tooltip.Content></Tooltip.Portal>
       </Tooltip.Root></Tooltip.Provider> : <span className="text-xs text-(--secondary-text)">Unavailable</span>}
     </td>
-    <td className="align-middle"><span className={mobileLabel}>Workspace status</span><span className="inline-flex rounded-full bg-(--primary-soft) px-2.5 py-1 text-xs font-medium">{statusLabels[workspace.status]}</span></td>
+    <td className="align-middle"><span className={mobileLabel}>Workspace status</span>{workspace.status === "pending" ? <WorkspaceStatusBadge status="pending" /> : <span className="inline-flex rounded-full bg-(--primary-soft) px-2.5 py-1 text-xs font-medium">{statusLabels[workspace.status]}</span>}</td>
     <td className="align-middle"><span className={mobileLabel}>Trading status</span><AdminTradingStatus workspace={workspace} /></td>
     <td className="align-middle text-(--secondary-text)"><span className={mobileLabel}>Created</span><time dateTime={workspace.createdAt}>{dates.format(new Date(workspace.createdAt))}</time></td>
   </tr>;

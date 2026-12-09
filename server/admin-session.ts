@@ -18,9 +18,13 @@ function isWorkspaceEmail(email: unknown): email is string {
   return !!local && domain === ADMIN_GOOGLE_DOMAIN && extra === undefined;
 }
 
+export class AdminServiceError extends Error {
+  constructor(readonly reason: "signing_key" | "google_keys_timeout" | "google_keys_unavailable") { super(reason); }
+}
+
 function sessionKey() {
   const key = process.env.ADMIN_SESSION_SIGNING_KEY;
-  if (!key || !/^[0-9a-f]{64}$/i.test(key)) throw new Error("Admin session signing is not configured.");
+  if (!key || !/^[0-9a-f]{64}$/i.test(key)) throw new AdminServiceError("signing_key");
   return Buffer.from(key, "hex");
 }
 
@@ -46,9 +50,9 @@ export async function verifyGoogleAdmin(credential: unknown, nonce: string | und
     algorithms: ["RS256"], audience: ADMIN_GOOGLE_CLIENT_ID,
     issuer: ["accounts.google.com", "https://accounts.google.com"], requiredClaims: ["sub", "exp", "iat", "nonce"],
   }).then(result => result.payload).catch(error => {
-    if (error instanceof errors.JOSEError && !(error instanceof errors.JWKSTimeout))
+    if (error instanceof errors.JOSEError && [errors.JWKSNoMatchingKey.code, errors.JWTClaimValidationFailed.code, errors.JWTExpired.code, errors.JWSInvalid.code, errors.JWTInvalid.code, errors.JWSSignatureVerificationFailed.code, errors.JOSEAlgNotAllowed.code].includes(error.code))
       throw new AdminLoginError("Google sign-in could not be verified. Try again.");
-    throw error;
+    throw new AdminServiceError(error instanceof errors.JWKSTimeout ? "google_keys_timeout" : "google_keys_unavailable");
   });
   if (claims.nonce !== nonce) throw new AdminLoginError("Your sign-in expired. Try again.");
   const email = typeof claims.email === "string" ? claims.email.toLowerCase() : "";

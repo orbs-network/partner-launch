@@ -1,4 +1,4 @@
-import { createPublicClient, erc20Abi, getAddress, isAddress, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, zeroAddress } from "viem";
+import { createPublicClient, erc20Abi, getAbiItem, getAddress, isAddress, parseEventLogs, parseUnits, TransactionReceiptNotFoundError, zeroAddress } from "viem";
 import { matchesSpotTransferCall } from "./spot-transfer-call.js";
 import { depositTransactionDetails } from "./deposit-transaction-details.js";
 import { serverReadTransport } from "./rpc-read.js";
@@ -25,6 +25,30 @@ export async function nextFeeBlock() {
 }
 
 type ExpectedTransfer = { owner_wallet: string; recipient: string; first_block: string; amount_raw: string; attempt_tag?: Hex | null };
+
+/** Search one bounded page for a broadcast whose wallet hash was lost or replaced. */
+export async function locateSpotTransfer(expected: ExpectedTransfer, cursor?: string) {
+  if (!expected.attempt_tag) return {};
+  const client = rpc();
+  const head = await client.getBlockNumber();
+  const first = BigInt(expected.first_block);
+  const [block, index] = cursor?.split(":") ?? [];
+  const from = block && BigInt(block) > first ? BigInt(block) : first;
+  if (from > head) return {};
+  const to = from + 2_000n < head ? from + 2_000n : head;
+  const logs = await client.getLogs({ address: FUNDING_TOKEN_ADDRESS, event: getAbiItem({ abi: erc20Abi, name: "Transfer" }),
+    args: { from: expected.owner_wallet as Address, to: expected.recipient as Address }, fromBlock: from, toBlock: to, strict: true });
+  const candidate = logs.find(log => !log.removed && log.args.value === BigInt(expected.amount_raw) &&
+    (index === undefined || log.blockNumber > from || log.logIndex > Number(index)));
+  if (candidate) {
+    const tx = await client.getTransaction({ hash: candidate.transactionHash });
+    if (tx.blockHash === candidate.blockHash && await matchesSpotTransferCall(tx, expected.owner_wallet, expected.recipient as Address, BigInt(expected.amount_raw), expected.attempt_tag))
+      return { hash: candidate.transactionHash };
+    return { nextCursor: `${candidate.blockNumber}:${candidate.logIndex}` };
+  }
+  // Recheck the recent tip for reorganizations while catching up from older windows.
+  return { nextCursor: (to < head ? to + 1n : head > first + 8n ? head - 8n : first).toString() };
+}
 export function matchingFeeLog(receipt: TransactionReceipt, expected: ExpectedTransfer) {
   if (receipt.status !== "success" || receipt.blockNumber < BigInt(expected.first_block)) return;
   const logs = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs });
@@ -41,21 +65,22 @@ export async function verifyFee(hash: Hex, expected: ExpectedTransfer) {
   catch (error) { if (error instanceof TransactionReceiptNotFoundError) return { state: "pending" } as const; throw error; }
   const canonical = await client.getBlock({ blockNumber: receipt.blockNumber });
   if (canonical.hash !== receipt.blockHash) return { state: "pending" } as const;
-  // Only release a reservation or discard its hash after a failure is final.
+  // A mismatched or historical hash needs finality before discarding it.
   async function finalizedFailure(state: "invalid" | "reverted") {
     const finalized = await client.getBlock({ blockTag: "finalized" });
     return finalized.number >= canonical.number ? { state } : { state: "pending" } as const;
   }
-  if (receipt.status === "reverted" && receipt.from.toLowerCase() === expected.owner_wallet &&
-      receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() && receipt.blockNumber >= BigInt(expected.first_block)) {
-    // A failed unrelated token call cannot authorize resending a tagged payment.
+  if (receipt.status === "reverted") {
+    if (receipt.blockNumber < BigInt(expected.first_block)) return finalizedFailure("invalid");
     if (expected.attempt_tag) {
       const tx = await client.getTransaction({ hash });
       if (tx.blockHash !== receipt.blockHash) return { state: "pending" } as const;
-      if (!await matchesSpotTransferCall(tx, expected.owner_wallet, expected.recipient as Address, BigInt(expected.amount_raw), expected.attempt_tag))
-        return finalizedFailure("invalid");
+      const matched = await matchesSpotTransferCall(tx, expected.owner_wallet, expected.recipient as Address,
+        BigInt(expected.amount_raw), expected.attempt_tag, true);
+      return finalizedFailure(matched ? "reverted" : "invalid");
     }
-    return finalizedFailure("reverted");
+    const direct = receipt.from.toLowerCase() === expected.owner_wallet && receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase();
+    return finalizedFailure(direct ? "reverted" : "invalid");
   }
   const index = matchingFeeLog(receipt, expected);
   if (index === undefined) return finalizedFailure("invalid");

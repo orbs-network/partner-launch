@@ -52,6 +52,7 @@ export async function subpartnerNotification(body: unknown, site: unknown, setup
     `Lane: ${telegramCode(SUBPARTNER_LANE)}`,
     ...(origin && !setup.websiteUrl ? [`Site: ${telegramText(origin)}`] : []),
     `Signed: ${utc(timestamp)}`,
+    "Open the workspace for the latest signature if the owner renews it.",
     `Submit before: <b>${utc(timestamp + SUBPARTNER_WINDOW_MS)}</b>`,
     `<pre><code class="language-json">${telegramText(body)}</code></pre>`,
   ].join("\n");

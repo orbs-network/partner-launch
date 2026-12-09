@@ -1,4 +1,4 @@
-import { sendWorkspaceUpdate } from "./workspace-update-message.js";
+import { deliverWorkspaceEdit, stageWorkspaceChange, WorkspaceChangePending } from "./workspace-change.js";
 import { websiteCorsTask } from "./workspace-website-task.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
@@ -9,7 +9,7 @@ import { normalizeWorkspaceEdit } from "../src/features/pending-requests/workspa
 import { servingOrigin } from "./request-origin.js";
 import { selectablePerpsChains } from "../src/config/supported-chains.js";
 import { allowAttempt } from "./setup-notification.js";
-import { walletRequestSummary, type WalletRequestRow } from "./request-repository.js";
+import { walletRequestSummary } from "./request-repository.js";
 import { requestDatabase } from "./request-database.js";
 import { authenticateWallet } from "./wallet-session.js";
 
@@ -93,14 +93,21 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
     } else {
       throw new Error("Missing workspace update");
     }
-    const updated = await transaction.query<WalletRequestRow>("UPDATE workspaces SET details = $2::jsonb, partner_id = CASE WHEN product = 'spot' THEN COALESCE(partner_id, $3) ELSE partner_id END WHERE id = $1 RETURNING id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id", [claim.requestId, JSON.stringify(next), partnerId]);
-    const summary = walletRequestSummary(updated.rows[0]);
     if (row.product === "perps" && next.integrationMode !== "api" && typeof next.appUrl === "string") {
       const task = websiteCorsTask(next.appUrl, row.details.integrationMode === "api" ? undefined : row.details.appUrl);
       if (task) text += `\n\n${task}`;
     }
-    await sendWorkspaceUpdate(text, claim.requestId);
-    await transaction.query("COMMIT"); reply(200, { submitted: true, request: summary });
-  } catch { if (transaction) await transaction.query("ROLLBACK").catch(() => {}); reply(503, { error: "Couldn’t confirm submission. Refresh your workspace before retrying; another attempt may send a duplicate notification." }); }
+    const change = await stageWorkspaceChange(transaction, claim.requestId, claim.version, { kind: "edit", details: next, partnerId });
+    await transaction.query("COMMIT");
+    transaction.release();
+    transaction = undefined;
+    const db = database ?? requestDatabase();
+    const updated = await deliverWorkspaceEdit(db, claim.requestId, change, text);
+    reply(200, { submitted: true, request: walletRequestSummary(updated) });
+  } catch (error) {
+    if (transaction) await transaction.query("ROLLBACK").catch(() => {});
+    reply(error instanceof WorkspaceChangePending ? 409 : 503, { error: error instanceof WorkspaceChangePending ? error.message :
+      "Couldn’t confirm the workspace change. Refresh the workspace and ask the team to check delivery if it remains pending." });
+  }
   finally { transaction?.release(); }
 }

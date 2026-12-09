@@ -17,8 +17,7 @@ import { useLoginConnection } from "../features/login/hooks/useLoginConnection";
 import { toast } from "sonner";
 import { getPendingDeposit, useOnboardingStore } from "../features/onboarding/store";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
-import { safeStorage } from "../features/onboarding/state/storage";
-import { SPOT_DRAFT_KEY } from "../features/onboarding/spot/spot-setup";
+import { clearSpotDraft, readSpotDraft, rememberSpotAttempt } from "../features/onboarding/spot/spot-draft-storage";
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
 import { PendingProductLaunch } from "../features/onboarding/components/PendingProductLaunch";
 import { pendingLaunchProduct } from "../features/onboarding/pending-product-launch";
@@ -53,7 +52,12 @@ function PortalApp() {
       toast.error("Wait for the pending deposit to finish before starting a new workspace.");
       return;
     }
-    if (SPOT_ONBOARDING_ENABLED) safeStorage.removeItem(SPOT_DRAFT_KEY);
+    if (SPOT_ONBOARDING_ENABLED) {
+      const wallet = auth.address?.toLowerCase();
+      const draft = readSpotDraft({ wallet, fresh: false });
+      if (draft.step === "deposit") rememberSpotAttempt(wallet, draft);
+      clearSpotDraft(wallet);
+    }
     useOnboardingStore.getState().reset();
     setShowHome(false);
     setSetupInstance(current => current + 1);

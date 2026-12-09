@@ -1,26 +1,7 @@
-import { isAddress, zeroAddress } from "viem";
 import { marketToken } from "../src/lib/market-token.js";
-import { executedTrades } from "../src/features/perps-analytics/activity-query.js";
 import { record } from "../src/features/perps-analytics/history.js";
 import { readBoundedJson } from "./bounded-json.js";
-import { MAX_ANALYTICS_REFERRALS, searchPerpsAnalytics } from "./perps-analytics-search.js";
-
-export async function indexedTraders(partnerId: string, chainId: number, signal: AbortSignal) {
-  const response = record(await searchPerpsAnalytics("orbs-perps2.*", {
-    size: 0, track_total_hits: false, timeout: "7s",
-    query: { bool: { filter: [executedTrades, { term: { "partnerId.keyword": partnerId } }, { term: { "chainId.keyword": String(chainId) } }] } },
-    aggs: { wallets: { terms: { field: "user.keyword", size: MAX_ANALYTICS_REFERRALS } } },
-  }, undefined, signal));
-  const wallets = record(record(response.aggregations).wallets);
-  if (response.timed_out !== false || record(response._shards).failed !== 0 || wallets.sum_other_doc_count !== 0 || !Array.isArray(wallets.buckets)) {
-    throw new Error("Incomplete trader coverage");
-  }
-  return [...new Set(wallets.buckets.map(bucket => {
-    const address = record(bucket).key;
-    if (typeof address !== "string" || !isAddress(address, { strict: false }) || address.toLowerCase() === zeroAddress) throw new Error("Invalid trader");
-    return address.toLowerCase();
-  }))];
-}
+import { MAX_ANALYTICS_REFERRALS } from "./perps-analytics-search.js";
 
 export function addAccountInterest(totals: Map<string, bigint>, response: unknown, address: string) {
   const account = record(response);

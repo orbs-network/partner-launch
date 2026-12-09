@@ -1,3 +1,4 @@
+import { SUBPARTNER_WINDOW_MS } from "../src/features/onboarding/subpartner-registration.js";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 type Database = Pool | PoolClient;
@@ -34,6 +35,7 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
     // A retry must reuse the snapshot from the original attempt, even after a catalog update.
     const previous = await database.query<{ details: Record<string, unknown> }>("SELECT details FROM workspaces WHERE id = $1 AND access_token_hash = $2", [request.id, tokenHash(request.accessToken)]);
     if (previous.rows[0]) {
+      if (!("policyVersion" in previous.rows[0].details)) delete requestDetails.policyVersion;
       if ("spotNetworks" in previous.rows[0].details) requestDetails.spotNetworks = previous.rows[0].details.spotNetworks;
       else delete requestDetails.spotNetworks;
     }
@@ -89,6 +91,7 @@ export interface WalletRequestRow {
   owner_wallet: string | null;
   partner_id: string | null;
   affiliate_id: string | null;
+  signed_at?: string | null;
 }
 
 export function walletRequestSummary(row: WalletRequestRow) {
@@ -98,6 +101,7 @@ export function walletRequestSummary(row: WalletRequestRow) {
   return {
     id: row.id, kind: row.product, status: row.product === "perps" && !reviewOnly && row.status !== "cancelled" ? "created" : row.status, appName: details.appName,
     ...(reviewOnly ? { reviewOnly: true } : {}),
+    ...(row.signed_at ? { registrationExpiresAt: Number(row.signed_at) + SUBPARTNER_WINDOW_MS, registrationFee: details.builderFeeTenthsBps } : {}),
     savedAt: new Date(row.created_at).toISOString(), ...(typeof details.workspaceVersion === "number" ? { workspaceVersion: details.workspaceVersion } : {}), ...(typeof details.approvalRevision === "number" ? { approvalRevision: details.approvalRevision } : {}), ...(details.pendingEdit ? { pendingEdit: details.pendingEdit } : {}), ownerWallets: [...new Set([...(row.owner_wallet ? [row.owner_wallet] : []),
       ...(Array.isArray(details.ownerWallets) ? details.ownerWallets.filter((value): value is string => typeof value === "string") : [])].map(value => value.toLowerCase()))],
     ...(row.product === "spot" ? { feesWallet: details.feesWallet, ...(details.spotNetworks !== undefined ? { spotNetworks: details.spotNetworks } : {}), ...(details.integrationMode === "ui" || details.integrationMode === "existing" ? { integrationMode: details.integrationMode } : {}), ...(typeof details.tradingFeeTenthsBps === "number" ? { tradingFeeTenthsBps: details.tradingFeeTenthsBps } : {}), ...(row.partner_id ? { partnerId: row.partner_id } : {}), ...(details.dexUrl ? { dexUrl: details.dexUrl } : {}) } : {
@@ -114,7 +118,8 @@ export function walletRequestSummary(row: WalletRequestRow) {
 /** Public read-only summaries can be listed by their connected wallet claim. */
 export async function listWalletRequests(database: Pool, address: string) {
   const result = await database.query<WalletRequestRow>(
-    `SELECT id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id FROM workspaces
+    `SELECT id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id,
+       dex_registration_proof->'message'->>'timestamp' AS signed_at FROM workspaces
      WHERE (lower(owner_wallet) = lower($1) OR
        (product = 'perps' AND details @> '{"reviewOnly":true}' AND details->>'claimedWallet' = lower($1)))
        AND delivered_at IS NOT NULL AND status <> 'cancelled'
@@ -123,16 +128,13 @@ export async function listWalletRequests(database: Pool, address: string) {
   return result.rows.map(walletRequestSummary);
 }
 
-/** Only a delivered request is visible for administrative review. */
-export async function markRequestDelivered(database: Database, id: string, token: string): Promise<Date> {
-  const verifiedWorkspace = "product = 'perps' AND status = 'pending' AND verified_funding = 'deposit' AND dex_registration_proof IS NOT NULL";
+/** Acknowledgement records delivery independently of the review decision. */
+export async function markRequestDelivered(database: Database, id: string, token: string, attempt: number): Promise<Date> {
   const result = await database.query<{ delivered_at: Date }>(
-    `UPDATE workspaces SET delivered_at = COALESCE(delivered_at, now()),
-       status = CASE WHEN ${verifiedWorkspace} THEN 'approved' ELSE status END,
-       approved_at = CASE WHEN ${verifiedWorkspace} THEN now() ELSE approved_at END,
-       approved_by = CASE WHEN ${verifiedWorkspace} THEN 'automatic' ELSE approved_by END
-     WHERE id = $1 AND access_token_hash = $2 RETURNING delivered_at`,
-    [id, tokenHash(token)],
+    `UPDATE workspaces SET delivered_at = COALESCE(delivered_at, now()), notification_state = 'delivered'
+     WHERE id = $1 AND access_token_hash = $2 AND notification_attempts = $3 AND notification_state = 'sending'
+     RETURNING delivered_at`,
+    [id, tokenHash(token), attempt],
   );
   if (!result.rows[0]) throw new Error("Request delivery could not be saved.");
   return result.rows[0].delivered_at;
@@ -155,16 +157,13 @@ export async function listReviewRequests(database: Pool) {
 }
 
 /** Approve the current delivered request only if it has not changed since review. */
-export async function approveSetupRequest(database: Pool, id: string, admin: string, expectedVersion?: number): Promise<boolean> {
-  const selected = await database.query<{ details: Record<string, unknown>; product: string; status: string }>(
-    "SELECT details, product, status, partner_id FROM workspaces WHERE id = $1 AND delivered_at IS NOT NULL", [id]);
-  const row = selected.rows[0];
-  if (row?.product !== "spot") return false;
-  const version = Number(row.details.workspaceVersion ?? 0);
-  if (!Number.isSafeInteger(version) || (expectedVersion !== undefined && expectedVersion !== version)) return false;
+export async function approveSetupRequest(database: Pool, id: string, admin: string, expectedVersion: number): Promise<boolean> {
   const result = await database.query(
-    "UPDATE workspaces SET status = 'approved', approved_at = now(), approved_by = $2 WHERE id = $1 AND product = 'spot' AND status = 'pending' AND delivered_at IS NOT NULL AND COALESCE(details->>'workspaceVersion', '0') = $3 RETURNING id",
-    [id, admin.toLowerCase(), String(version)],
+    `UPDATE workspaces SET status = 'approved', approved_at = now(), approved_by = $2
+     WHERE id = $1 AND status = 'pending' AND pending_change IS NULL AND delivered_at IS NOT NULL
+       AND (product = 'spot' OR (verified_funding = 'deposit' AND dex_registration_proof IS NOT NULL))
+       AND NOT (details @> '{"reviewOnly":true}') AND COALESCE(details->>'workspaceVersion', '0') = $3 RETURNING id`,
+    [id, admin.toLowerCase(), String(expectedVersion)],
   );
   return !!result.rowCount;
 }

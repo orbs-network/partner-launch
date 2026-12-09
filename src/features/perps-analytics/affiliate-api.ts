@@ -16,7 +16,6 @@ function validPoint(value: unknown) {
   return nonnegative(point.timestamp) && Number.isSafeInteger(point.timestamp) && Number.isFinite(new Date(point.timestamp).getTime()) && nonnegative(point.value);
 }
 function readInterestHistory(value: unknown): HistoryPoint[] {
-  if (value == null) return [];
   if (!Array.isArray(value) || value.length > 366) throw new Error("Invalid open interest history");
   return value.map(entry => {
     const point = record(entry);

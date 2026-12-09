@@ -44,7 +44,7 @@ export async function perpsAffiliateAnalyticsHandler(request: IncomingMessage, r
     const coverage = { referralCount: indexed ? null : referrals.length,
       ...(indexed ? { indexedWalletCount: referrals.length } : {}) };
     if (metrics[0] === "open-interest") {
-      const interestHistory = await loadAffiliateOpenInterest(chainId, referrals, now, range).catch(() => null);
+      const interestHistory = await loadAffiliateOpenInterest(chainId, referrals, now, range);
       const latest = lastInterestInterval(interestHistory ?? [], now, range);
       // Give the optional comparison only the time left in the existing request.
       const remaining = API_TIMEOUT_MS - (Date.now() - now) - 500;

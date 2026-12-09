@@ -27,6 +27,8 @@ export interface SpotRequest extends RequestBase {
 export interface PerpsRequest extends RequestBase {
   kind: "perps";
   reviewOnly?: true;
+  registrationExpiresAt?: number;
+  registrationFee?: number;
   partnerId: string;
   affiliateId?: string;
   depositTxHash?: string;
@@ -91,7 +93,8 @@ export function readRequest(value: unknown): PendingRequest | null {
     kind: "perps", reviewOnly: true, partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}),
     ...(typeof row.extraFeePercent === "string" ? { extraFeePercent: row.extraFeePercent } : {}) };
-  return { ...base, kind: "perps", ...(typeof row.affiliateId === "string" ? { affiliateId: row.affiliateId } : {}), ...(typeof row.depositTxHash === "string" && typeof row.depositChainId === "number" ? { depositTxHash: row.depositTxHash, depositChainId: row.depositChainId } : {}), ...(typeof row.appUrlVersion === "number" ? { appUrlVersion: row.appUrlVersion } : {}), ...(typeof row.appUrl === "string" ? { appUrl: row.appUrl } : {}), ...(row.integrationMode === "ui" || row.integrationMode === "api" ? { integrationMode: row.integrationMode } : {}), partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
+  return { ...base, kind: "perps",
+    ...(typeof row.registrationExpiresAt === "number" && Number.isSafeInteger(row.registrationExpiresAt) && typeof row.registrationFee === "number" && Number.isInteger(row.registrationFee) ? { registrationExpiresAt: row.registrationExpiresAt, registrationFee: row.registrationFee } : {}), ...(typeof row.affiliateId === "string" ? { affiliateId: row.affiliateId } : {}), ...(typeof row.depositTxHash === "string" && typeof row.depositChainId === "number" ? { depositTxHash: row.depositTxHash, depositChainId: row.depositChainId } : {}), ...(typeof row.appUrlVersion === "number" ? { appUrlVersion: row.appUrlVersion } : {}), ...(typeof row.appUrl === "string" ? { appUrl: row.appUrl } : {}), ...(row.integrationMode === "ui" || row.integrationMode === "api" ? { integrationMode: row.integrationMode } : {}), partnerId: row.partnerId, chainIds: [...new Set(row.chainIds as number[])], revenueWallet: row.revenueWallet,
     ...(row.notification === "telegram" ? { notification: "telegram" as const } : {}),
     ...(row.extraFeePercent === undefined ? {} : { extraFeePercent: row.extraFeePercent as string }) };
 }

@@ -15,11 +15,12 @@ export async function resolvePerpsDepositTarget(chainId: number) {
 export async function perpsDepositTargetHandler(request: IncomingMessage, response: ServerResponse) {
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
-  if (request.method !== "GET") { response.setHeader("Allow", "GET"); response.writeHead(405).end(); return; }
+  if (request.method !== "GET" && request.method !== "POST") { response.setHeader("Allow", "GET, POST"); response.writeHead(405).end(); return; }
   const values = new URL(request.url ?? "/", "http://localhost").searchParams.getAll("chainId");
   const chainId = values.length === 1 && /^[1-9]\d*$/.test(values[0]) ? Number(values[0]) : 0;
   if (!Number.isSafeInteger(chainId) || !chainById(chainId)) { response.writeHead(400).end(JSON.stringify({ error: "Invalid network." })); return; }
   try {
-    response.writeHead(200).end(JSON.stringify(await resolvePerpsDepositTarget(chainId)));
+    const target = await resolvePerpsDepositTarget(chainId);
+    response.writeHead(200).end(JSON.stringify(target));
   } catch { response.writeHead(503).end(JSON.stringify({ error: "Perps deposit configuration is unavailable for this network." })); }
 }

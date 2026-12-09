@@ -1,9 +1,9 @@
-import { depositTargetOptions, type DepositTarget } from "./deposit-target-query";
+import { depositTargetOptions, recordPaymentTarget, type DepositTarget, type RecordedDepositTarget } from "./deposit-target-query";
 export { depositTargetOptions } from "./deposit-target-query";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Config } from "wagmi";
 import { getAccount, getPublicClient, switchChain, writeContract } from "wagmi/actions";
-import { BaseError, UserRejectedRequestError, decodeFunctionData, erc20Abi, padHex, parseUnits, type Address, type Hash } from "viem";
+import { BaseError, InsufficientFundsError, UserRejectedRequestError, decodeFunctionData, erc20Abi, padHex, parseUnits, type Address, type Hash } from "viem";
 import { clearBroadcast, markDepositPrompt, readDepositStatus, saveBroadcast } from "./perps-deposit-status";
 import type { DepositReceiptSummary } from "./deposit-receipt-summary";
 import { depositAbi } from "./funding";
@@ -12,7 +12,7 @@ export { PERPS_DEPOSIT_AMOUNT } from "./perps-deposit-amount";
 
 export type DepositProgress = { approvalRequired: boolean; affiliateRequired?: boolean; tradingRequired?: boolean; depositRequired?: boolean; step: "connecting" | "checking" | "switching" | "approval-sign" | "approval-confirm" | "deposit-sign" | "deposit-confirm" | "affiliate-sign" | "affiliate-submit" | "trading-sign" | "trading-submit" };
 interface DepositOptions { config: Config; chainId: number; payer: Address; savedHash?: Hash; assertCurrent: () => void; setPhase: (value: string) => void; onProgress: (progress: DepositProgress) => void; getPreflight: () => Promise<DepositPreflight>; onTarget?: (target: DepositTarget) => void }
-export interface DepositPreflight { target: DepositTarget; balance: bigint; allowance: bigint }
+export interface DepositPreflight { target: RecordedDepositTarget; balance: bigint; allowance: bigint }
 
 export class InsufficientDepositBalanceError extends Error {}
 
@@ -29,12 +29,12 @@ export function matchesTradingDeposit(tx: { from: Address; to: Address | null; i
   } catch { return false; }
 }
 
-export async function fetchDepositPreflight(queryClient: QueryClient, config: Config, chainId: number, payer: Address): Promise<DepositPreflight> {
+export async function fetchDepositPreflight(queryClient: QueryClient, config: Config, chainId: number, payer: Address, purpose: "preview" | "payment" = "preview"): Promise<DepositPreflight> {
   const client = getPublicClient(config, { chainId });
   if (!client) throw new Error("The selected network is unavailable.");
   const [rpcChainId, target] = await Promise.all([
     client.getChainId(),
-    queryClient.ensureQueryData(depositTargetOptions(chainId)),
+    purpose === "payment" ? recordPaymentTarget(queryClient, chainId) : queryClient.fetchQuery(depositTargetOptions(chainId)),
   ]);
   if (rpcChainId !== chainId) throw new Error("The selected network is unavailable.");
   const [symbol, decimals, balance, allowance, bytecode] = await Promise.all([
@@ -66,6 +66,10 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
     assertCurrent();
     const preflight = await getPreflight();
     const target = preflight.target;
+    function assertCanPrompt() {
+      assertCurrent();
+      if (Date.now() >= target.expiresAt) throw new Error("Deposit settings expired. Retry the deposit to check them again.");
+    }
     const amount = parseUnits(PERPS_DEPOSIT_AMOUNT, target.decimals);
     const accountId = padHex(payer, { size: 32 });
     const verifyReceipt = async (txHash: Hash) => {
@@ -97,10 +101,10 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
     let approvalAttempts = 0;
     while (allowance < amount) {
       if (approvalAttempts === 2) throw new Error(`The USDC allowance is still too low. Retry the deposit and approve ${PERPS_DEPOSIT_AMOUNT} USDC in your wallet.`);
-      assertCurrent();
       approvalAttempts++;
       onProgress({ approvalRequired, step: "approval-sign" });
       setPhase(`Approve ${PERPS_DEPOSIT_AMOUNT} USDC in your wallet…`);
+      assertCanPrompt();
       const approval = await writeContract(config, { chainId, account: payer, address: target.token, abi: erc20Abi, functionName: "approve", args: [target.rollup, amount] });
       onProgress({ approvalRequired, step: "approval-confirm" });
       let approvalCancelled = false;
@@ -111,15 +115,15 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
       assertCurrent();
       allowance = await client.readContract({ address: target.token, abi: erc20Abi, functionName: "allowance", args: [payer, target.rollup], blockNumber: receipt.blockNumber });
     }
-    assertCurrent();
     onProgress({ approvalRequired, step: "deposit-sign" });
     setPhase(`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC deposit in your wallet…`);
+    assertCanPrompt();
     markDepositPrompt(chainId, payer);
     let txHash: Hash;
     try {
       txHash = await writeContract(config, { chainId, account: payer, address: target.rollup, abi: depositAbi, functionName: "depositForAccount", args: [accountId, amount] });
     } catch (error) {
-      if (error instanceof BaseError && error.walk(cause => cause instanceof UserRejectedRequestError))
+      if (error instanceof BaseError && error.walk(cause => cause instanceof UserRejectedRequestError || cause instanceof InsufficientFundsError))
         clearBroadcast(chainId, payer, "awaiting-wallet");
       throw error;
     }

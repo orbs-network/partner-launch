@@ -5,7 +5,7 @@ import { isAddress, verifyMessage, type Address, type Hex } from "viem";
 import { validateDexUrl } from "../src/lib/dex-url.js";
 import { appUrlMessage } from "../src/features/pending-requests/app-url-proof.js";
 import { requestDatabase } from "./request-database.js";
-import { sendWorkspaceUpdate } from "./workspace-update-message.js";
+import { stageWorkspaceChange, deliverWorkspaceEdit } from "./workspace-change.js";
 import { websiteCorsTask } from "./workspace-website-task.js";
 
 /** Wallet proof authorizes a single versioned update; reading requests still needs no signature. */
@@ -44,20 +44,30 @@ export async function perpsAppUrlHandler(request: IncomingMessage, response: Ser
     if (!await verifyMessage({ address: details.address, signature: proof.signature as Hex, message: appUrlMessage(details) })) { reply(401, { error: "Wallet signature could not be verified." }); return; }
     transaction = await (database ?? requestDatabase()).connect();
     await transaction.query("BEGIN");
-    const { rows: [workspace] } = await transaction.query<{ website: string | null; dex: string | null; mode: string | null }>(`
-      SELECT details->>'appUrl' AS website, COALESCE(affiliate_id, partner_id) AS dex, details->>'integrationMode' AS mode
+    const { rows: [workspace] } = await transaction.query<{ details: Record<string, unknown>; website: string | null; dex: string | null; mode: string | null }>(`
+      SELECT details, details->>'appUrl' AS website, COALESCE(affiliate_id, partner_id) AS dex, details->>'integrationMode' AS mode
       FROM workspaces WHERE id = $1 AND product = 'perps' AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL
-      AND status IN ('pending', 'approved') AND details->'pendingEdit' IS NULL AND COALESCE((details->>'appUrlVersion')::integer, 0) = $3 FOR UPDATE`,
+      AND pending_change IS NULL AND status IN ('pending', 'approved') AND details->'pendingEdit' IS NULL AND COALESCE((details->>'appUrlVersion')::integer, 0) = $3 FOR UPDATE`,
       [details.requestId, details.address, details.version]);
     if (!workspace) {
       await transaction.query("ROLLBACK"); reply(409, { error: "This setup changed or is unavailable. Refresh and try again." }); return;
     }
-    await transaction.query(`UPDATE workspaces
-      SET details = jsonb_set(jsonb_set(jsonb_set(details, '{appUrl}', to_jsonb($2::text), true), '{appUrlVersion}', to_jsonb($3::integer + 1), true), '{workspaceVersion}', to_jsonb(COALESCE((details->>'workspaceVersion')::integer, 0) + 1), true)
-      WHERE id = $1`, [details.requestId, details.appUrl, details.version]);
+    const version = Number(workspace.details.workspaceVersion ?? 0);
+    const next = { ...workspace.details, appUrl: details.appUrl, appUrlVersion: details.version + 1, workspaceVersion: version + 1 };
     const task = workspace.mode !== "api" && websiteCorsTask(details.appUrl, workspace.website);
-    if (task) await sendWorkspaceUpdate(["Workspace website updated", `DEX ID: ${workspace.dex ?? details.requestId}`, `DEX URL: ${details.appUrl}`, "", task].join("\n"), details.requestId);
-    await transaction.query("COMMIT");
+    if (task) {
+      const change = await stageWorkspaceChange(transaction, details.requestId, version, { kind: "edit", details: next });
+      await transaction.query("COMMIT");
+      transaction.release();
+      transaction = undefined;
+      const db = database ?? requestDatabase();
+      const text = ["Workspace website updated", `DEX ID: ${workspace.dex ?? details.requestId}`,
+        `DEX URL: ${details.appUrl}`, "", task].join("\n");
+      await deliverWorkspaceEdit(db, details.requestId, change, text);
+    } else {
+      await transaction.query("UPDATE workspaces SET details=$2::jsonb WHERE id=$1", [details.requestId, JSON.stringify(next)]);
+      await transaction.query("COMMIT");
+    }
     reply(200, { saved: true });
   } catch {
     if (transaction) await transaction.query("ROLLBACK").catch(() => {});

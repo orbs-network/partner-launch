@@ -36,14 +36,15 @@ export async function verifyPerpsDepositReceipt(chainId: number, payer: Address,
   const rawReceipt = await client.request({ method: "eth_getTransactionReceipt", params: [hash] });
   if (!rawReceipt) throw new PerpsDepositPending("Waiting for the deposit receipt.");
   const receipt = formatTransactionReceipt(rawReceipt);
-  const [symbol, decimals, canonical] = await Promise.all([
-    client.readContract({ address: target.token, abi: erc20Abi, functionName: "symbol" }),
-    client.readContract({ address: target.token, abi: erc20Abi, functionName: "decimals" }),
-    client.getBlock({ blockNumber: receipt.blockNumber }),
-  ]);
-  if (symbol !== "USDC" || decimals !== target.decimals) throw new Error("The deposit token could not be verified.");
+  const canonical = await client.getBlock({ blockNumber: receipt.blockNumber });
   if (canonical.hash !== receipt.blockHash || transaction.blockHash !== receipt.blockHash || transaction.blockNumber !== receipt.blockNumber)
     throw new PerpsDepositPending("Waiting for the network to confirm the deposit block.");
+  const tokenAtDeposit = { address: target.token, abi: erc20Abi, blockNumber: receipt.blockNumber };
+  const [symbol, decimals] = await Promise.all([
+    client.readContract({ ...tokenAtDeposit, functionName: "symbol" }),
+    client.readContract({ ...tokenAtDeposit, functionName: "decimals" }),
+  ]);
+  if (symbol !== "USDC" || decimals !== target.decimals) throw new Error("The deposit token could not be verified.");
   const amount = assertPerpsDepositMatches(receipt, transaction, target, payer, hash);
   return { ...depositTransactionDetails(receipt, target.token, amount, target.decimals), receipt: rawReceipt };
 }

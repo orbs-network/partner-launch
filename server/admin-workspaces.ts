@@ -1,10 +1,10 @@
 import type { Pool } from "pg";
 import { ADMIN_PAGE_SIZE, type AdminWorkspace, type AdminWorkspaceDetail, type AdminWorkspacePage } from "../src/features/admin/admin-workspace.js";
 
-import { publicWorkspaceStatus } from "./request-repository.js";
+const reviewable = "(delivered_at IS NOT NULL OR notification_state IS NOT NULL)";
 
 const directoryColumns = `id, product, COALESCE(NULLIF(details->>'appName', ''), 'Unnamed DEX') AS name,
-       ${publicWorkspaceStatus} AS status, details @> '{"reviewOnly":true}' AS "reviewOnly",
+       status, details @> '{"reviewOnly":true}' AS "reviewOnly",
        details->>'claimedWallet' AS "claimedWallet", details->>'requestedPartnerId' AS "requestedPartnerId",
        created_at AS "createdAt", owner_wallet AS owner, COALESCE(partner_id, details->>'partnerId') AS "partnerId",
        COALESCE(affiliate_id, details->>'affiliateId') AS "affiliateId",
@@ -16,7 +16,7 @@ export async function listAdminWorkspaces(database: Pool, page: number, search: 
   const { rows } = await database.query<AdminWorkspace>(
     `SELECT ${directoryColumns}
      FROM workspaces
-     WHERE delivered_at IS NOT NULL AND ($1::text = '' OR
+     WHERE ${reviewable} AND ($1::text = '' OR
        strpos(lower(concat_ws(' ', details->>'appName', affiliate_id, details->>'affiliateId', partner_id, details->>'partnerId', details->>'requestedPartnerId', details->>'claimedWallet', owner_wallet)), lower($1)) > 0)
      ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
     [search, ADMIN_PAGE_SIZE + 1, page * ADMIN_PAGE_SIZE],
@@ -26,7 +26,12 @@ export async function listAdminWorkspaces(database: Pool, page: number, search: 
 
 export async function getAdminWorkspace(database: Pool, id: string): Promise<AdminWorkspaceDetail | undefined> {
   const { rows } = await database.query<AdminWorkspaceDetail>(
-    `SELECT ${directoryColumns}, delivered_at AS "deliveredAt", approved_at AS "approvedAt", approved_by AS "approvedBy",
+    `SELECT ${directoryColumns}, delivered_at AS "deliveredAt", COALESCE((details->>'workspaceVersion')::integer, 0) AS version,
+       pending_change->>'id' AS "changeId", pending_change->>'kind' AS "changeKind",
+       ((pending_change->>'startedAt')::timestamptz < now()-interval '1 minute') AS "canResolveChange",
+       notification_attempts AS "notificationAttempt",
+       notification_state AS "notificationState",
+       (notification_started_at < now() - interval '1 minute') AS "canReconcile", approved_at AS "approvedAt", approved_by AS "approvedBy",
        COALESCE(details->>'feesWallet', details->>'revenueWallet') AS "revenueWallet",
        COALESCE(details->'ownerWallets', '[]'::jsonb) AS owners, details->'spotNetworks' AS "spotNetworks",
        COALESCE(details->'tradingFeeTenthsBps', details->'builderFeeTenthsBps') AS fee, details->>'policyVersion' AS "policyVersion",
@@ -48,7 +53,7 @@ export async function getAdminWorkspace(database: Pool, id: string): Promise<Adm
          AND chain_id::text = details->>'depositChainId'
          AND transaction_hash = lower(COALESCE(details->>'depositTxHash', details->>'reportedDepositTxHash'))
      ) perps ON true
-     WHERE id = $1 AND delivered_at IS NOT NULL`, [id],
+     WHERE id = $1 AND ${reviewable}`, [id],
   );
   return rows[0];
 }

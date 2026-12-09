@@ -4,7 +4,7 @@ import { validateDexName } from "../onboarding/dex-identity";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
 import type { SpotRequest } from "./request-record";
 
-export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification"> | undefined, enabled = true) {
+export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "status"> | undefined, enabled = true) {
   const eligible = !!request && request.notification === "telegram" && !validateDexName(request.appName);
   const query = useQuery({
     queryKey: ["spot-config-status"],
@@ -21,5 +21,5 @@ export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "part
     retry: 1,
     staleTime: 20_000,
   });
-  return { ...query, eligible, ready: eligible && !!query.data?.includes(request!.partnerId ?? generateSpotAppId(request!.appName)) };
+  return { ...query, eligible, ready: eligible && request?.status === "approved" && !!query.data?.includes(request!.partnerId ?? generateSpotAppId(request!.appName)) };
 }

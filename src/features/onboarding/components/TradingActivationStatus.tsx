@@ -1,3 +1,4 @@
+import { WORKSPACE_REVIEW_MESSAGE } from "../workspace-review-message";
 import { useId } from "react";
 import { CircleAlert, CircleCheck, LoaderCircle, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +12,7 @@ function activationDescription(status: PartnerActivationStatus | undefined, api:
   switch (status) {
     case "active": return null;
     case "access-unavailable": return "Your DEX ID is registered. Trading availability could not be checked.";
-    case "pending": return "Waiting for the Perps server to confirm your DEX ID.";
+    case "pending": return WORKSPACE_REVIEW_MESSAGE;
     case "registered":
       if (api) return "Your DEX ID is registered. Waiting for the selected network to become available.";
       return website ? "Your DEX ID is registered. Waiting for the Perps server to allow your website origin."

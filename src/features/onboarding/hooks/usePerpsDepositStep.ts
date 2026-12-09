@@ -5,10 +5,9 @@ import { getAccount } from "wagmi/actions";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { getStorageAvailable, useOnboardingStore } from "../store";
-import { depositToTradingAccount } from "../perps-deposit";
+import { depositToTradingAccount, fetchDepositPreflight } from "../perps-deposit";
 import { existingReferralMessage, hasNonSubpartnerReferral } from "../affiliate-id";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
-import { depositPreflightOptions } from "./useDepositPreflight";
 import { perpsDepositStatusOptions } from "./usePerpsDeposits";
 import { useDepositProgress } from "./useDepositProgress";
 import { useStepBusy } from "./useStepBusy";
@@ -52,7 +51,7 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
         getPreflight: async () => {
           const [referral, preflight] = await Promise.all([
             client.fetchQuery(existingAffiliateOptions(address)),
-            client.fetchQuery({ ...depositPreflightOptions(config, chainId, address), staleTime: 0 }),
+            fetchDepositPreflight(client, config, chainId, address, "payment"),
           ]);
           if (hasNonSubpartnerReferral(referral)) throw new Error(existingReferralMessage);
           return preflight;

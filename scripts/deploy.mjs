@@ -30,6 +30,17 @@ async function readPortalEnv(root) {
   if (!/^[a-f\d]{64}$/i.test(local.SPOT_PAYMENT_RECEIPT_KEY ?? ''))
     throw new Error('Set a stable 64-character hexadecimal SPOT_PAYMENT_RECEIPT_KEY in .env.local before building.');
 
+  if (!/^[a-f\d]{64}$/i.test(local.ADMIN_SESSION_SIGNING_KEY ?? ''))
+    throw new Error('Set ADMIN_SESSION_SIGNING_KEY to 64 hexadecimal characters before deploying.');
+  if (!URL.canParse(local.PORTAL_DATABASE_URL) || !['postgres:', 'postgresql:'].includes(new URL(local.PORTAL_DATABASE_URL).protocol))
+    throw new Error('Set PORTAL_DATABASE_URL to the portal PostgreSQL connection URL before deploying.');
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(local.SPOT_TELEGRAM_BOT_TOKEN?.trim() ?? ''))
+    throw new Error('Set SPOT_TELEGRAM_BOT_TOKEN before deploying.');
+  if (!/^-?[1-9]\d*$/.test(local.SPOT_TELEGRAM_CHAT_ID?.trim() ?? ''))
+    throw new Error('Set SPOT_TELEGRAM_CHAT_ID before deploying.');
+  if (!local.VITE_WALLETCONNECT_PROJECT_ID?.trim())
+    throw new Error('Set VITE_WALLETCONNECT_PROJECT_ID before deploying.');
+
   // An omitted optional setting must use the app default even if Vercel has an older value.
   return Object.fromEntries(Object.keys(template).map(key => [key, local[key] ?? '']));
 }
@@ -69,6 +80,7 @@ export async function deployPartnerPortal(argv, {
     throw new Error('Invalid Partner Portal deployment target.');
   log(`Target: Partner Portal production | Project: ${target.vercelProjectId} | Org: ${target.vercelOrgId}`);
   log(`Plan: load portal settings from .env.local → production pull → ${argv.includes('--build-only') ? 'check' : 'configure and verify'} project root/Next.js preset → isolated Next.js build → ${argv.includes('--build-only') ? 'save local output' : 'prebuilt deploy with the same settings → verify READY and deployed HTML → cleanup → logout'}.`);
+  const portalEnv = await readPortalEnv(root);
   if (argv.includes('--dry-run')) return;
   const buildOnly = argv.includes('--build-only');
   if (!buildOnly && !await confirm(target)) { log('Deployment cancelled.'); return; }
@@ -81,7 +93,6 @@ export async function deployPartnerPortal(argv, {
   commandEnv.VERCEL_ORG_ID = target.vercelOrgId;
   let failed = false;
   try {
-    const portalEnv = await readPortalEnv(root);
     const appCommandEnv = { ...commandEnv, ...portalEnv };
     try {
       run('vercel', ['whoami', '--non-interactive'], { cwd: root, env: commandEnv, stdio: 'inherit' });

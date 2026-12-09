@@ -1,3 +1,4 @@
+import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { validateDexUrl } from "@/lib/dex-url";
 import { useRegistryStatus } from "../pending-requests/useRegistryStatus";
@@ -11,10 +12,10 @@ function Checking() {
   return <span role="status" aria-label="Checking trading status"><Skeleton className="inline-block h-3 w-16" /></span>;
 }
 function SpotStatus({ workspace }: { workspace: AdminWorkspace }) {
-  const config = useSpotConfigStatus({ appName: workspace.name, partnerId: workspace.partnerId ?? undefined, notification: "telegram" });
+  const config = useSpotConfigStatus({ appName: workspace.name, partnerId: workspace.partnerId ?? undefined, notification: "telegram", status: workspace.status === "approved" ? "approved" : "pending" });
   if (!config.eligible || config.isError) return <Status label="Unavailable" />;
   if (config.isPending) return <Checking />;
-  return <Status label={config.ready ? "Active" : "Awaiting configuration"} />;
+  return config.ready ? <Status label="Active" /> : <WorkspaceStatusBadge status="pending" label={workspace.status === "pending" ? "Awaiting review" : "Awaiting configuration"} />;
 }
 function PerpsStatus({ workspace }: { workspace: AdminWorkspace }) {
   const invalidSite = !!workspace.website && !!validateDexUrl(workspace.website);
@@ -28,17 +29,17 @@ function PerpsStatus({ workspace }: { workspace: AdminWorkspace }) {
   if (!(workspace.affiliateId || workspace.partnerId) || registry.isError || registry.data === "access-unavailable") return <Status label="Unavailable" />;
   if (registry.isPending) return <Checking />;
   if (registry.data === "active") return <Status label="Active" />;
-  if (registry.data === "pending") return <Status label="DEX ID pending" />;
+  if (registry.data === "pending") return <WorkspaceStatusBadge status="pending" label="DEX ID pending" />;
   if (registry.data === "registered" && !api) {
     if (invalidSite) return <Status label="Invalid website URL" />;
     if (!workspace.website) return <Status label="Website URL needed" />;
     if (registry.websiteApproval === "checking") return <Checking />;
-    return <Status label="Website approval pending" />;
+    return <WorkspaceStatusBadge status="pending" label="Website approval pending" />;
   }
-  return <Status label="Awaiting activation" />;
+  return <WorkspaceStatusBadge status="pending" label="Awaiting activation" />;
 }
 export function AdminTradingStatus({ workspace }: { workspace: AdminWorkspace }) {
-  if (workspace.reviewOnly) return <Status label="Awaiting review" />;
+  if (workspace.reviewOnly) return <WorkspaceStatusBadge status="pending" label="Awaiting review" />;
   if (workspace.status === "cancelled") return <Status label="—" />;
   return workspace.product === "spot" ? <SpotStatus workspace={workspace} /> : <PerpsStatus workspace={workspace} />;
 }

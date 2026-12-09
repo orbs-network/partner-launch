@@ -22,11 +22,17 @@ const deliveredAt = new Date("2026-12-01T00:00:00Z");
 let delivered = false, acceptNotification = false, failDeliveryWrite = false, notifications = 0;
 let savedDetails: Record<string, unknown> | undefined;
 const commands: string[] = [];
+let durableJob = false, job = false;
 
 const database = { connect: async () => ({
   query: async (sql: string, args: unknown[] = []) => {
     commands.push(sql);
-    if (sql.startsWith("SELECT pg_advisory") || sql.startsWith("SELECT 1 FROM workspaces")) return { rowCount: 0, rows: [] };
+    if (sql === "BEGIN") job = durableJob;
+    if (sql.startsWith("UPDATE workspaces SET notification_state = 'sending'")) {
+      if (job) return { rowCount: 0, rows: [] };
+      job = true; return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
+    }
+    if (sql.startsWith("SELECT pg_advisory") || sql.startsWith("SELECT 1, notification_state")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("SELECT transaction_hash AS hash")) return { rows: [{ hash, amount: "100000", decimals: 6, recipient: wallet, block: "1", gas: "100" }] };
     if (sql.startsWith("UPDATE workspaces SET verified_funding")) {
       assert.equal(JSON.parse(String(args[1])).message.code, body.affiliateId);
@@ -42,10 +48,12 @@ const database = { connect: async () => ({
       return { rowCount: 1, rows: [{ delivered_at: delivered ? deliveredAt : null }] };
     }
     if (sql.startsWith("UPDATE workspaces SET delivered_at")) {
+      assert.equal(args[2], 1);
       if (failDeliveryWrite) throw new Error("Temporary database error");
+      delivered = true;
       return { rowCount: 1, rows: [{ delivered_at: deliveredAt }] };
     }
-    if (sql === "COMMIT") delivered = true;
+    if (sql === "COMMIT") durableJob = job;
     assert.ok(["BEGIN", "COMMIT", "ROLLBACK"].includes(sql), "Unexpected database operation");
     return { rowCount: 0, rows: [] };
   }, release() {},
@@ -61,7 +69,11 @@ async function submit(override = {}) {
     writeHead(code: number) { status = code; return response; }, end(value: string) { payload = value; } } as unknown as ServerResponse;
   await perpsSubmitHandler(request, response, { database,
     referralStatus: async () => ({ registered, creatorAddress: registered ? wallet : undefined }),
-    fundingStatus: async () => ({ hasDeposited: funded, hasBalance: false }),
+    recordDeposit: async (_db, chain, owner, tx, recheck) => {
+      assert.equal(chain, 42161); assert.equal(owner.toLowerCase(), wallet.toLowerCase());
+      assert.equal(tx, hash); assert.equal(recheck, true);
+    },
+    fundingStatus: async () => ({ hasDeposited: funded, hasBalance: false, verifiedHash: funded ? hash : undefined }),
   });
   return { status, payload: JSON.parse(payload) };
 }
@@ -73,6 +85,7 @@ globalThis.fetch = async (input, init) => {
   if (String(input) === "https://perps-api.orbs.network/api/v1/partner-registry?partner=global&chainId=42161")
     return Response.json({ schemaVersion: 1, lanes: [{ ...lane, partnerId: "global", status: "enabled", collateralAddress: wallet, collateralDecimals: 6 }] });
   assert.equal(String(input), "https://api.telegram.org/bot123:test/sendMessage");
+  assert.equal(durableJob, true);
   notifications++;
   const payload = JSON.parse(String(init?.body));
   assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "Open workspace", url: `https://launch.orbs.network/admin/workspaces/${id}` }]]);
@@ -100,22 +113,27 @@ try {
   assert.equal((await submit()).status, 502);
   assert.ok(commands.includes("ROLLBACK"));
   assert.equal(delivered, false);
+  assert.equal((await submit()).status, 409);
+  durableJob = false; // Operator checked the chat and released the retry.
   acceptNotification = true;
   failDeliveryWrite = true;
   assert.equal((await submit()).status, 502);
-  assert.equal(commands.at(-1), "ROLLBACK");
+  assert.ok(commands.at(-1)?.startsWith("UPDATE workspaces SET delivered_at"));
   assert.equal(delivered, false);
   failDeliveryWrite = false;
+  assert.equal((await submit()).status, 409);
+  delivered = true; // Operator confirms the already received message.
   const ack = { delivered: true, submittedAt: deliveredAt.toISOString() };
   assert.deepEqual((await submit()).payload, ack);
   assert.deepEqual((await submit()).payload, ack);
-  assert.equal(notifications, 3);
+  assert.equal(notifications, 2);
   assert.equal((await submit({ contact: "changed_team" })).status, 409);
-  assert.equal(notifications, 3);
+  assert.equal(notifications, 2);
   assert.ok(savedDetails);
   assert.equal(savedDetails.reviewOnly, undefined);
   assert.equal(savedDetails.ownerWallet, wallet);
   delivered = false;
+  durableJob = false;
   registered = true;
   const existing = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data), "MYDEX");
   body.affiliateId = existing.code;
@@ -123,12 +141,12 @@ try {
   const conflict = await submit();
   assert.equal(conflict.status, 409);
   assert.match(conflict.payload.error, /Connect a different wallet/);
-  assert.equal(notifications, 3);
+  assert.equal(notifications, 2);
   const subpartner = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data), "SP-EXISTING");
   body.affiliateId = subpartner.code;
   body.registration = subpartner.body;
   assert.equal((await submit()).status, 200);
-  assert.equal(notifications, 4);
+  assert.equal(notifications, 3);
   assert.ok(!JSON.stringify(savedDetails).includes("sample_team"));
   const summary = walletRequestSummary({ id, product: "perps", owner_wallet: null, affiliate_id: null, partner_id: null,
     status: "pending", created_at: deliveredAt, details: { appName: "Sample DEX", reviewOnly: true, requestedPartnerId: "SAMPLEDEX" } });
@@ -149,3 +167,21 @@ for (const [row, result] of [
   const existing = { query: async () => ({ rows: row ? [row] : [] }) } as unknown as Pool;
   assert.deepEqual(await verifiedPerpsFunding(existing, 42161, wallet), result);
 }
+
+// A fresh browser recognizes an existing deposit from the wallet/network lookup alone.
+const { readDepositStatus } = await import("../src/features/onboarding/perps-deposit-status");
+let depositReads = 0;
+globalThis.fetch = async (url, init) => {
+  assert.equal(init?.method ?? "GET", "GET");
+  const lookup = new URL(String(url), "http://localhost");
+  assert.equal(lookup.pathname, "/api/perps-deposits");
+  assert.equal(lookup.searchParams.get("chainId"), "42161");
+  assert.equal(lookup.searchParams.get("address"), wallet);
+  assert.equal(lookup.searchParams.has("hash"), false);
+  depositReads++;
+  return Response.json({ hasDeposited: true, verifiedHash: hash });
+};
+try {
+  assert.deepEqual(await readDepositStatus(42161, wallet), { hasDeposited: true, verifiedHash: hash });
+  assert.equal(depositReads, 1);
+} finally { globalThis.fetch = previous; }

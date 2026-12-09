@@ -1,6 +1,5 @@
-import { ArrowLeftRight, CircleAlert, CircleCheck, LoaderCircle, Rocket } from "lucide-react";
+import { ArrowLeftRight, Rocket } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Skeleton } from "@/components/ui/skeleton";
 import { navigateWithinApp } from "@/hooks/useSearchLocation";
 import { useRegistryStatus } from "./useRegistryStatus";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
@@ -31,12 +30,7 @@ function PerpsPreviewStatus({ request, visible }: { request: PerpsRequest; visib
 
 function SpotPreviewStatus({ request, visible }: { request: SpotRequest; visible: boolean }) {
   const config = useSpotConfigStatus(request, visible);
-  if (config.eligible && !config.data && !config.isError)
-    return <span role="status" aria-label="Checking workspace status"><Skeleton className="h-3 w-16" /></span>;
-  const unavailable = config.eligible && config.isError;
-  const label = unavailable ? "Status unavailable" : config.ready ? "Active" : request.status === "approved" ? "Approved" : "Pending";
-  const Icon = unavailable ? CircleAlert : label === "Pending" ? LoaderCircle : CircleCheck;
-  return <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-(--link)">
-    <Icon size={14} className={label === "Pending" ? "animate-spin motion-reduce:animate-none" : undefined} aria-hidden="true" />{label}
-  </span>;
+  if (config.eligible && !config.data && !config.isError) return <WorkspaceStatusBadge status="checking" />;
+  const status = config.eligible && config.isError ? "error" : config.ready ? "ready" : request.status === "approved" ? "approved" : "pending";
+  return <WorkspaceStatusBadge status={status} />;
 }

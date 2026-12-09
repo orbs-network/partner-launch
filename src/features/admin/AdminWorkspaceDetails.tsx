@@ -1,3 +1,4 @@
+import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, BarChart3, Layers2, LayoutDashboard } from "lucide-react";
 import { Tabs } from "radix-ui";
@@ -24,7 +25,7 @@ function WorkspaceRecord({ workspace: w }: { workspace: AdminWorkspaceDetail }) 
       <dl className="m-0 grid w-full grid-cols-2 divide-x divide-(--edge) rounded-xl border border-(--edge) bg-(--surface) py-3 sm:w-auto sm:grid-cols-[auto_auto]">
         <div className="min-w-0 px-4">
           <dt className="flex items-center gap-1.5 text-xs text-(--muted)"><Layers2 size={14} aria-hidden="true" />Workspace status</dt>
-          <dd className="m-0 mt-1 text-sm font-semibold capitalize">{w.status}</dd>
+          <dd className="m-0 mt-1 text-sm font-semibold capitalize">{w.status === "pending" ? <WorkspaceStatusBadge status="pending" /> : w.status}</dd>
         </div>
         <div className="min-w-0 px-4">
           <dt className="flex items-center gap-1.5 text-xs text-(--muted)"><Activity size={14} aria-hidden="true" />Trading status</dt>

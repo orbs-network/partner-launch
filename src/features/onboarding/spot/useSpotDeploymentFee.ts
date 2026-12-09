@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { spotPromptClaim } from "./spot-prompt-claim";
+import { useEffect, useId, useMemo } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { erc20Abi, isHash, parseUnits, type Hex } from "viem";
+import { BaseError, erc20Abi, ExecutionRevertedError, InsufficientFundsError, isHash, TransactionRejectedRpcError, type Hex } from "viem";
 import { useAccount, useConfig } from "wagmi";
-import { getAccount, signMessage, switchChain, writeContract } from "wagmi/actions";
-import { FUNDING_CHAIN_ID, FUNDING_TOKEN_ADDRESS, FUNDING_TOKEN_DECIMALS, SPOT_DEPLOYMENT_FEE_AMOUNT } from "@/config/funding";
-import { postAsWallet } from "../../pending-requests/workspace-auth";
+import { getAccount, switchChain, writeContract } from "wagmi/actions";
+import { FUNDING_CHAIN_ID, FUNDING_TOKEN_ADDRESS } from "@/config/funding";
+import { checkSpotTransferBalance, spotTransferAmount, transferExceedsBalance } from "./spot-transfer-balance";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { useDepositProgress } from "../hooks/useDepositProgress";
 import { safeStorage } from "../state/storage";
@@ -26,35 +27,51 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
   const progress = useDepositProgress(() => progressId, spotDepositLoadingMessage);
   const legacyKey = `partner-portal-spot-payment:${address?.toLowerCase()}:${partnerId.toLowerCase()}`;
   const storageKey = `${legacyKey}:${paymentId}`;
+  const promptKey = storageKey + ":unsent";
   const options = useMemo(() => {
     const key = ["spot-deployment-fee", address?.toLowerCase(), partnerId, paymentId] as const;
+    let search: { id?: string; cursor?: string } = {};
     return queryOptions({
       queryKey: key, staleTime: 30_000, networkMode: "always",
       retry: (failures, error) => failures < 2 && isSpotPaymentTimeout(error),
       queryFn: async ({ signal }) => {
-        if (!address || !paymentId) throw new Error("Reconnect your wallet and reopen the deployment fee step.");
+        if (!address || !paymentId) throw new Error("Connect your deposit wallet and try again.");
+        const locate = async (payment: SpotPayment) => {
+          if (payment.state !== "pending" || payment.promptAvailable || !payment.tag || !payment.id) return payment;
+          if (!payment.hash && await spotPromptClaim(promptKey + payment.id, "read")) return { ...payment, promptAvailable: true };
+          const cursor = search.id === payment.id ? search.cursor : undefined;
+          const found = await requestSpotPayment(address, partnerId, paymentId, "locate", { id: payment.id, cursor }, signal);
+          search = { id: payment.id, cursor: found.nextCursor };
+          return found;
+        };
         // A broadcast transaction can be checked directly, including after a transient error.
         const cached = client.getQueryData<SpotPayment>(key);
         const current = cached?.state === "pending" && cached.hash ? cached : await requestSpotPayment(address, partnerId, paymentId, "status", undefined, signal);
-        if (current.state !== "pending") return current;
+        if (current.state !== "pending") {
+          if (current.state === "unpaid") safeStorage.removeItem(storageKey);
+          return current;
+        }
         const saved = safeStorage.getItem(storageKey) ?? (!current.tag ? safeStorage.getItem(legacyKey) : null);
         const hash = current.hash ?? (typeof saved === "string" && isHash(saved) ? saved : undefined);
-        if (!hash) return current;
+        if (!hash) return locate(current);
         if (cached?.hash !== hash) client.setQueryData(key, { ...current, hash });
-        try { return await requestSpotPayment(address, partnerId, paymentId, "check", { id: current.id, hash }, signal); }
+        try {
+          const checked = await requestSpotPayment(address, partnerId, paymentId, "check", { id: current.id, hash }, signal);
+          if (checked.state === "unpaid" || checked.id !== current.id) safeStorage.removeItem(storageKey);
+          return await locate(checked);
+        }
         catch (cause) {
           if (cause instanceof SpotPaymentError && ["invalid_hash", "reverted"].includes(cause.code ?? "")) {
             safeStorage.removeItem(storageKey);
             if (!current.tag) safeStorage.removeItem(legacyKey);
-            client.setQueryData(key, cause.code === "reverted"
-              ? { state: "unpaid", recipient: current.recipient }
-              : { ...current, hash: undefined });
+            if (cause.code === "reverted") return { state: "unpaid", recipient: current.recipient, revertedHash: hash } satisfies SpotPayment;
+            return { ...current, hash: undefined };
           }
           throw cause;
         }
       },
     });
-  }, [address, client, legacyKey, partnerId, paymentId, storageKey]);
+  }, [address, client, legacyKey, partnerId, paymentId, promptKey, storageKey]);
   const ready = enabled && !!address && !!paymentId && !!partnerId;
   useEffect(() => {
     if (ready && !onDepositStep) void client.prefetchQuery(options);
@@ -70,30 +87,16 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
     refetchOnWindowFocus: query => query.state.data?.state === "pending" ? "always" : false,
   });
   const key = options.queryKey;
-  // Retain a private claim across a dropped prompt response until the wallet is actually called.
-  const [unsentPrompt, setUnsentPrompt] = useState<{ id: string; promptId: string } | null>(null);
-  const canPrompt = status.data?.promptAvailable === true || (!!unsentPrompt && unsentPrompt.id === status.data?.id);
-  function asWallet(body: Record<string, unknown>) {
-    assertCurrent();
-    return postAsWallet("/api/spot-payment", body, address!, args => signMessage(config, args), assertCurrent, { requiresProof: true });
-  }
-  const ownerRecovery = useMutation({
-    retry: false,
-    mutationFn: async (originalId: string) => {
-      if (!address || !paymentId) throw new Error("Reconnect your payment wallet.");
-      const payment = await requestSpotPayment(address, originalId, paymentId, "owner-status", undefined, undefined, asWallet);
-      assertCurrent();
-      if (payment.state === "unpaid") throw new Error("No deposit was found for that Spot Partner ID.");
-      client.setQueryData(["spot-deployment-fee", address.toLowerCase(), originalId, paymentId], payment);
-    },
-  });
+  const canPrompt = status.data?.promptAvailable === true;
   async function request(action: "reserve" | "prompt" | "release", details?: { id?: string; promptId?: string }): Promise<SpotPayment> {
-    if (!address || !paymentId) throw new Error("Reconnect your wallet and reopen the deployment fee step.");
-    try { return await requestSpotPayment(address, partnerId, paymentId, action, details, undefined, asWallet); }
+    if (!address || !paymentId) throw new Error("Connect your deposit wallet and try again.");
+    if (action !== "release") assertCurrent();
+    try { return await requestSpotPayment(address, partnerId, paymentId, action, details); }
     catch (cause) {
       if (!isTemporarySpotPaymentError(cause)) throw cause;
       // Replaying these actions is conditional on the same reservation and prompt claim.
-      return requestSpotPayment(address, partnerId, paymentId, action, details, undefined, asWallet);
+      if (action !== "release") assertCurrent();
+      return requestSpotPayment(address, partnerId, paymentId, action, details);
     }
   }
   function assertCurrent() {
@@ -117,40 +120,53 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
       client.setQueryData(key, reservation);
       if (reservation.state !== "pending" || !reservation.id || reservation.hash) return;
       const id = reservation.id;
-      const previous = unsentPrompt;
-      if (!reservation.promptAvailable && previous?.id !== id) return;
+      if (!reservation.promptAvailable) return;
       if (reservation.recipient?.toLowerCase() !== quote.recipient.toLowerCase() || !reservation.tag)
         throw new Error("The deposit details changed. Review them and try again.");
       assertCurrent();
-      const claim = previous?.id === id ? previous : { id, promptId: crypto.randomUUID() };
-      setUnsentPrompt(claim);
+      await checkSpotTransferBalance(config, address!);
+      assertCurrent();
+      const claimKey = promptKey + id;
+      const promptId = await spotPromptClaim(claimKey, "prepare");
+      if (!promptId) throw new Error("Couldn’t reserve the wallet prompt.");
+      const claim = { id, promptId };
       const current = await request("prompt", claim);
       client.setQueryData(key, current);
       if (!current.started || current.state !== "pending" || current.hash) {
-        setUnsentPrompt(null);
+        await spotPromptClaim(claimKey, "consume", promptId);
         return;
       }
+      assertCurrent();
+      if (getAccount(config).chainId !== FUNDING_CHAIN_ID || current.id !== id || !current.recipient ||
+          current.recipient !== reservation.recipient || current.tag !== reservation.tag)
+        throw new Error("The deposit details changed. Review them and try again.");
+      if (!await spotPromptClaim(claimKey, "consume", promptId)) return;
       try {
         assertCurrent();
-        if (current.id !== id || !current.recipient || current.recipient !== reservation.recipient || current.tag !== reservation.tag)
-          throw new Error("The deposit details changed. Review them and try again.");
+        if (getAccount(config).chainId !== FUNDING_CHAIN_ID) throw new Error("Switch to Arbitrum before depositing.");
       } catch (error) {
         await request("release", claim);
-        setUnsentPrompt(null);
         throw error;
       }
-      setUnsentPrompt(null);
       let hash: Hex;
       progress.setProgress({ step: "deposit-sign", approvalRequired: false });
       try {
         hash = await writeContract(config, { account: address!, chainId: FUNDING_CHAIN_ID, address: FUNDING_TOKEN_ADDRESS,
-          abi: erc20Abi, functionName: "transfer", args: [current.recipient, parseUnits(SPOT_DEPLOYMENT_FEE_AMOUNT, FUNDING_TOKEN_DECIMALS)],
+          abi: erc20Abi, functionName: "transfer", args: [current.recipient, spotTransferAmount],
           dataSuffix: current.tag });
       } catch (error) {
         if (mounted.current) progress.setProgress(null);
         if (walletRejected(error)) {
-          await request("release", claim);
+          client.setQueryData(key, await request("release", claim));
           throw new Error("Deposit cancelled. You can try again.");
+        }
+        if (transferExceedsBalance(error)) {
+          client.setQueryData(key, await request("release", claim));
+          throw new Error("The transfer failed because your Arbitrum USDC balance was too low. Check your balance and deposit again.");
+        }
+        if (error instanceof BaseError && error.walk(cause => cause instanceof ExecutionRevertedError ||
+          cause instanceof InsufficientFundsError || cause instanceof TransactionRejectedRpcError)) {
+          client.setQueryData(key, await request("release", claim));
         }
         throw error;
       }
@@ -159,29 +175,28 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
       client.setQueryData(key, { ...current, hash });
       if (mounted.current) progress.setProgress({ step: "deposit-confirm", approvalRequired: false });
       // Polling and the first verification share one request for the broadcast hash.
-      await client.prefetchQuery({ ...options, staleTime: 0 });
+      void client.prefetchQuery({ ...options, staleTime: 0 });
     },
     onError: () => {
       if (mounted.current) progress.setProgress(null);
-      return client.invalidateQueries({ queryKey: key, exact: true });
+      void client.invalidateQueries({ queryKey: key, exact: true });
     },
     onSuccess: () => { if (mounted.current) progress.setProgress(null); },
   });
   const recovery = useMutation({
-    retry: false, networkMode: "always",
+    retry: false,
     mutationFn: async (hash: Hex) => {
       assertCurrent();
       const id = status.data?.id;
-      if (!address || !paymentId || !id) throw new Error("Reopen the deposit to recover its transaction.");
-      const payment = await requestSpotPayment(address, partnerId, paymentId, "recover", { id, hash });
-      if (payment.state !== "paid" && (payment.state !== "pending" || !payment.hash))
-        throw new Error("Check the hash again after the transaction confirms.");
-      await client.cancelQueries({ queryKey: key, exact: true });
-      client.setQueryData(key, payment);
-      if (payment.state === "paid") safeStorage.removeItem(storageKey);
-      else if (payment.hash) safeStorage.setItem(storageKey, payment.hash);
+      if (!address || !paymentId || !id || status.data?.state !== "pending") throw new Error("Check the current payment first.");
+      try {
+        const payment = await requestSpotPayment(address, partnerId, paymentId, "recover", { id, hash });
+        assertCurrent();
+        await client.cancelQueries({ queryKey: key, exact: true });
+        client.setQueryData(key, payment);
+      } finally { void client.invalidateQueries({ queryKey: key, exact: true }); }
     },
   });
-  return { payment: status.data, statusError: status.error, checking: status.isFetching, canPrompt,
-    progress, busy: transfer.isPending || recovery.isPending || ownerRecovery.isPending, recoverAttempt: ownerRecovery.mutateAsync, deposit: transfer.mutateAsync, retry: status.refetch, recover: recovery.mutateAsync };
+  return { recover: recovery.mutateAsync, recovering: recovery.isPending, payment: status.data, statusError: status.error, checking: status.isFetching, canPrompt,
+    progress, busy: transfer.isPending || recovery.isPending, deposit: transfer.mutateAsync, retry: status.refetch };
 }

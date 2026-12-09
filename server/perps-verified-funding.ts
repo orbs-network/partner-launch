@@ -31,14 +31,14 @@ export async function verifiedDepositSummary(db: Database, chainId: number, paye
     `Block: ${telegramText(row.block)} · Gas used: ${telegramText(row.gas)}`].join("\n");
 }
 
-/** Reuse a stored receipt. Only the first write needs a chain lookup. */
-export async function recordPerpsDeposit(database: Database, chainId: number, payer: Address, hash: Hash) {
-  if ((await verifiedPerpsFunding(database, chainId, payer, hash)).hasDeposited) return;
+/** Polling can reuse a stored receipt. Submission rechecks its canonical block. */
+export async function recordPerpsDeposit(database: Database, chainId: number, payer: Address, hash: Hash, recheck = false) {
+  if (!recheck && (await verifiedPerpsFunding(database, chainId, payer, hash)).hasDeposited) return;
   const { verifyPerpsDepositReceipt } = await import("./perps-deposit-receipt.js");
   const details = await verifyPerpsDepositReceipt(chainId, payer, hash);
   await database.query(
     `INSERT INTO perps_deposits (chain_id, owner_wallet, transaction_hash, transaction_details)
-     VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT DO NOTHING`,
+     VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (chain_id, transaction_hash) WHERE transaction_hash IS NOT NULL DO UPDATE SET transaction_details = EXCLUDED.transaction_details`,
     [chainId, payer.toLowerCase(), hash.toLowerCase(), JSON.stringify(details)],
   );
 }

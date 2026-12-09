@@ -1,3 +1,5 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { SUBPARTNER_WINDOW_MS } from "../onboarding/subpartner-registration";
 import type { ReactNode } from "react";
 import { Braces, Copy } from "lucide-react";
 import { toast } from "sonner";
@@ -42,6 +44,16 @@ function Section({ title, rows, horizontal = false }: { title: string; rows: [st
 }
 
 export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceDetail }) {
+  const client = useQueryClient();
+  const decision = useMutation({
+    mutationFn: async (action: "confirmChange" | "releaseChange" | "retryQueued" | "confirmDelivery" | "allowRetry" | "approve") => {
+      const response = await fetch("/api/admin-requests", { method: "POST", signal: AbortSignal.timeout(20_000),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, id: w.id, version: w.version, attempt: w.notificationAttempt, change: w.changeId }) });
+      if (!response.ok) throw new Error((await response.json()).error ?? "Could not update the workspace.");
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["admin-workspaces"] }),
+    onError: error => toast.error(error.message),
+  });
   const owners = [...new Set([w.owner, ...w.owners].filter((owner): owner is string => !!owner))];
   return <div className="grid gap-4 lg:grid-cols-2">
     <Section title="Workspace details" rows={[
@@ -66,12 +78,32 @@ export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceD
         <h3 className="flex items-center gap-2 font-semibold"><Braces size={18} className="text-(--link)" aria-hidden="true" />Signed registration JSON</h3>
         {w.registration && <CopyButton label="registration JSON" value={JSON.stringify(w.registration)} text="Copy JSON" />}
       </header>
+      {w.registration && <p className="mt-2 text-sm">Signature expires {date.format(new Date(w.registration.timestamp + SUBPARTNER_WINDOW_MS))}. Use the latest signature shown here.</p>}
       {w.registration ? <pre className="mt-3 max-w-full select-text rounded-xl border border-(--edge) bg-(--control-bg) p-4 font-mono text-[13px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]"><code>{JSON.stringify(w.registration, null, 2)}</code></pre>
         : <p className="mt-3 text-sm text-(--muted)">No signed registration was saved for this workspace.</p>}
     </section>}
     <Section title="Activity" horizontal rows={[
-      ["Created", date.format(new Date(w.createdAt))], ["Submitted", date.format(new Date(w.deliveredAt))],
+      ["Created", date.format(new Date(w.createdAt))], ["Submitted", w.deliveredAt ? date.format(new Date(w.deliveredAt)) : "Delivery unconfirmed"],
       ["Approved", w.approvedAt && date.format(new Date(w.approvedAt))], ["Approved by", w.approvedBy], ["Policy version", w.policyVersion],
     ]} />
+    {w.changeId && <section className="grid gap-2 rounded-xl border border-(--edge) p-4">
+      <h3 className="font-semibold">Pending workspace {w.changeKind === "cancel" ? "cancellation" : "edit"}</h3>
+      <p>Check the team chat for change {w.changeId} before resolving delivery.</p>
+      {w.canResolveChange ? <div className="flex flex-wrap gap-2">
+        <Button disabled={decision.isPending} onClick={() => decision.mutate("confirmChange")}>Confirm received and apply</Button>
+        <Button variant="secondary" disabled={decision.isPending} onClick={() => decision.mutate("releaseChange")}>Confirm missing and release</Button>
+      </div> : <p>Refresh in one minute to reconcile delivery.</p>}
+    </section>}
+    {!w.changeId && w.status === "pending" && w.deliveredAt && !w.reviewOnly && <Button className="justify-self-start" disabled={decision.isPending} onClick={() => decision.mutate("approve")}>Approve workspace</Button>}
+    {w.product === "perps" && w.notificationState === "queued" && <Button disabled={decision.isPending}
+      onClick={() => decision.mutate("retryQueued")}>Send workspace to team</Button>}
+    {w.notificationState === "sending" && <section className="grid gap-2 rounded-xl border border-(--edge) p-4">
+      <h3 className="font-semibold">Confirm Telegram delivery</h3>
+      <p className="text-sm">Check the team chat for this workspace. If the message is missing, allow the owner to retry submission.</p>
+      {w.canReconcile ? <div className="flex flex-wrap gap-2">
+        <Button disabled={decision.isPending} onClick={() => decision.mutate("confirmDelivery")}>Confirm message received</Button>
+        <Button variant="secondary" disabled={decision.isPending} onClick={() => decision.mutate("allowRetry")}>Allow delivery retry</Button>
+      </div> : <p className="text-sm">Delivery is in progress. Refresh in one minute to reconcile it.</p>}
+    </section>}
   </div>;
 }
