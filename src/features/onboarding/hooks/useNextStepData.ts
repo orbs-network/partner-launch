@@ -5,7 +5,7 @@ import { getAccount } from "wagmi/actions";
 import { walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
-import { hasNonSubpartnerReferral } from "../affiliate-id";
+import { blocksPerpsWorkspace } from "../perps-referral-policy";
 import { INTEGRATION_CHOICE_STEP } from "../onboarding-steps";
 import { useOnboardingStore } from "../store";
 import { userErrorMessage } from "@/lib/error-message";
@@ -37,7 +37,7 @@ export function useNextStepData(onError: (message: string) => void) {
         client.fetchQuery(walletRequestsOptions(address)),
         client.fetchQuery(existingAffiliateOptions(address)),
       ]);
-      if (current() && !workspaces.perpsIds.length && !hasNonSubpartnerReferral(referral)) commit(target);
+      if (current() && !workspaces.perpsIds.length && !blocksPerpsWorkspace(referral, window.location.search)) commit(target);
     } catch (error) {
       if (current()) onError(userErrorMessage(error, "Couldn’t load the next step. Try again."));
     } finally {

@@ -2,6 +2,7 @@ import { AffiliateIdError } from "./perps-affiliate";
 import type { Address, Hash } from "viem";
 import type { OnboardingDraft } from "./state/types";
 import { preparePerpsRequest } from "./perps-request";
+import { withReferralDebug } from "./perps-referral-policy";
 import { isRecord, TERMS_VERSION } from "./terms-policy";
 import { userErrorMessage } from "@/lib/error-message";
 
@@ -19,7 +20,7 @@ export async function submitPerps(
   const details = perpsSubmissionDetails(draft, ownerWallet);
   let response: Response;
   try {
-    response = await fetch("/api/perps-submit", {
+    response = await fetch(withReferralDebug("/api/perps-submit"), {
       method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...details, ...attempt, registration, ...(depositTxHash ? { depositTxHash } : {}) }),
     });

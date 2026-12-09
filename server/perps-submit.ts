@@ -5,7 +5,8 @@ import { subpartnerNotification } from "./subpartner-notification.js";
 import { InvalidDepositTransaction, PerpsDepositPending } from "./perps-deposit-errors.js";
 import { recordPerpsDeposit, verifiedPerpsFunding, verifiedDepositSummary } from "./perps-verified-funding.js";
 import type { Address, Hash } from "viem";
-import { existingReferralMessage, hasNonSubpartnerReferral } from "../src/features/onboarding/affiliate-id.js";
+import { existingReferralMessage } from "../src/features/onboarding/affiliate-id.js";
+import { blocksPerpsWorkspace } from "../src/features/onboarding/perps-referral-policy.js";
 import { preparePerpsRequest } from "../src/features/onboarding/perps-request.js";
 import { formatBuilderFeePercent } from "../src/features/onboarding/builder-fee.js";
 import { chainById } from "../src/config/supported-chains.js";
@@ -52,7 +53,7 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
       try { affiliate = await (options.referralStatus ?? submissionReferralStatus)(record.affiliateId!, chainId, owner); }
       catch { throw new NotificationRequestError(503, "The Perps registry is unavailable. Your setup is saved here. Retry submission shortly."); }
       const ownedCode = affiliate.otherCode ?? (affiliate.registered && affiliate.creatorAddress?.toLowerCase() === owner.toLowerCase() ? record.affiliateId : undefined);
-      if (hasNonSubpartnerReferral(ownedCode)) throw new NotificationRequestError(409, existingReferralMessage);
+      if (blocksPerpsWorkspace(ownedCode, new URL(request.url ?? "/", "http://localhost").search)) throw new NotificationRequestError(409, existingReferralMessage);
       if (affiliate.otherCode) throw new NotificationRequestError(409, "This wallet already owns a different Dex ID.");
       if (affiliate.registered && affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the Dex ID.");
       const depositHash = record.details.reportedDepositTxHash as Hash | undefined;

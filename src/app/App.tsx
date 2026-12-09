@@ -19,6 +19,7 @@ import { getPendingDeposit, useOnboardingStore } from "../features/onboarding/st
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
 import { PendingProductLaunch } from "../features/onboarding/components/PendingProductLaunch";
 import { pendingLaunchProduct } from "../features/onboarding/pending-product-launch";
+import { withReferralDebug } from "../features/onboarding/perps-referral-policy";
 import { useExistingAffiliate } from "../features/onboarding/hooks/useExistingAffiliate";
 import { HomePage } from "../features/onboarding/HomePage";
 
@@ -51,7 +52,7 @@ function PortalApp() {
     }
     setView("setup");
     setShowHome(true);
-    window.history.pushState({ portalHome: true, portalWelcome: true }, "", "/");
+    window.history.pushState({ portalHome: true, portalWelcome: true }, "", withReferralDebug("/"));
     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   };
   useEffect(() => {
@@ -62,7 +63,7 @@ function PortalApp() {
       onAccepted?.();
       setView("setup");
       setShowHome(true);
-      window.history.pushState({ portalHome: true, portalWelcome: true }, "", "/");
+      window.history.pushState({ portalHome: true, portalWelcome: true }, "", withReferralDebug("/"));
       window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
     };
     window.addEventListener("portal-home", goHome);
@@ -87,7 +88,7 @@ function PortalApp() {
     }
     setShowHome(false);
     const mode = pendingLaunchProduct() === product ? "replaceState" : "pushState";
-    window.history[mode]({ portalHome: true }, "", `/?setup=${product}`);
+    window.history[mode]({ portalHome: true }, "", withReferralDebug(`/?setup=${product}`));
     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   };
   const requestInFlightRef = useRef(false);

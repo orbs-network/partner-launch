@@ -13,15 +13,13 @@ import { CreatePerpsWorkspaceDialog } from "../components/CreatePerpsWorkspaceDi
 import { RecoverDepositDialog } from "../components/RecoverDepositDialog";
 import { DepositedBadge } from "../components/DepositedBadge";
 import { DepositSummary } from "../components/DepositSummary";
-import { SetupSummary } from "../components/SetupSummary";
 import { DepositProgressDialog } from "../components/DepositProgressDialog";
 import { usePerpsDepositStep } from "../hooks/usePerpsDepositStep";
 import { useSetupSubmission } from "../hooks/useSetupSubmission";
 import { useOnboardingStore } from "../store";
 
-export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange, onSubmittingChange, onComplete }: {
+export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittingChange, onComplete }: {
   check: DepositCheck;
-  needsDexId: boolean;
   onSubmittingChange: (busy: boolean) => void;
   onComplete: () => void;
   disabled: boolean;
@@ -31,8 +29,7 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
   const queryClient = useQueryClient();
   const actionRef = useRef<HTMLButtonElement>(null);
   const depositRef = useRef<HTMLButtonElement>(null);
-  const draft = useOnboardingStore();
-  const { chainIds } = draft;
+  const chainIds = useOnboardingStore(state => state.chainIds);
   const chainId = chainIds.length === 1 ? chainIds[0] : null;
   const deposit = usePerpsDepositStep(onBusyChange);
   const [createOpen, setCreateOpen] = useState(false);
@@ -106,7 +103,6 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
             </Button>
           )}
         </DepositSummary>
-        {!needsDexId && <SetupSummary draft={draft} label="Workspace details to submit" showNetwork={false} showUrl={false} />}
       </div>
       <DepositProgressDialog transferDescription={`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC transfer in your wallet.`} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.confirmedHash ? actionRef : depositRef} chainId={chainId} />
       <div className="mt-5 flex items-start gap-3 max-[720px]:gap-2.5">

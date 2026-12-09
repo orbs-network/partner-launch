@@ -63,7 +63,7 @@ export function WizardStep({
     case "terms":
       return <ReviewStep affiliate={affiliate} depositCheck={depositCheck} error={stepError} disabled={busy} onBack={onBack} />;
     case "funding":
-      return <DepositStep onComplete={onComplete} onSubmittingChange={onSubmittingChange} check={depositCheck} needsDexId={affiliate.needsDexId} disabled={busy} onBack={onBack} onBusyChange={onBusyChange} />;
+      return <DepositStep onComplete={onComplete} onSubmittingChange={onSubmittingChange} check={depositCheck} disabled={busy} onBack={onBack} onBusyChange={onBusyChange} />;
     default:
       return null;
   }

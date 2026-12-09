@@ -12,7 +12,8 @@ import { setupHash } from "../setup-submission";
 import { submitPerps } from "../submit-perps";
 import { clearPerpsRequestAttempt, perpsRequestAttempt } from "../perps-request-attempt";
 import { subpartnerIdPattern } from "../subpartner-registration";
-import { existingReferralMessage, hasNonSubpartnerReferral } from "../affiliate-id";
+import { existingReferralMessage } from "../affiliate-id";
+import { blocksPerpsWorkspace } from "../perps-referral-policy";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
 import { TERMS_VERSION } from "../terms-policy";
 import { FUNDING_STEP, onboardingStepOrder } from "../onboarding-steps";
@@ -111,7 +112,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       if (!depositTxHash) throw new Error("Wait for your deposit to be verified before creating your workspace.");
       let registration: Awaited<ReturnType<typeof signWorkspaceSubpartner>> | undefined;
       if (!deliveredCode) {
-        if (hasNonSubpartnerReferral(ownedCode)) throw new Error(existingReferralMessage);
+        if (blocksPerpsWorkspace(ownedCode, window.location.search)) throw new Error(existingReferralMessage);
         if (draft.builderFeeTenthsBps == null) throw new Error("Choose your trading fee share before signing.");
         // A retry after a lost acknowledgement must use the same workspace details.
         const proposedCode = "SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase();

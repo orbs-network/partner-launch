@@ -198,7 +198,7 @@ try {
   await assert.rejects(manualReferralDetails(42161, address, dexId, referral), /does not match/);
   await assert.rejects(manualReferralDetails(42161, signer.address, "DIFFERENT", referral), /does not match/);
   await assert.rejects(manualReferralDetails(42161, signer.address, dexId, { ...referral, timestamp: signedAt - 300_001 }), /expired/);
-  await assert.rejects(manualReferralDetails(42161, signer.address, dexId, undefined), /Sign the DEX ID/);
+  await assert.rejects(manualReferralDetails(42161, signer.address, dexId, undefined), /Sign the Dex ID/);
   console.log("Manual referral handoffs verify the signed code and owner, preserve the registration payload, and reject expired signatures.");
 } finally { globalThis.fetch = previousFetch; }
 

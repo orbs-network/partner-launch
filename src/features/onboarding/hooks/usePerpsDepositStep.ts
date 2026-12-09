@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { getStorageAvailable, useOnboardingStore } from "../store";
 import { depositToTradingAccount, fetchDepositPreflight } from "../perps-deposit";
-import { existingReferralMessage, hasNonSubpartnerReferral } from "../affiliate-id";
+import { existingReferralMessage } from "../affiliate-id";
+import { blocksPerpsWorkspace } from "../perps-referral-policy";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
 import { perpsDepositStatusOptions } from "./usePerpsDeposits";
 import { useDepositProgress } from "./useDepositProgress";
@@ -53,7 +54,7 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
             client.fetchQuery(existingAffiliateOptions(address)),
             fetchDepositPreflight(client, config, chainId, address, "payment"),
           ]);
-          if (hasNonSubpartnerReferral(referral)) throw new Error(existingReferralMessage);
+          if (blocksPerpsWorkspace(referral, window.location.search)) throw new Error(existingReferralMessage);
           return preflight;
         },
         onProgress: value => { if (mounted.current) progress.setProgress(value); }, setPhase: value => { if (mounted.current) setPhase(value); } });
