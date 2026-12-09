@@ -6,6 +6,8 @@ Each completed change records the behavior and invariant it establishes. Review 
 |---|---|---|
 | 2026-12-09 | Remove the workspace summary card from Perps Deposit & submit | Partners review the DEX name, platform fee and revenue wallet on the Review step. |
 | 2026-12-09 | Allow existing Perps referrals with `?debug=true` | A wallet can use its own registered referral code as the workspace Dex ID. The server verifies ownership, the signed registration and the deposit, and enforces the existing workspace limit. |
+| 2026-12-09 | Show payment confirmation progress after wallet broadcast | Spot and Perps show a progress toast when the payment dialog closes. Once the wallet returns a hash, the confirmation toast stays visible until verification succeeds or reports an error. Spot rechecks a new transfer every two seconds for the first twelve seconds, then resumes its usual recovery checks. |
+| 2026-12-09 | Fit workspace names and statuses in the switcher | The workspace menu can use up to 384 px. Long names truncate within the row, keeping the status badge visible without horizontal scrolling on desktop and phones. |
 | 2026-12-09 | Ask about favicons during Spot and Perps branding | Both launch prompts explain the browser tab icon and offer a separate upload, logo reuse or skipping. |
 | 2026-12-09 | Offer optional WalletConnect setup in the Spot launch prompt | Partners can provide their public project ID, get help creating one, or skip pairing and continue launching. |
 | 2026-12-09 | Remove the admin approval button | Pending workspace details display their status without an approval action. |

@@ -1,5 +1,5 @@
 import { spotPromptClaim } from "./spot-prompt-claim";
-import { useEffect, useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BaseError, erc20Abi, ExecutionRevertedError, InsufficientFundsError, isHash, TransactionRejectedRpcError, type Hex } from "viem";
 import { useAccount, useConfig } from "wagmi";
@@ -13,6 +13,11 @@ import { isSpotPaymentTimeout, isTemporarySpotPaymentError, requestSpotPayment, 
 
 export const spotDepositLoadingMessage = "Payment in progress…";
 
+type Broadcast = { hash: Hex; sentAt: number };
+function isFreshBroadcast(hash: Hex | undefined, broadcast: Broadcast | undefined) {
+  return !!broadcast && broadcast.hash === hash && Date.now() - broadcast.sentAt < 12_000;
+}
+
 function walletRejected(cause: unknown): boolean {
   return !!cause && typeof cause === "object" &&
     (("code" in cause && cause.code === 4001) || ("cause" in cause && walletRejected(cause.cause)));
@@ -23,8 +28,10 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
   const { address } = useAccount();
   const mounted = useMountedRef();
   const client = useQueryClient();
-  const progressId = `spot-deposit-${useId()}`;
+  const progressId = `spot-deposit-${useId()}-${address}-${paymentId}`;
+  function paymentToastId(hash?: Hex) { return hash ? `${progressId}-${hash.toLowerCase()}` : progressId; }
   const progress = useDepositProgress(() => progressId, spotDepositLoadingMessage);
+  const broadcast = useRef<Broadcast | undefined>(undefined);
   const legacyKey = `partner-portal-spot-payment:${address?.toLowerCase()}:${partnerId.toLowerCase()}`;
   const storageKey = `${legacyKey}:${paymentId}`;
   const promptKey = storageKey + ":unsent";
@@ -58,6 +65,8 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
         try {
           const checked = await requestSpotPayment(address, partnerId, paymentId, "check", { id: current.id, hash }, signal);
           if (checked.state === "unpaid" || checked.id !== current.id) safeStorage.removeItem(storageKey);
+          // Check a newly sent hash directly before scanning for a possible replacement.
+          if (checked.state === "pending" && isFreshBroadcast(checked.hash, broadcast.current)) return checked;
           return await locate(checked);
         }
         catch (cause) {
@@ -81,6 +90,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
     refetchInterval: query => {
       if (query.state.error && !isTemporarySpotPaymentError(query.state.error)) return false;
       const pending = query.state.data?.state === "pending";
+      if (pending && !query.state.error && isFreshBroadcast(query.state.data?.hash, broadcast.current)) return 2000;
       const restoring = !query.state.data && !!safeStorage.getItem(storageKey);
       return pending || restoring ? 12_000 : false;
     },
@@ -155,7 +165,6 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
           abi: erc20Abi, functionName: "transfer", args: [current.recipient, spotTransferAmount],
           dataSuffix: current.tag });
       } catch (error) {
-        if (mounted.current) progress.setProgress(null);
         if (walletRejected(error)) {
           client.setQueryData(key, await request("release", claim));
           throw new Error("Payment cancelled. You can try again.");
@@ -170,10 +179,13 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
         }
         throw error;
       }
+      broadcast.current = { hash, sentAt: Date.now() };
       safeStorage.setItem(storageKey, hash);
+      if (mounted.current && getAccount(config).address === address) {
+        progress.setProgress({ step: "deposit-confirm", approvalRequired: false }, paymentToastId(hash));
+      }
       await client.cancelQueries({ queryKey: key, exact: true });
       client.setQueryData(key, { ...current, hash });
-      if (mounted.current) progress.setProgress({ step: "deposit-confirm", approvalRequired: false });
       // Polling and the first verification share one request for the broadcast hash.
       void client.prefetchQuery({ ...options, staleTime: 0 });
     },
@@ -198,5 +210,5 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
     },
   });
   return { recover: recovery.mutateAsync, recovering: recovery.isPending, payment: status.data, statusError: status.error, checking: status.isFetching, canPrompt,
-    progress, busy: transfer.isPending || recovery.isPending, deposit: transfer.mutateAsync, retry: status.refetch };
+    progress, paymentToastId, busy: transfer.isPending || recovery.isPending, deposit: transfer.mutateAsync, retry: status.refetch };
 }

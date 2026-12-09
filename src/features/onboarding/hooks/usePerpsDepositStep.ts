@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
@@ -24,10 +24,11 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
   const transaction = useMutation({ mutationKey: ["perps-deposit", selectedChain, wallet.address?.toLowerCase()], mutationFn: depositToTradingAccount, retry: false, networkMode: "always", gcTime: 0 });
   const busy = transaction.isPending;
   const [phase, setPhase] = useState("");
-  const inFlight = useRef(false); const id = `perps-deposit-${useId()}`;
-  const progress = useDepositProgress(() => id);
+  const inFlight = useRef(false);
+  const attemptId = useRef<string | undefined>(undefined);
+  const progress = useDepositProgress(() => attemptId.current);
   useStepBusy(busy, onBusyChange);
-  useEffect(() => () => { if (inFlight.current) toast.dismiss(id); }, [id]);
+  useEffect(() => () => { if (inFlight.current && attemptId.current) toast.dismiss(attemptId.current); }, []);
   async function deposit() {
     if (inFlight.current) return;
     const account = getAccount(config); const draft = useOnboardingStore.getState();
@@ -45,6 +46,8 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
       const current = useOnboardingStore.getState(), wallet = getAccount(config);
       if (!mounted.current || current.revision !== revision || current.chainIds.length !== 1 || current.chainIds[0] !== chainId || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase() || wallet.connector?.uid !== account.connector?.uid) throw new Error("Your wallet or setup changed. Reconnect and try again.");
     };
+    const id = `perps-deposit-${crypto.randomUUID()}`;
+    attemptId.current = id;
     inFlight.current = true; setPhase("Checking deposit…");
     progress.start({ step: "checking", approvalRequired: false });
     try {
@@ -61,7 +64,7 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
       assertCurrent();
       useOnboardingStore.getState().setPerpsDeposit({ hash: receipt.transactionHash, payer: address, chainId, receipt });
       progress.setProgress(null);
-      showDepositReceipt(chainId, receipt.transactionHash, receipt.amountUsdc);
+      showDepositReceipt(chainId, receipt.transactionHash, receipt.amountUsdc, id);
     } catch (error) {
       if (mounted.current) { progress.setProgress(null); toast.error(fundingError(error), { id, duration: 6000, dismissible: true, closeButton: true, action: undefined }); }
     } finally {

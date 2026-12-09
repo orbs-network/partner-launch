@@ -75,7 +75,7 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
     const verifyReceipt = async (txHash: Hash) => {
       setPhase("Waiting for deposit confirmation…");
       let cancelled = false;
-      const receipt = await client.waitForTransactionReceipt({ hash: txHash, timeout: 120_000,
+      const receipt = await client.waitForTransactionReceipt({ hash: txHash, timeout: 120_000, pollingInterval: Math.min(client.pollingInterval, 1000),
         onReplaced: ({ reason }) => { cancelled = reason === "cancelled"; } });
       if (cancelled || receipt.status !== "success") {
         clearBroadcast(chainId, payer, txHash);

@@ -2,12 +2,13 @@ import { toast } from "sonner";
 import type { Hash } from "viem";
 import { chainById } from "@/config/supported-chains";
 
-export function showDepositReceipt(chainId: number, hash: Hash, amountUsdc?: string) {
+export function showDepositReceipt(chainId: number, hash: Hash, amountUsdc?: string, id = `perps-deposit-receipt-${chainId}-${hash}`) {
   const chain = chainById(chainId);
   if (!chain) return;
   toast.success("Deposit successful", {
-    id: `perps-deposit-receipt-${chainId}-${hash}`,
+    id,
     duration: 10_000,
+    dismissible: true,
     closeButton: true,
     description: (
       <span className="flex flex-wrap items-center gap-x-2">

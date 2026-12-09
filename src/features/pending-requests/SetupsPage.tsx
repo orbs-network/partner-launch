@@ -110,7 +110,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
         {!error ? <>
         {loading ? requestedId ? workspaceLoading : <div className="mt-5"><ContentSkeleton label="Loading your workspaces" /></div>
           : (!requestedId || recoverToList) && requests.length > 0 ? (
-            <ul className="mt-5 grid list-none gap-3 p-0 [&>li]:rounded-2xl [&>li]:border [&>li]:border-(--edge) [&>li]:bg-(--surface) [&>li>a]:rounded-2xl [&>li>a]:px-4 [&>li>a]:py-4" aria-label="Your workspaces">
+            <ul className="mt-5 grid grid-cols-1 list-none gap-3 p-0 [&>li]:rounded-2xl [&>li]:border [&>li]:border-(--edge) [&>li]:bg-(--surface) [&>li>a]:rounded-2xl [&>li>a]:px-4 [&>li>a]:py-4" aria-label="Your workspaces">
               {requests.map(request => <WorkspacePreviewRow key={request.id} request={request} disabled={cancelling} menu={false} visible onSelect={() => {}} />)}
             </ul>
           ) : !selected ? (

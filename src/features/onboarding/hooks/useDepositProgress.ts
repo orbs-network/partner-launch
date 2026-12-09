@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import type { DepositProgress } from "../perps-deposit";
 
 const creatingDexId = "Preparing your Dex ID request…";
+const pendingToastOptions = { duration: Infinity, dismissible: false, closeButton: false };
 const messages: Record<DepositProgress["step"], string> = {
   connecting: "Connect your wallet to continue…",
   checking: "Checking your account…",
@@ -39,7 +40,7 @@ export function useDepositProgress(attemptId: () => string | undefined, loadingM
     const id = attemptId();
     if (!id) return;
     activeToast.current ??= `${id}-progress-${++toastSequence.current}`;
-    toast.loading(loadingMessage ?? messages[value.step], { id: activeToast.current, duration: Infinity, dismissible: false, closeButton: false,
+    toast.loading(loadingMessage ?? messages[value.step], { ...pendingToastOptions, id: activeToast.current,
       action: showsProgressDialog(value) ? { label: "View progress", onClick: reopen } : undefined });
   }
   function reopen() {
@@ -51,21 +52,24 @@ export function useDepositProgress(attemptId: () => string | undefined, loadingM
   function close() {
     if (!current.current) return;
     hidden.current = true;
-    setOpen(false);
     showToast(current.current);
+    setOpen(false);
   }
-  function setProgress(value: DepositProgress | null) {
+  function setProgress(value: DepositProgress | null, confirmationToastId?: string) {
     current.current = value;
     setProgressState(value);
     if (!value) { setOpen(false); dismissProgressToast(); return; }
     if (value.step === "deposit-confirm") {
-      setOpen(false);
       dismissProgressToast();
+      // The receipt handler updates this toast after verification, even if the wallet mutation has finished.
+      const id = confirmationToastId ?? attemptId();
+      if (id) toast.loading(loadingMessage ?? messages[value.step], { ...pendingToastOptions, id, description: undefined, action: undefined });
+      setOpen(false);
       return;
     }
     if (hidden.current || !showsProgressDialog(value)) {
-      setOpen(false);
       showToast(value);
+      setOpen(false);
     } else {
       dismissProgressToast();
       setOpen(true);

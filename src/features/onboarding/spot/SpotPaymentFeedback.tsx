@@ -39,10 +39,10 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet, reco
     (!statusError || isTemporarySpotPaymentError(statusError));
   const depositBusy = recovering || fee.busy || fee.checking || confirming;
   const showRetryHint = retry && !needsWallet && !confirming;
-  const toastId = `spot-deposit-${useId()}`;
   const mounted = useMountedRef();
   const confirmingHash = useRef<Hash | undefined>(undefined);
   const transactionHash = payment?.hash;
+  const toastId = fee.paymentToastId(transactionHash ?? payment?.revertedHash);
   useEffect(() => {
     if (confirming) {
       confirmingHash.current = transactionHash;
