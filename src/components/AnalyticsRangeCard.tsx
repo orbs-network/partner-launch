@@ -10,6 +10,9 @@ import { FullscreenChart } from "./FullscreenChart";
 import { Skeleton } from "./ui/skeleton";
 
 import { ChartStyles, ChartPeriods, type ChartType } from "./AnalyticsChartTools";
+import { userErrorMessage } from "@/lib/error-message";
+
+const refreshedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function AnalyticsRefresh({ scope }: { scope: readonly unknown[] }) {
   const client = useQueryClient();
@@ -56,9 +59,12 @@ export function AnalyticsRangeCard<T>({ source, periodKey, title, chart, selecta
   </>;
   const body = <>
     {!isPreset(range) && <p className="mb-2 text-right text-xs text-(--muted)">{range.replace("..", " – ")} UTC</p>}
+    {query.isRefetchError && <p role="status" className="mb-3 text-[13px] text-(--warning-text)">
+      Couldn’t refresh. Showing data from <time dateTime={new Date(query.dataUpdatedAt).toISOString()}>{refreshedAt.format(query.dataUpdatedAt)}</time>.
+    </p>}
     {query.data !== undefined ? children(query.data, range, type) : query.isError ? (
       <div role="alert" className="py-4 text-sm text-(--muted)">
-        <p>{query.error.message}</p>
+        <p>{userErrorMessage(query.error, "Couldn’t load this chart. Try again.")}</p>
         <button type="button" className="min-h-11 border-0 bg-transparent px-0 font-medium text-(--link) hover:underline" onClick={() => void query.refetch()}>Try again</button>
       </div>
     ) : (

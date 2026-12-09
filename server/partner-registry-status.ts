@@ -42,7 +42,7 @@ export async function partnerRegistryStatusHandler(request: IncomingMessage, res
   const values = url.searchParams.getAll("partner");
   const partnerId = values[0];
   if (values.length !== 1 || !partnerId || (partnerId !== "QuickSwap1" && !/^[a-z0-9-]{1,64}$/.test(partnerId))) {
-    response.writeHead(400).end(JSON.stringify({ error: "Invalid partner ID." }));
+    response.writeHead(400).end(JSON.stringify({ error: "Invalid Dex ID." }));
     return;
   }
   try {
@@ -52,6 +52,6 @@ export async function partnerRegistryStatusHandler(request: IncomingMessage, res
     response.writeHead(200).end(JSON.stringify(result));
   } catch {
     const availability = url.searchParams.get("availability") === "1";
-    response.writeHead(availability ? 503 : 502).end(JSON.stringify({ error: availability ? "Partner ID availability is temporarily unavailable." : "Partner registry is temporarily unavailable." }));
+    response.writeHead(availability ? 503 : 502).end(JSON.stringify({ error: availability ? "Dex ID availability is temporarily unavailable." : "Partner registry is temporarily unavailable." }));
   }
 }

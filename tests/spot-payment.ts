@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { matchesSpotTransferCall } from "../server/spot-transfer-call";
-import { concatHex, encodeFunctionData, encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type TransactionReceipt } from "viem";
+import { concatHex, encodeFunctionData, encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type Hash, type TransactionReceipt } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import type { IncomingMessage } from "node:http";
+import { spotWorkspaceMessage } from "../src/features/onboarding/spot/spot-workspace-signature";
+import { spotFeeRecoveryMessage } from "../src/features/onboarding/spot/spot-fee-recovery-message";
 import type { PoolClient } from "pg";
 import { feeRecipient, matchingFeeLog } from "../server/spot-fee-chain";
 import { claimSpotFee, PaymentRequired, submissionToken } from "../server/spot-fee-claim";
 import { FUNDING_TOKEN_ADDRESS } from "../src/config/funding";
 
-const owner = "0x1234567890123456789012345678901234567890" as Address;
+const payer = privateKeyToAccount(generatePrivateKey());
+const owner = payer.address;
 const recipient = "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1" as Address;
 const other = "0x1111111111111111111111111111111111111111" as Address;
 delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
@@ -52,9 +57,20 @@ const transaction = { query: async (sql: string) => {
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
 const database = { connect: async () => transaction } as unknown as import("pg").Pool;
-const request = { method: "POST", url: "/api/spot-submit", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json" },
-  socket: { remoteAddress: "127.0.0.1" }, body: { appName: "Sample Dex", feesWallet: owner, ownerWallet: owner, integrationMode: "existing", dexUrl: "https://example.org/dex?a=1&b=2",
-    tradingFeePercent: "0", policyAccepted: true, policyVersion: "2026-05-27", requestId: id, accessToken: record.accessToken } } as unknown as import("node:http").IncomingMessage;
+const details = { appName: "Sample Dex", feesWallet: owner, integrationMode: "existing" as const, dexUrl: "https://example.org/dex?a=1&b=2",
+  ownerWallets: [], tradingFeeTenthsBps: 0 };
+const payment = { payer: owner, requestId: id, partnerId: "sampleDex", hash: `0x${"1".repeat(64)}` as Hash,
+  origin: "http://localhost:3000", issuedAt: new Date().toISOString() };
+const message = spotWorkspaceMessage(details, payment);
+const proof = { issuedAt: payment.issuedAt, signature: await payer.signMessage({ message }) };
+const body = { appName: details.appName, feesWallet: owner, ownerWallet: owner, integrationMode: details.integrationMode, dexUrl: details.dexUrl,
+  tradingFeePercent: "0", policyAccepted: true, policyVersion: "2026-05-27", requestId: id, accessToken: record.accessToken, proof };
+let requestNumber = 0;
+function submissionRequest(payload: unknown = body) {
+  return { method: "POST", url: "/api/spot-submit", headers: { host: "localhost:3000", origin: payment.origin, "content-type": "application/json" },
+    socket: { remoteAddress: `127.0.0.${++requestNumber}` }, body: payload } as unknown as IncomingMessage;
+}
+const request = submissionRequest();
 let status = 0, responseBody = "", deliveries = 0;
 const response = { setHeader: () => {}, writeHead: (value: number) => { status = value; return response; }, end: (body: string) => { responseBody = body; return response; } } as unknown as import("node:http").ServerResponse;
 const oldFetch = globalThis.fetch;
@@ -67,11 +83,13 @@ assert.equal(deliveries, 0);
 console.log("Unverified Spot payments cannot submit or notify the team.");
 
 const confirmedCommands: string[] = [];
+let deliveredAt: Date | null = null;
 const confirmedTransaction = { query: async (sql: string) => {
   confirmedCommands.push(sql);
   if (sql.startsWith("UPDATE workspaces SET notification_state = 'sending'")) return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
-  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: null }] };
-  if (sql.startsWith("UPDATE spot_deposits")) return { rowCount: 1, rows: [{ id, tx_hash: "0x" + "1".repeat(64) }] };
+  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: deliveredAt }] };
+  if (sql.startsWith("UPDATE spot_deposits") || sql.startsWith("SELECT owner_wallet, tx_hash FROM spot_deposits"))
+    return { rowCount: 1, rows: [{ id, owner_wallet: owner.toLowerCase(), tx_hash: payment.hash }] };
   if (sql.startsWith("UPDATE workspaces SET delivered_at")) return { rowCount: 1, rows: [{ delivered_at: new Date("2026-12-03T00:00:00Z") }] };
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
@@ -83,6 +101,7 @@ globalThis.fetch = async (_url, init) => {
   const payload = JSON.parse(String(init?.body));
   assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "Open workspace", url: `https://launch.orbs.network/admin/workspaces/${id}` }]]);
   assert.equal(payload.parse_mode, "HTML");
+  assert.ok(payload.text.includes(`<a href="https://arbiscan.io/tx/${payment.hash}">View on Arbiscan</a>`));
   assert.match(payload.text, /<b>Sample Dex · Spot workspace request<\/b>/);
   assert.ok(payload.text.includes('<a href="https://example.org/dex?a=1&amp;b=2">example.org</a>'));
   assert.ok(payload.text.includes(`Fees wallet: <code>${owner}</code>`));
@@ -94,6 +113,46 @@ assert.equal(deliveries, 1);
 assert.ok(confirmedCommands.includes("COMMIT"));
 assert.ok(confirmedCommands.findIndex(sql => sql.startsWith("UPDATE spot_deposits")) < confirmedCommands.findIndex(sql => sql.startsWith("UPDATE workspaces SET delivered_at")));
 console.log("Verified Spot payments are claimed before acknowledged delivery.");
+
+const wrongWallet = privateKeyToAccount(generatePrivateKey());
+const recoveryMessage = spotFeeRecoveryMessage({ address: owner, origin: payment.origin, partnerId: payment.partnerId, hash: payment.hash,
+  paymentId: id, issuedAt: proof.issuedAt });
+const expired = { ...payment, issuedAt: new Date(Date.now() - 600_000).toISOString() };
+const wrongHash = { ...payment, hash: `0x${"2".repeat(64)}` as Hash };
+const rejected = [
+  { ...body, proof: undefined },
+  { ...body, proof: { ...proof, signature: await wrongWallet.signMessage({ message }) } },
+  { ...body, proof: { ...proof, signature: await payer.signMessage({ message: recoveryMessage }) } },
+  { ...body, proof: { ...proof, signature: await payer.signMessage({ message: spotWorkspaceMessage(details, wrongHash) }) } },
+  { ...body, tradingFeePercent: "0.1" },
+  { ...body, proof: { issuedAt: expired.issuedAt, signature: await payer.signMessage({ message: spotWorkspaceMessage(details, expired) }) } },
+];
+const originalRpc = process.env.RPC_URL;
+delete process.env.RPC_URL;
+deliveries = 0;
+globalThis.fetch = async () => { deliveries++; throw new Error("Unexpected delivery"); };
+try {
+  for (const storedDate of [null, new Date()]) {
+    deliveredAt = storedDate;
+    for (const invalid of rejected) {
+      confirmedCommands.length = 0;
+      await spotSubmitHandler(submissionRequest(invalid), response, confirmedDatabase, verify);
+      assert.equal(status, 403, responseBody);
+      assert.ok(confirmedCommands.includes("ROLLBACK"));
+      assert.ok(!confirmedCommands.includes("COMMIT"));
+    }
+  }
+  confirmedCommands.length = 0;
+  await spotSubmitHandler(submissionRequest(), response, confirmedDatabase, verify);
+  assert.equal(status, 200, responseBody);
+  assert.ok(!confirmedCommands.some(sql => sql.startsWith("UPDATE spot_deposits")));
+  assert.equal(deliveries, 0);
+} finally {
+  globalThis.fetch = oldFetch;
+  if (originalRpc !== undefined) process.env.RPC_URL = originalRpc;
+  deliveredAt = null;
+}
+console.log("Creation and acknowledged retries require the payer’s current signature for this workspace and transfer.");
 
 confirmedCommands.length = 0; status = 0; deliveries = 0;
 globalThis.fetch = async () => { deliveries++; return new Response(JSON.stringify({ ok: false }), { status: 500 }); };

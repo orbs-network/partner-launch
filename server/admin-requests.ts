@@ -4,7 +4,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { AdminServiceError, AdminLoginError, adminEmail, createGoogleAdminSession, endAdminSession, signInChallenge } from "./admin-session.js";
 import { requestDatabase } from "./request-database.js";
-import { resolveWorkspaceChange } from "./workspace-change.js";
 import { retryQueuedPerpsNotification } from "./retry-perps-notification.js";
 import { approveSetupRequest } from "./request-repository.js";
 import { getAdminWorkspace, listAdminWorkspaces } from "./admin-workspaces.js";
@@ -53,13 +52,6 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
     const admin = await adminEmail(request, origin);
     if (data.action === "session") { reply(200, admin ? { email: admin } : signInChallenge(request, response, origin)); return; }
     if (!admin) { reply(401, { error: "Sign in with your Orbs Google Workspace account." }); return; }
-    if (data.action === "confirmChange" || data.action === "releaseChange") {
-      if (typeof data.change !== "string" || typeof data.id !== "string" ||
-          ![data.id, data.change].every(id => /^[a-f0-9-]{36}$/i.test(id))) { reply(400, { error: "Invalid change." }); return; }
-      const row = await resolveWorkspaceChange(database ?? requestDatabase(), data.id, data.change, data.action === "confirmChange", true);
-      reply(row ? 200 : 409, row ? { updated: true } : { error: "The change is in progress or already resolved." });
-      return;
-    }
     if (data.action === "retryQueued" || data.action === "approve" || data.action === "confirmDelivery" || data.action === "allowRetry") {
       if (typeof data.id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(data.id) || !Number.isSafeInteger(data.version)) {
         reply(400, { error: "Invalid workspace review." }); return;

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { chainById, chainLogo } from "@/config/chains";
 import type { AdminWorkspaceDetail } from "./admin-workspace";
+import { userErrorMessage } from "@/lib/error-message";
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const network = (id: number) => chainById(id)?.name ?? `Chain ${id}`;
@@ -46,13 +47,13 @@ function Section({ title, rows, horizontal = false }: { title: string; rows: [st
 export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceDetail }) {
   const client = useQueryClient();
   const decision = useMutation({
-    mutationFn: async (action: "confirmChange" | "releaseChange" | "retryQueued" | "confirmDelivery" | "allowRetry" | "approve") => {
+    mutationFn: async (action: "retryQueued" | "confirmDelivery" | "allowRetry") => {
       const response = await fetch("/api/admin-requests", { method: "POST", signal: AbortSignal.timeout(20_000),
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, id: w.id, version: w.version, attempt: w.notificationAttempt, change: w.changeId }) });
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, id: w.id, version: w.version, attempt: w.notificationAttempt }) });
       if (!response.ok) throw new Error((await response.json()).error ?? "Could not update the workspace.");
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["admin-workspaces"] }),
-    onError: error => toast.error(error.message),
+    onError: error => toast.error(userErrorMessage(error, "Couldn’t save the change. Try again.")),
   });
   const owners = [...new Set([w.owner, ...w.owners].filter((owner): owner is string => !!owner))];
   return <div className="grid gap-4 lg:grid-cols-2">
@@ -86,15 +87,6 @@ export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceD
       ["Created", date.format(new Date(w.createdAt))], ["Submitted", w.deliveredAt ? date.format(new Date(w.deliveredAt)) : "Delivery unconfirmed"],
       ["Approved", w.approvedAt && date.format(new Date(w.approvedAt))], ["Approved by", w.approvedBy], ["Policy version", w.policyVersion],
     ]} />
-    {w.changeId && <section className="grid gap-2 rounded-xl border border-(--edge) p-4">
-      <h3 className="font-semibold">Pending workspace {w.changeKind === "cancel" ? "cancellation" : "edit"}</h3>
-      <p>Check the team chat for change {w.changeId} before resolving delivery.</p>
-      {w.canResolveChange ? <div className="flex flex-wrap gap-2">
-        <Button disabled={decision.isPending} onClick={() => decision.mutate("confirmChange")}>Confirm received and apply</Button>
-        <Button variant="secondary" disabled={decision.isPending} onClick={() => decision.mutate("releaseChange")}>Confirm missing and release</Button>
-      </div> : <p>Refresh in one minute to reconcile delivery.</p>}
-    </section>}
-    {!w.changeId && w.status === "pending" && w.deliveredAt && !w.reviewOnly && <Button className="justify-self-start" disabled={decision.isPending} onClick={() => decision.mutate("approve")}>Approve workspace</Button>}
     {w.product === "perps" && w.notificationState === "queued" && <Button disabled={decision.isPending}
       onClick={() => decision.mutate("retryQueued")}>Send workspace to team</Button>}
     {w.notificationState === "sending" && <section className="grid gap-2 rounded-xl border border-(--edge) p-4">

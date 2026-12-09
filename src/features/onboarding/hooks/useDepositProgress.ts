@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { DepositProgress } from "../perps-deposit";
 
-const creatingDexId = "Preparing your DEX ID request…";
+const creatingDexId = "Preparing your Dex ID request…";
 const messages: Record<DepositProgress["step"], string> = {
   connecting: "Connect your wallet to continue…",
   checking: "Checking your account…",

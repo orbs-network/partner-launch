@@ -30,12 +30,16 @@ export async function checkAffiliateAvailability(queryClient: QueryClient, chain
   return value.registered;
 }
 
-export async function signWorkspaceSubpartner(queryClient: QueryClient, config: Config, payer: Address, fee: number, assertCurrent: () => void, code?: string) {
+export async function signWorkspaceSubpartner(queryClient: QueryClient, config: Config, payer: Address, fee: number, assertCurrent: () => void, code?: string, onPrompt?: (stage: "switching" | "signing") => void) {
   const target = await registrationTarget(queryClient, SUBPARTNER_CHAIN_ID);
   const lane = readRegistrationConfig({ chainId: target.chainId, contractAddress: target.rollup });
   assertCurrent();
-  if (getAccount(config).chainId !== lane.chainId) await switchChain(config, { chainId: lane.chainId });
+  if (getAccount(config).chainId !== lane.chainId) {
+    onPrompt?.("switching");
+    await switchChain(config, { chainId: lane.chainId });
+  }
   assertCurrent();
+  onPrompt?.("signing");
   const registration = await signSubpartnerRegistration(lane, payer, fee, data => signTypedData(config, { account: payer, ...data }), code);
   assertCurrent();
   return registration;

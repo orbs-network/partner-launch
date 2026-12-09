@@ -53,7 +53,7 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
       catch { throw new NotificationRequestError(503, "The Perps registry is unavailable. Your setup is saved here. Retry submission shortly."); }
       const ownedCode = affiliate.otherCode ?? (affiliate.registered && affiliate.creatorAddress?.toLowerCase() === owner.toLowerCase() ? record.affiliateId : undefined);
       if (hasNonSubpartnerReferral(ownedCode)) throw new NotificationRequestError(409, existingReferralMessage);
-      if (affiliate.otherCode) throw new NotificationRequestError(409, "This wallet already owns a different DEX ID.");
+      if (affiliate.otherCode) throw new NotificationRequestError(409, "This wallet already owns a different Dex ID.");
       if (affiliate.registered && affiliate.creatorAddress?.toLowerCase() !== owner.toLowerCase()) throw new NotificationRequestError(403, "This wallet does not own the Dex ID.");
       const depositHash = record.details.reportedDepositTxHash as Hash | undefined;
       try {

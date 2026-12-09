@@ -15,5 +15,5 @@ export async function spotAppIdStatusHandler(request: IncomingMessage, response:
   try {
     const availableId = await availableSpotAppId(database ?? requestDatabase(), appId);
     response.writeHead(200).end(JSON.stringify({ appId, exists: availableId !== appId, availableId }));
-  } catch { response.writeHead(503).end(JSON.stringify({ error: "Spot Partner ID availability is temporarily unavailable." })); }
+  } catch { response.writeHead(503).end(JSON.stringify({ error: "Spot Dex ID availability is temporarily unavailable." })); }
 }

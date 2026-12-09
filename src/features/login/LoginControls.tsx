@@ -21,8 +21,8 @@ export function LoginButton({ auth, managing, disabled, onLogout, partnerId }: {
     <Button
       type="button"
       className={cn("min-h-11 rounded-[17px] px-4 py-2.5 text-[13px] whitespace-nowrap max-[720px]:min-h-11 max-[720px]:gap-[5px] max-[720px]:rounded-[15px] max-[720px]:px-[11px] max-[720px]:py-[9px] max-[720px]:text-xs max-[720px]:[&>svg]:hidden max-[370px]:min-w-0 max-[370px]:px-2.5", visiblePartnerId && "min-w-0 max-w-[260px] text-left max-[720px]:max-w-[150px] max-[370px]:max-w-[112px] max-[370px]:whitespace-nowrap")}
-      aria-label={visiblePartnerId ? `${label} — Partner ID ${visiblePartnerId}` : undefined}
-      title={visiblePartnerId ? `Partner ID: ${visiblePartnerId}` : undefined}
+      aria-label={visiblePartnerId ? `${label} — Dex ID ${visiblePartnerId}` : undefined}
+      title={visiblePartnerId ? `Dex ID: ${visiblePartnerId}` : undefined}
       variant={auth.isLoggedIn ? "default" : "secondary"}
       disabled={disabled || loading || auth.busy}
       onClick={auth.isLoggedIn && managing ? onLogout : auth.login}
@@ -32,7 +32,7 @@ export function LoginButton({ auth, managing, disabled, onLogout, partnerId }: {
         <span className="min-w-0">
           <span className="block leading-[18px]">{label}</span>
           <span className="flex min-w-0 items-baseline gap-1 text-[10px] leading-[14px] opacity-85">
-            <span className="hidden shrink-0 min-[721px]:inline">Partner ID</span>
+            <span className="hidden shrink-0 min-[721px]:inline">Dex ID</span>
             <span className="min-w-0 truncate font-mono" translate="no">{visiblePartnerId}</span>
           </span>
         </span>

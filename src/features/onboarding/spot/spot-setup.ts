@@ -1,8 +1,10 @@
+import { SPOT_DEPLOYMENT_FEE_AMOUNT } from "../../../config/funding.js";
 import { generateSpotAppId, isSpotAppIdCandidate } from "./app-id.js";
 import { isLocalTestPartner } from "../local-test-partner.js";
 import { parseSpotFeePercent, validateSpotFeePercent } from "./spot-fee.js";
 import { isAddress, zeroAddress } from "viem";
 import { validateDexName } from "../dex-identity.js";
+import { dexNameStepCopy } from "../dex-name-copy.js";
 import { isRecord, TERMS_VERSION } from "../terms-policy.js";
 import { MAX_DEX_URL_LENGTH, validateDexUrl } from "../../../lib/dex-url.js";
 import { MAX_CONTACT_LENGTH, normalizeContact, validateContact } from "../../../lib/contact.js";
@@ -11,11 +13,11 @@ import { normalizeOwnerWallets, restoreOwnerWallets } from "../owner-wallets.js"
 export const SPOT_DRAFT_KEY = "partner-portal-spot-draft-v1";
 export const spotSteps = [
   { id: "integration", name: "Integration", title: "How would you like to add spot trading?", intro: "Choose a ready-made trading interface or add Spot to your existing DEX." },
-  { id: "app", name: "DEX name", title: "Name your DEX", intro: "Choose the name people will see in your DEX, and how our team can reach you." },
+  { id: "app", ...dexNameStepCopy },
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Your share of trading fees will be sent to your connected wallet." },
   { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
   { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: "Your workspace includes a one-time deployment fee of 0.1 USDC." },
+  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: `Your workspace includes a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC.` },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 
@@ -35,6 +37,8 @@ export interface SpotDraft {
   paymentId?: string;
   /** Original ID bound into the transfer tag when another deposit claimed the name first. */
   paymentPartnerId?: string;
+  /** Private receipt for a fee restored from an earlier draft. */
+  recoveredFeeToken?: string;
   partnerId?: string;
   /** Optional email or Telegram username for the team; never stored in Pending requests. */
   contact: string;
@@ -83,6 +87,7 @@ export function restoreSpotDraft(value: unknown): SpotDraft {
     appName,
     ...(isSpotAppIdCandidate(baseId, value.partnerId) ? { partnerId: value.partnerId } : {}),
     ...(isSpotAppIdCandidate(baseId, value.paymentPartnerId) ? { paymentPartnerId: value.paymentPartnerId } : {}),
+    ...(typeof value.recoveredFeeToken === "string" && /^[a-f0-9]{64}$/.test(value.recoveredFeeToken) ? { recoveredFeeToken: value.recoveredFeeToken } : {}),
     ...(typeof value.paymentId === "string" && /^[\da-f-]{36}$/i.test(value.paymentId) ? { paymentId: value.paymentId } : {}),
     ...(localTestPartnerId ? { localTestPartnerId } : {}),
     contact: typeof value.contact === "string" ? value.contact.slice(0, MAX_CONTACT_LENGTH + 1) : "",

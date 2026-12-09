@@ -10,7 +10,7 @@ async function readStatus(affiliateId: string, filters: Record<string, string>, 
   const result = await response.json();
   if (!result || typeof result.registered !== "boolean") throw new Error("Invalid affiliate status");
   if (owner && result.registered && (typeof result.creatorAddress !== "string" || result.creatorAddress.toLowerCase() !== owner.toLowerCase()))
-    throw new Error("DEX ID ownership could not be confirmed");
+    throw new Error("Couldn’t confirm that this wallet owns the Dex ID. Try again.");
   return result as { registered: boolean; corsAllowed?: unknown; enabledChainIds?: unknown };
 }
 

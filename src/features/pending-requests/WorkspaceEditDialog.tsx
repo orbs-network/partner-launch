@@ -28,6 +28,7 @@ import { normalizeWorkspaceEdit, type WorkspaceEdit } from "./workspace-edit";
 import { readWalletRequest, walletRequestsOptions } from "./wallet-requests-query";
 import { postAsWallet } from "./workspace-auth";
 import type { PendingRequest } from "./request-record";
+import { userErrorMessage } from "@/lib/error-message";
 
 type Draft = { appName: string; partnerId: string; integrationMode: string; url: string; wallet: string; fee: string; chainId: string; contact: string };
 function draftFor(request: PendingRequest): Draft {
@@ -116,7 +117,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     let update: { edit: WorkspaceEdit } | { websiteUrl: string };
     try {
       update = websiteOnly ? { websiteUrl: draft.url } : { edit: normalizeWorkspaceEdit({ product: request.kind, ...draft, fee, ...(request.kind === "perps" ? { chainId: Number(draft.chainId) } : {}) }, undefined, !showUrl) };
-    } catch (cause) { setSubmitError(cause instanceof Error ? cause.message : "Check your workspace details."); return; }
+    } catch (cause) { setSubmitError(userErrorMessage(cause, "Check your workspace details.")); return; }
     const account = getAccount(config);
     if (!account.isConnected || !account.address) { setSubmitError("Connect the wallet that owns this workspace to save changes."); return; }
     const address = account.address;
@@ -131,7 +132,7 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
       }));
       if (mounted.current) onClose(); toast.success("Workspace updated", { description: "The team has your changes." });
     } catch (cause) {
-      if (mounted.current) setSubmitError(cause instanceof Error && !/reject|denied|cancel/i.test(cause.message) ? cause.message.split("\n")[0] : "Signature cancelled. Your workspace was not changed.");
+      if (mounted.current) setSubmitError(cause instanceof Error && /reject|denied|cancel/i.test(cause.message) ? "Signature cancelled. Your workspace was not changed." : userErrorMessage(cause, "We couldn’t save your changes. Try again."));
     }
     finally { inFlight.current = false; onBusyChange(false); }
   }

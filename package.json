@@ -12,6 +12,8 @@
     "preview": "next start",
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint .",
+    "qa:db": "node tests/e2e/inspect-db.mjs",
+    "test:e2e": "node tests/e2e/run.mjs",
     "test:spot-payment": "node scripts/test-spot-payment.mjs",
     "test:referral-lookup": "node scripts/test-referral-lookup.mjs",
     "typecheck": "tsc --noEmit --pretty false",

@@ -4,7 +4,6 @@ import { API_GUIDE_URL, SPOT_DOCS_URL } from "@/config/links";
 import { PromptDocsLink } from "../onboarding/components/integration/PromptDocsLink";
 import { IntegrationPrompt } from "../onboarding/components/integration/IntegrationPrompt";
 import { SpotIntegrationPrompt } from "../onboarding/spot/SpotIntegrationPrompt";
-import { SyncDexPrompt } from "./SyncDexPrompt";
 import type { PendingRequest } from "./request-record";
 
 type ActionProps = { request: PendingRequest; disabled: boolean };
@@ -12,7 +11,6 @@ type ActionProps = { request: PendingRequest; disabled: boolean };
 const primaryClass = "h-11 rounded-xl px-4 text-sm has-[>svg]:px-4 max-sm:flex-1";
 const secondaryClass = "min-h-11 min-w-0 justify-start rounded-xl bg-transparent px-3 text-xs whitespace-normal text-(--secondary-text) hover:bg-(--control-hover) sm:text-sm has-[>svg]:px-3";
 
-/** Lead with the path the partner chose: API/existing integrations put the integration prompt first. */
 function integrating(request: PendingRequest) {
   return request.integrationMode === (request.kind === "spot" ? "existing" : "api");
 }
@@ -35,21 +33,15 @@ function ApiPrompt({ request, disabled, primary }: ActionProps & { primary: bool
     : <SpotIntegrationPrompt guided setup={{ ...request, integrationMode: "existing" }} trigger={trigger}><PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink></SpotIntegrationPrompt>;
 }
 
-/** Page-header action for the primary integration path. */
-export function SetupPrimaryActions({ request, disabled }: ActionProps) {
-  if (!integrating(request)) return null;
-  return <div className="flex shrink-0 items-center gap-2 max-sm:w-full" role="group" aria-label="Workspace actions">
-    <ApiPrompt request={request} disabled={disabled} primary />
-  </div>;
-}
-
-/** Overview footer. Template-built DEXes also offer sync and launch actions. */
+/** Integration actions in the workspace overview footer. */
 export function SetupMoreActions({ request, disabled }: ActionProps) {
   return integrating(request)
-    ? <BuildPrompt request={request} disabled={disabled} primary={false} />
+    ? <>
+        <BuildPrompt request={request} disabled={disabled} primary={false} />
+        <div className="ms-auto"><ApiPrompt request={request} disabled={disabled} primary /></div>
+      </>
     : <>
         <ApiPrompt request={request} disabled={disabled} primary={false} />
-        <SyncDexPrompt request={request} disabled={disabled} />
         <div className="ms-auto"><BuildPrompt request={request} disabled={disabled} primary /></div>
       </>;
 }

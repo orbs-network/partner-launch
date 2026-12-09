@@ -14,11 +14,15 @@ export function usePathLocation() {
 }
 
 /** Preserve native new-tab links while navigating ordinary clicks within the app. */
-export function navigateWithinApp(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+export function isPlainLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+export function navigateWithinApp(event: MouseEvent<HTMLAnchorElement>, state: object = {}) {
+  if (!isPlainLinkClick(event)) return;
   event.preventDefault();
-  window.history.pushState(null, "", event.currentTarget.href);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.history.pushState(state, "", event.currentTarget.href);
+  window.dispatchEvent(new PopStateEvent("popstate", { state }));
 }
 
 /** Replace one query parameter in place (no new history entry) and notify location subscribers. */
@@ -27,5 +31,6 @@ export function replaceSearchParam(key: string, value: string | null) {
   if (value === null) url.searchParams.delete(key);
   else url.searchParams.set(key, value);
   window.history.replaceState(window.history.state, "", url);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  // A portal-owned query update should notify subscribers without triggering a Next page transition.
+  window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
 }

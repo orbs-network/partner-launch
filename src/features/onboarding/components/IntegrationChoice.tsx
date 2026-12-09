@@ -1,4 +1,6 @@
 import { ArrowUpRight, Code2, LayoutTemplate } from "lucide-react";
+import { SPOT_DEPLOYMENT_FEE_AMOUNT } from "@/config/funding";
+import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { FieldError } from "@/components/ui/field-error";
 
 export type IntegrationChoiceValue = "ui" | "existing";
@@ -25,5 +27,8 @@ export function IntegrationChoice({ product, selected, onSelect, error, disabled
       <span aria-hidden="true" className={`mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border ${selected === value ? "border-(--link)" : "border-(--muted)"}`}><span className={`size-2.5 rounded-full ${selected === value ? "bg-(--link)" : "bg-transparent"}`} /></span>
     </label>{value === "ui" ? <a href={product === "Spot" ? "https://swap.orbs.network/" : "https://perps.orbs.network/"} target="_blank" rel="noopener noreferrer" className="absolute right-5 bottom-3 inline-flex min-h-11 items-center gap-1 rounded-md text-xs font-medium text-(--link) underline underline-offset-4 hover:text-(--link-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring) max-[480px]:right-4">Preview demo DEX <ArrowUpRight size={14} aria-hidden="true" /></a> : null}</div>)}
     <FieldError id="integration-choice-error" message={error} />
+    <p className="text-sm leading-relaxed text-(--secondary-text)">{product === "Spot"
+      ? `Creating a Spot workspace requires a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC on Arbitrum One.`
+      : `To create a workspace, deposit ${PERPS_DEPOSIT_AMOUNT} USDC as trading collateral on your selected network.`}</p>
   </fieldset>;
 }

@@ -20,16 +20,16 @@ function legacyOwner(saved: unknown) {
 /** Keep only the private deposit reference when Start over clears the form. */
 export function rememberSpotAttempt(wallet: string | undefined, draft: SpotDraft) {
   if (!wallet || !draft.paymentId || !(draft.partnerId || draft.localTestPartnerId)) return;
-  const { paymentId, partnerId, paymentPartnerId, localTestPartnerId } = draft;
-  safeStorage.setItem(attemptKey(wallet, draft.appName), JSON.stringify({ paymentId, partnerId, paymentPartnerId, localTestPartnerId }));
+  const { paymentId, partnerId, paymentPartnerId, recoveredFeeToken, localTestPartnerId } = draft;
+  safeStorage.setItem(attemptKey(wallet, draft.appName), JSON.stringify({ paymentId, partnerId, paymentPartnerId, recoveredFeeToken, localTestPartnerId }));
 }
 
 export function readSpotAttempt(wallet: string | undefined, appName: string) {
   if (!wallet || !appName) return;
   const saved = stored(attemptKey(wallet, appName));
   if (!isRecord(saved)) return;
-  const { paymentId, partnerId, paymentPartnerId, localTestPartnerId } = restoreSpotDraft({ ...saved, appName });
-  if (paymentId && (partnerId || localTestPartnerId)) return { paymentId, partnerId, paymentPartnerId, localTestPartnerId };
+  const { paymentId, partnerId, paymentPartnerId, recoveredFeeToken, localTestPartnerId } = restoreSpotDraft({ ...saved, appName });
+  if (paymentId && (partnerId || localTestPartnerId)) return { paymentId, partnerId, paymentPartnerId, recoveredFeeToken, localTestPartnerId };
 }
 
 export function clearSubmittedSpotAttempt(wallet: string | undefined, draft: SpotDraft) {

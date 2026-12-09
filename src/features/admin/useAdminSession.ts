@@ -15,7 +15,7 @@ async function sessionRequest(action: "session" | "login" | "logout", credential
 export function useAdminSession() {
   const client = useQueryClient();
   const session = useQuery<Session>({
-    queryKey: adminSessionKey, queryFn: () => sessionRequest("session"), enabled: false, retry: false, gcTime: 0,
+    queryKey: adminSessionKey, queryFn: () => sessionRequest("session"), refetchOnWindowFocus: false, retry: false, gcTime: 0,
   });
   const auth = useMutation({
     mutationFn: (credential: string | null) => credential ? sessionRequest("login", credential) : sessionRequest("logout"),

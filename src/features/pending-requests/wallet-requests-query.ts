@@ -21,7 +21,7 @@ export function walletRequestsOptions(address: Address) {
     queryKey: ["wallet-requests", address.toLowerCase()] as const,
     queryFn: async () => {
       // Not tied to unmount (the result is shared), but bounded so a stalled database cannot leave a permanent skeleton.
-      const response = await fetch("/api/wallet-requests", { signal: withTimeout(undefined, 20_000), method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
+      const response = await fetch(`/api/wallet-requests?${new URLSearchParams({ wallet: address })}`, { signal: withTimeout(undefined, 20_000), cache: "no-store" });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your workspaces are temporarily unavailable.");
       if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("Your workspaces could not be read.");

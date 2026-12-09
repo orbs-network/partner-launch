@@ -28,7 +28,7 @@ export function normalizeWorkspaceEdit(value: unknown, savedPerpsId?: string, al
     const historical = id === savedPerpsId && id.length >= 3 && id.length <= 40 && isPartnerIdFormat(id);
     if (invalid && !historical) throw new Error(invalid);
   } else if (!/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(id)) {
-    throw new Error("Enter a valid Partner ID.");
+    throw new Error("Enter a valid Dex ID.");
   }
   if (data.url !== data.url.trim()) throw new Error("Remove spaces around the URL.");
   const urlError = allowStoredUrl && isStoredDexUrl(data.url) ? undefined : validateDexUrl(data.url);

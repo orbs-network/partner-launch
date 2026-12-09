@@ -8,6 +8,7 @@ import { existingAffiliateOptions } from "../existing-affiliate-query";
 import { hasNonSubpartnerReferral } from "../affiliate-id";
 import { INTEGRATION_CHOICE_STEP } from "../onboarding-steps";
 import { useOnboardingStore } from "../store";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function useNextStepData(onError: (message: string) => void) {
   const client = useQueryClient();
@@ -38,7 +39,7 @@ export function useNextStepData(onError: (message: string) => void) {
       ]);
       if (current() && !workspaces.perpsIds.length && !hasNonSubpartnerReferral(referral)) commit(target);
     } catch (error) {
-      if (current()) onError(error instanceof Error ? error.message : "Couldn’t load the next step. Try again.");
+      if (current()) onError(userErrorMessage(error, "Couldn’t load the next step. Try again."));
     } finally {
       inFlight.current = false;
       if (mounted.current) setWaiting(false);

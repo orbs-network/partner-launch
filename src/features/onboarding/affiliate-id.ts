@@ -24,7 +24,7 @@ export function hasNonSubpartnerReferral(code: string | null | undefined): boole
 export const existingReferralMessage = "This wallet already has a referral code. Connect a different wallet to launch perpetuals.";
 
 export function validateAffiliateId(value: string): string | undefined {
-  if (value.length > MAX_AFFILIATE_ID_LENGTH) return `DEX IDs can have up to ${MAX_AFFILIATE_ID_LENGTH} characters.`;
+  if (value.length > MAX_AFFILIATE_ID_LENGTH) return `Dex IDs can have up to ${MAX_AFFILIATE_ID_LENGTH} characters.`;
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(value)) return "Enter a valid Dex ID.";
 }
 

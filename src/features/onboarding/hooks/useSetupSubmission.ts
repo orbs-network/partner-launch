@@ -25,12 +25,15 @@ import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit";
 import { AffiliateIdError, signWorkspaceSubpartner } from "../perps-affiliate";
 import { refreshAfterWorkspaceCreation, walletRequestsOptions } from "@/features/pending-requests/wallet-requests-query";
 
+export type SubmissionPhase = { stage: "checking" | "connecting" | "sending" }
+  | { stage: "switching" | "signing"; code: string; fee: number; depositNetwork: string };
+
 export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComplete }: { confirmedHash?: Hash; onSubmittingChange: (busy: boolean) => void; onComplete: () => void }) {
   const config = useConfig();
   const queryClient = useQueryClient();
   const wallet = useAccount();
   const mounted = useMountedRef();
-  const [phase, setPhase] = useState<"checking" | "signing" | "sending" | null>(null);
+  const [phase, setPhase] = useState<SubmissionPhase | null>(null);
   const toastId = useId();
   const loadingToast = useRef(false);
   const inFlight = useRef(false);
@@ -110,16 +113,18 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       if (!deliveredCode) {
         if (hasNonSubpartnerReferral(ownedCode)) throw new Error(existingReferralMessage);
         if (draft.builderFeeTenthsBps == null) throw new Error("Choose your trading fee share before signing.");
-        setPhase("signing");
         // A retry after a lost acknowledgement must use the same workspace details.
         const proposedCode = "SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase();
-        registration = await signWorkspaceSubpartner(queryClient, config, address, draft.builderFeeTenthsBps, assertCurrent, ownedCode ?? proposedCode);
+        const code = ownedCode ?? proposedCode;
+        const fee = draft.builderFeeTenthsBps;
+        registration = await signWorkspaceSubpartner(queryClient, config, address, fee, assertCurrent, code,
+          stage => setPhase({ stage, code, fee, depositNetwork: selectedChain.name }));
       }
       const code = deliveredCode ?? registration?.code;
       if (!code) throw new Error("Could not confirm your Dex ID. Try again.");
       const submittedDraft = { ...draft, partnerName: code };
       assertCurrent();
-      setPhase("sending");
+      setPhase({ stage: "sending" });
       const delivery = await trackSetupSubmission(
         { product: "perps", ...perpsStoryDetails(draft), walletAddress: address },
         () => submitPerps(submittedDraft, address, depositTxHash, assertCurrent, request, registration?.body).catch(error => {
@@ -140,7 +145,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       if (currentDraft.completed) {
         loadingToast.current = false;
         clearPerpsRequestAttempt();
-        toast.success("Workspace created", { id: toastId, duration: 4000, dismissible: true, closeButton: true });
+        toast.success("Workspace submitted", { id: toastId, duration: 4000, dismissible: true, closeButton: true });
       }
     },
     onError: async (cause) => {
@@ -156,7 +161,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
   return {
     busy,
     submitting: mutation.isPending,
-    phase: awaitingConnection ? "connecting" as const : phase,
+    phase: awaitingConnection ? { stage: "connecting" as const } : phase,
     showProgressToast: () => {
       if (!inFlight.current) return;
       loadingToast.current = true;
@@ -169,7 +174,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       attemptHash.current = setupHash(draft);
       inFlight.current = true;
       onSubmittingChange(true);
-      setPhase("checking");
+      setPhase({ stage: "checking" });
       requestFunding({ revision: draft.revision, partnerId: draft.partnerName, amount: PERPS_DEPOSIT_AMOUNT, modalSeen: false });
     },
   };

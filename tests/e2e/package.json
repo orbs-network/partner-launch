@@ -1,0 +1,13 @@
+{
+  "name": "partner-portal-local-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@playwright/test": "1.65.2",
+    "embedded-postgres": "19.0.0-beta.20",
+    "solc": "0.9.0"
+  }
+}

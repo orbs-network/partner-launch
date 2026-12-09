@@ -77,7 +77,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
         ) : null}
         {showCompletion ? (
           <Suspense fallback={<ContentSkeleton label="Loading workspace details" />}>
-            <SetupComplete onCreateNew={openReset} onOpenSetups={onPendingRequests} createNewButtonRef={resetButtonRef} busy={busy} />
+            <SetupComplete onOpenSetups={onPendingRequests} busy={busy} />
           </Suspense>
         ) : (
           <PerpsWorkspaceGate affiliate={affiliate} onBackToWelcome={step === INTEGRATION_CHOICE_STEP ? back : undefined} enabled={step !== WELCOME_STEP && (!busy || walletRestoring || nextPending)}>

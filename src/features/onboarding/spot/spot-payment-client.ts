@@ -21,8 +21,11 @@ export class SpotPaymentError extends Error {
   constructor(message: string, readonly code?: string, readonly status?: number, readonly transactionHash?: Hex) { super(message); }
 }
 
+/** Only an unavailable ID before reservation can start a different payment. */
+export class SpotIdUnavailable extends SpotPaymentError {}
+
 type PaymentAction = "status" | "reserve" | "prompt" | "check" | "locate" | "recover" | "release";
-type PaymentDetails = { id?: string; hash?: Hex; promptId?: string; cursor?: string };
+type PaymentDetails = { id?: string; hash?: Hex; promptId?: string; cursor?: string; receiptToken?: string };
 
 export async function requestSpotPayment(address: Address, partnerId: string, paymentId: string,
   action: PaymentAction, details?: PaymentDetails, signal?: AbortSignal): Promise<SpotPayment> {
@@ -37,14 +40,16 @@ export async function requestSpotPayment(address: Address, partnerId: string, pa
     deadline.throwIfAborted();
     return null;
   });
-  if (!response.ok) throw new SpotPaymentError(value?.error || "Couldn’t load your deposit. Try again.", value?.code, response.status, details?.hash);
+  if (response.status === 409 && value?.code === "spot_app_id_taken" && (action === "status" || action === "reserve"))
+    throw new SpotIdUnavailable("This Spot Dex ID is taken.", value.code, response.status);
+  if (!response.ok) throw new SpotPaymentError(value?.error || "Couldn’t load your payment. Try again.", value?.code, response.status, details?.hash);
   if (!value || !["unpaid", "pending", "paid"].includes(value.state) ||
     (value.state !== "paid" && !isAddress(value.recipient ?? "")) ||
     (value.state !== "unpaid" && !/^[\da-f-]{36}$/i.test(value.id ?? "")) ||
-    (value.state === "paid" && !/^[\da-f]{64}$/i.test(value.token ?? "")) ||
+    (value.state === "paid" && (!isHash(value.hash ?? "") || !/^[\da-f]{64}$/i.test(value.token ?? ""))) ||
     (value.assignedPartnerId !== undefined && (value.state !== "paid" || !isSpotAppIdCandidate(partnerId, value.assignedPartnerId))) ||
     (value.tag != null && !isHash(value.tag)) || (value.hash != null && !isHash(value.hash))) {
-    throw new Error("Couldn’t read the deposit details. Try again.");
+    throw new Error("Couldn’t read the payment details. Try again.");
   }
   return value;
 }

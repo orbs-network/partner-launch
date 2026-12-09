@@ -35,7 +35,7 @@ export function paidSpotDeposit(row: FeeRow) {
       if (candidate.toLowerCase() === stored) return { ...result, assignedPartnerId: candidate };
     }
   }
-  throw new Error("Invalid confirmed Spot Partner ID.");
+  throw new Error("Invalid confirmed Spot Dex ID.");
 }
 
 /** Restore display casing for a stored lowercase ID, including a suffix that truncated the base. */

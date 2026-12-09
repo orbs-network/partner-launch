@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function RecoverSpotTransfer({ recover, checking }: { recover: (hash: Hash) => Promise<void>; checking: boolean }) {
   const [open, setOpen] = useState(false);
@@ -19,7 +20,7 @@ export function RecoverSpotTransfer({ recover, checking }: { recover: (hash: Has
         if (!isHash(hash) || checking) return;
         setError("");
         try { await recover(hash); setOpen(false); }
-        catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn’t check this transaction."); }
+        catch (cause) { setError(userErrorMessage(cause, "Couldn’t check this transaction. Try again.")); }
       }}>
         <Label htmlFor="spot-transfer-hash">Transaction hash</Label>
         <Input id="spot-transfer-hash" value={hash} onChange={event => setHash(event.target.value.trim())} />

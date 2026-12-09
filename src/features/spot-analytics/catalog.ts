@@ -1,7 +1,4 @@
 import { withTimeout } from "../../lib/abort-signal.js";
-const catalogCache = new Map<string, { expires: number; entries: [string, string][] }>();
-// Outlive the five-minute analytics refresh so polling does not reload status.
-const CATALOG_TTL_MS = 10 * 60_000;
 export const SPOT_ORDER_SINK = "https://order-sink-v2.orbs.network";
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const address = (value: unknown): value is string => typeof value === "string" && /^0x[0-9a-f]{40}$/i.test(value) && !/^0x0{40}$/i.test(value);
@@ -13,7 +10,7 @@ const canonical = (value: string) => {
 };
 
 async function fetchStatus(signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(`${SPOT_ORDER_SINK}/status`, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
+  const response = await fetch(`${SPOT_ORDER_SINK}/status`, { signal: withTimeout(signal), cache: "no-store", headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Spot partner catalog is unavailable.");
   return response.json();
 }
@@ -22,8 +19,6 @@ async function fetchStatus(signal: AbortSignal): Promise<unknown> {
 export async function partnerAdapters(partnerId: string, signal: AbortSignal): Promise<Map<string, string>> {
   signal.throwIfAborted();
   const cacheKey = canonical(partnerId);
-  const cached = catalogCache.get(cacheKey);
-  if (cached && cached.expires > Date.now()) return new Map(cached.entries);
   const status = await fetchStatus(signal);
   if (!isRecord(status) || !Array.isArray(status.chains)) throw new Error("Spot partner catalog is unavailable.");
   const entries = new Map<string, string | null>();
@@ -38,7 +33,5 @@ export async function partnerAdapters(partnerId: string, signal: AbortSignal): P
   }
   const result = [...entries].filter((entry): entry is [string, string] => entry[1] === cacheKey);
   if (signal.aborted) throw signal.reason;
-  if (catalogCache.size >= 100) catalogCache.delete(catalogCache.keys().next().value!);
-  catalogCache.set(cacheKey, { expires: Date.now() + CATALOG_TTL_MS, entries: result });
   return new Map(result);
 }

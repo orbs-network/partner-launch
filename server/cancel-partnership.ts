@@ -1,4 +1,3 @@
-import { resolveWorkspaceChange, stageWorkspaceChange, WorkspaceChangePending } from "./workspace-change.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
@@ -11,7 +10,6 @@ import { createHash } from "node:crypto";
 export function cancelPartnershipHandler(request: IncomingMessage, response: ServerResponse, database?: Pool) {
   let transaction: PoolClient | undefined;
   let committed = false;
-  let change: string;
   let removedId: string;
   const notification = { text: "", submittedAt: new Date().toISOString() };
   return setupNotificationHandler(request, response, {
@@ -39,21 +37,18 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         removedId = body.requestId;
         const row = deleted.rows[0];
         if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");
-        change = await stageWorkspaceChange(transaction, removedId, Number(row.details.workspaceVersion ?? 0), { kind: "cancel" });
-        await transaction.query("COMMIT");
-        committed = true;
+        await transaction.query("UPDATE workspaces SET status='cancelled', approved_at=NULL, approved_by=NULL WHERE id=$1", [removedId]);
         notification.text = [`${body.product === "spot" ? "Spot" : "Perps"} partnership cancellation`,
           `DEX name: ${row.details.appName}`, `${body.product === "spot" ? "Partner" : "Affiliate"} ID: ${body.product === "spot" ? row.partner_id ?? body.requestId : row.affiliate_id ?? body.requestId}`,
-          `Change ID: ${change}`, `Workspace: ${body.requestId}`, `Owner wallet: ${owner}`].join("\n");
+          `Workspace: ${body.requestId}`, `Owner wallet: ${owner}`].join("\n");
       } catch (error) {
-        if (error instanceof WorkspaceChangePending) throw new NotificationRequestError(409, error.message);
         if (error instanceof NotificationRequestError) throw error;
         throw new NotificationRequestError(503, "Workspace storage is unavailable. Try cancelling again shortly.");
       }
     },
-    async onRejected() { await resolveWorkspaceChange(transaction!, removedId, change, false); },
     async afterDelivery() {
-      if (!await resolveWorkspaceChange(transaction!, removedId, change, true)) throw new Error("Workspace changed.");
+      await transaction!.query("COMMIT");
+      committed = true;
       setRemovalCookie(request, response, removedId, "");
     },
     async finalize() {

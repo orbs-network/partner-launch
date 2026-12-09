@@ -5,11 +5,12 @@ import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
 import { WorkspaceOverview } from "./WorkspaceOverview";
-import { navigateWithinApp, replaceSearchParam, useSearchLocation } from "@/hooks/useSearchLocation";
+import { isPlainLinkClick, navigateWithinApp, replaceSearchParam, useSearchLocation } from "@/hooks/useSearchLocation";
 import { SetupAnalytics } from "../pending-requests/SetupAnalytics";
 import { AdminTradingStatus } from "./AdminTradingStatus";
 import type { AdminWorkspaceDetail } from "./admin-workspace";
 import { adminSessionKey } from "./useAdminSession";
+import { userErrorMessage } from "@/lib/error-message";
 
 function WorkspaceRecord({ workspace: w }: { workspace: AdminWorkspaceDetail }) {
   const section = new URLSearchParams(useSearchLocation()).get("section") === "analytics" ? "analytics" : "details";
@@ -60,9 +61,14 @@ export function AdminWorkspaceDetails({ id, email }: { id: string; email: string
     },
   });
   return <section className="mt-4 grid gap-4">
-    <a href="/admin" onClick={navigateWithinApp} className="inline-flex min-h-11 items-center justify-self-start text-sm text-(--link) hover:underline">← All workspaces</a>
+    <a href="/admin" onClick={event => {
+      if (window.history.state?.fromAdminDirectory && isPlainLinkClick(event)) {
+        event.preventDefault();
+        window.history.back();
+      } else navigateWithinApp(event);
+    }} className="inline-flex min-h-11 items-center justify-self-start text-sm text-(--link) hover:underline">← All workspaces</a>
     {query.isPending ? <ContentSkeleton label="Loading workspace details" /> : query.isError ?
-      <div role="alert">{query.error.message} <Button variant="ghost" onClick={() => void query.refetch()}>Try again</Button></div>
+      <div role="alert">{userErrorMessage(query.error, "Couldn’t load this workspace.")} <Button variant="ghost" onClick={() => void query.refetch()}>Try again</Button></div>
       : query.data ? <WorkspaceRecord workspace={query.data} /> : <p role="status">Workspace not found.</p>}
   </section>;
 }

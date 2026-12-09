@@ -8,7 +8,7 @@ export function ApiIntegrationGuide() {
     <section className="mt-7 border-t border-(--edge) pt-6" aria-labelledby="api-integration-title">
       <h2 id="api-integration-title" className="text-xl font-semibold tracking-[-0.4px]">Start your integration</h2>
       <p className="mt-2 text-[13px] leading-[1.7] text-(--muted)">
-        API access uses your partner ID and selected networks. Confirm their activation with the team before going live.
+        API access uses your Dex ID and selected networks. Confirm their activation with the team before going live.
       </p>
       <nav aria-label="API resources" className="mt-3 flex flex-wrap items-center gap-x-5">
         <a href={API_GUIDE_URL} target="_blank" rel="noreferrer" className={resourceLinkClass}>

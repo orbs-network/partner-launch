@@ -1,0 +1,44 @@
+import { test, expect, next, connect } from "./browser.mjs";
+
+test("restores Spot drafts, preserves cancelled reset, and clears a confirmed reset", async ({ page }) => {
+  await page.goto("/?setup=spot");
+  const reset = page.getByRole("button", { name: "Start over", exact: true });
+  await expect(next(page)).toBeDisabled();
+  await page.getByRole("button", { name: "View networks" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Arbitrum");
+  await page.keyboard.press("Escape");
+  await page.getByText("Use a ready-made UI", { exact: true }).click();
+  await next(page).click();
+  const name = page.getByRole("textbox").first();
+  await name.fill("Saved DEX");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: /How would you like/ })).toBeVisible();
+  await page.goForward();
+  await expect(name).toHaveValue("Saved DEX");
+  await page.reload();
+  await expect(name).toHaveValue("Saved DEX");
+  await reset.click();
+  await page.keyboard.press("Escape");
+  await expect(reset).toBeFocused();
+  await expect(name).toHaveValue("Saved DEX");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await reset.click();
+  await page.getByRole("dialog").getByRole("button", { name: /start over/i }).click();
+  await expect(page.getByRole("button", { name: "Launch spot" })).toBeVisible();
+  await expect(page).not.toHaveURL(/setup=spot/);
+  await page.getByRole("button", { name: "Launch spot" }).click();
+  await expect(next(page)).toBeDisabled();
+});
+test("opens legacy workspace routes and connects an empty wallet", async ({ page, wallet }) => {
+  await page.goto("/setups");
+  await expect(page).toHaveURL(/\/workspaces$/);
+  await expect(page.getByRole("heading", { name: "Connect the wallet you set up with" })).toBeVisible();
+  await connect(page);
+  await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+  expect(wallet.transactions).toHaveLength(0);
+  expect(wallet.signatures).toHaveLength(0);
+  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Launch perpetuals" })).toBeVisible();
+});

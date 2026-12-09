@@ -8,6 +8,7 @@ import { AdminWorkspaceDetails } from "./AdminWorkspaceDetails";
 import { AdminWorkspaces } from "./AdminWorkspaces";
 import { GoogleAdminButton } from "./GoogleAdminButton";
 import { useAdminSession } from "./useAdminSession";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function AdminPage({ workspaceId }: { workspaceId?: string }) {
   const { session, auth } = useAdminSession();
@@ -25,7 +26,7 @@ export function AdminPage({ workspaceId }: { workspaceId?: string }) {
                 <Button size="sm" variant="secondary" className="min-h-11 rounded-xl" disabled={auth.isPending} onClick={() => auth.mutate(null)}>Sign out</Button>
               </div>
             </header>
-            {auth.error && <p role="alert" className="mt-4 text-sm text-(--error-text)">{auth.error.message}</p>}
+            {auth.error && <p role="alert" className="mt-4 text-sm text-(--error-text)">{userErrorMessage(auth.error, "Sign-in failed. Try again.")}</p>}
             {auth.isPending ? <div className="mt-6"><ContentSkeleton label="Signing out" /></div> : workspaceId ? <AdminWorkspaceDetails key={workspaceId} id={workspaceId} email={current.email} /> : <AdminWorkspaces key={current.email} email={current.email} />}
           </>
         ) : (
@@ -40,13 +41,13 @@ export function AdminPage({ workspaceId }: { workspaceId?: string }) {
               </p>
               <div className="mt-7 grid w-full justify-items-center gap-3">
                 {session.isError ? <>
-                  <p role="alert" className="text-sm text-(--error-text)">{session.error.message}</p>
+                  <p role="alert" className="text-sm text-(--error-text)">{userErrorMessage(session.error, "Couldn’t check your admin session. Try again.")}</p>
                   <Button onClick={() => void session.refetch()}>Try again</Button>
-                </> : session.isFetching || auth.isPending ? (
+                </> : session.isPending || auth.isPending ? (
                   <div role="status" aria-label="Checking admin access" aria-busy="true"><Skeleton className="h-[51px] w-52 rounded-[19px]" /></div>
                 ) : current?.email === null ? <GoogleAdminButton nonce={current.nonce} onCredential={auth.mutate} />
-                  : <Button type="button" onClick={() => void session.refetch()}>Continue to admin</Button>}
-                {auth.error && <p role="alert" className="text-sm text-(--error-text)">{auth.error.message}</p>}
+                  : null}
+                {auth.error && <p role="alert" className="text-sm text-(--error-text)">{userErrorMessage(auth.error, "Sign-in failed. Try again.")}</p>}
               </div>
             </section>
           </div>

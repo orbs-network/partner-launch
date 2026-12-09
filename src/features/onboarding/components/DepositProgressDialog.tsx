@@ -15,10 +15,11 @@ interface DepositProgressDialogProps {
   open: boolean;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
-  transferAmount?: string;
+  feePayment?: boolean;
+  transferDescription?: string;
 }
 
-export function DepositProgressDialog({ progress, chainId, open, onClose, returnFocusRef, transferAmount }: DepositProgressDialogProps) {
+export function DepositProgressDialog({ progress, chainId, open, onClose, returnFocusRef, feePayment = false, transferDescription = "Confirm this transaction in your wallet." }: DepositProgressDialogProps) {
   const chain = chainById(chainId);
   const skipDeposit = progress?.depositRequired === false;
   const confirmingApproval = progress?.step === "approval-confirm";
@@ -30,17 +31,17 @@ export function DepositProgressDialog({ progress, chainId, open, onClose, return
   const approvalDone = depositActive || afterDeposit;
   const [heading, description] = skipDeposit
     ? ["Sign request", "Confirm your Dex ID and trading fee share in your wallet. The Orbs team will activate the ID manually within 24 hours."]
-    : (progress && stepInstructions[progress.step]) ?? ["Sign transaction", transferAmount ? `Confirm the ${transferAmount} USDC transfer in your wallet.` : "Confirm this transaction in your wallet."];
+    : (progress && stepInstructions[progress.step]) ?? ["Sign transaction", transferDescription];
   const rows: WalletProgress["rows"] = [
     ...(progress?.approvalRequired ? [{ label: "Approve USDC", state: approvalDone ? "done" : approvalActive ? "active" : "waiting", status: approvalDone ? "Confirmed" : confirmingApproval ? "Confirming…" : approvalActive ? "Signing..." : "Not signed" }] as const : []),
-    ...(!skipDeposit ? [{ label: "Deposit USDC", state: afterDeposit ? "done" : depositActive ? "active" : "waiting", status: afterDeposit ? "Confirmed" : depositActive ? "Signing..." : "Not signed" }] as const : []),
+    ...(!skipDeposit ? [{ label: feePayment ? "Pay deployment fee" : "Deposit USDC", state: afterDeposit ? "done" : depositActive ? "active" : "waiting", status: afterDeposit ? "Confirmed" : depositActive ? "Signing..." : "Not signed" }] as const : []),
     ...(progress?.tradingRequired ? [{ label: "Enable connection", state: tradingActive ? "active" : affiliateActive ? "done" : "waiting", status: affiliateActive ? "Enabled" : tradingActive ? "Signing…" : "Not signed" }] as const : []),
     ...(progress?.affiliateRequired ? [{ label: "Request Dex ID", state: affiliateActive ? "active" : "waiting", status: affiliateActive ? "Signing…" : "Not signed" }] as const : []),
   ];
   return <WalletProgressDialog onClose={onClose} returnFocusRef={returnFocusRef} progress={open && progress ? {
-    title: skipDeposit ? "Request Dex ID" : `Deposit USDC${chain ? ` from ${chain.id === 42161 ? "Arbitrum" : chain.name}` : ""}`,
+    title: skipDeposit ? "Request Dex ID" : feePayment ? "Pay fee on Arbitrum" : `Deposit USDC${chain ? ` from ${chain.id === 42161 ? "Arbitrum" : chain.name}` : ""}`,
     heading, description, rows,
-    checkingLabel: progress.step === "checking" ? "Checking deposit details" : undefined,
-    listLabel: skipDeposit ? "Affiliate setup steps" : "Deposit steps",
+    checkingLabel: progress.step === "checking" ? (feePayment ? "Checking fee payment" : "Checking deposit details") : undefined,
+    listLabel: skipDeposit ? "Affiliate setup steps" : feePayment ? "Payment steps" : "Deposit steps",
   } : null} />;
 }

@@ -108,7 +108,7 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
         </DepositSummary>
         {!needsDexId && <SetupSummary draft={draft} label="Workspace details to submit" showNetwork={false} showUrl={false} />}
       </div>
-      <DepositProgressDialog transferAmount={PERPS_DEPOSIT_AMOUNT} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.confirmedHash ? actionRef : depositRef} chainId={chainId} />
+      <DepositProgressDialog transferDescription={`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC transfer in your wallet.`} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.confirmedHash ? actionRef : depositRef} chainId={chainId} />
       <div className="mt-5 flex items-start gap-3 max-[720px]:gap-2.5">
         {onBack ? (
           <Button
@@ -141,7 +141,7 @@ export function DepositStep({ disabled, check, needsDexId, onBack, onBusyChange,
       {depositMessage && (
         <p role="status" id="workspace-deposit-status" className="pt-4 text-center text-[13px] leading-normal text-(--muted)">{depositMessage}</p>
       )}
-      <span role="status" className="sr-only">{setup.phase || (deposit.busy ? deposit.phase || "Checking deposit." : loadingData ? "Loading deposit details." : "")}</span>
+      <span role="status" className="sr-only">{setup.phase?.stage || (deposit.busy ? deposit.phase || "Checking deposit." : loadingData ? "Loading deposit details." : "")}</span>
     </>
   );
 }

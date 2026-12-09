@@ -1,3 +1,4 @@
+import { arbitrum } from "viem/chains";
 import { telegramCode, telegramLink, telegramText } from "./telegram-html.js";
 import { isStoredDexUrl } from "../src/lib/dex-url.js";
 import { SPOT_ONBOARDING_ENABLED } from "../src/config/spot-onboarding.js";
@@ -11,14 +12,11 @@ import { validateRevenueWallet } from "../src/features/onboarding/revenue-settin
 import { normalizeOwnerWallets, validateOwnerWallets } from "../src/features/onboarding/owner-wallets.js";
 import { verifySpotCancelProof } from "./spot-cancel-proof.js";
 import { requestDatabase } from "./request-database.js";
-import { resolveWorkspaceChange, stageWorkspaceChange, WorkspaceChangePending } from "./workspace-change.js";
-import { lockOwnedSpotRequest } from "./spot-owner-authorization.js";
+import { cancelOwnedSpotRequest, lockOwnedSpotRequest } from "./spot-owner-authorization.js";
 import { spotSupportedChains } from "../src/config/spot-chains.js";
 
 import { setupNotificationHandler } from "./setup-notification.js";
-import { NotificationRequestError } from "./setup-notification.js";
-import { claimSpotFee, PaymentRequired } from "./spot-fee-claim.js";
-import { COLLECT_SPOT_FEE } from "../src/config/funding.js";
+import { verifySpotWorkspaceCreation } from "./spot-workspace-signature.js";
 
 /** A test ID override is accepted only for a verified local development request. */
 export function resolveSpotPartnerId(appName: string, override: unknown, allowLocalTestId: boolean): string {
@@ -59,9 +57,9 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
   } catch (cause) {
     throw new Error(cause instanceof Error ? cause.message : "Check your Spot details.");
   }
-  if (cancelling && body.partnerId !== undefined && (typeof body.partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(body.partnerId))) throw new Error("Invalid Spot Partner ID.");
+  if (cancelling && body.partnerId !== undefined && (typeof body.partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(body.partnerId))) throw new Error("Invalid Spot Dex ID.");
   const base = resolveSpotPartnerId(setup.appName, body.localTestPartnerId, allowLocalTestId && !cancelling);
-  if (!cancelling && body.partnerId !== undefined && !isSpotAppIdCandidate(base, body.partnerId)) throw new Error("Invalid Spot Partner ID.");
+  if (!cancelling && body.partnerId !== undefined && !isSpotAppIdCandidate(base, body.partnerId)) throw new Error("Invalid Spot Dex ID.");
   const partnerId = typeof body.partnerId === "string" ? body.partnerId : base;
   const text = cancelling ? [
     "Spot setup cancellation request", `DEX name: ${setup.appName}`, `Partner ID: ${partnerId}`,
@@ -75,7 +73,7 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     "", "<b>Fees and ownership</b>",
     `Trading fee: ${formatSpotFeePercent(setup.tradingFeeTenthsBps!)}%`,
     `Fees wallet: ${telegramCode(setup.feesWallet)}`,
-    `Owner wallet (unverified): ${telegramCode(String(body.ownerWallet))}`,
+    `Deposit wallet (verified): ${telegramCode(String(body.ownerWallet))}`,
     ...ownerWallets.map(wallet => `Additional owner wallet (unverified): ${telegramCode(wallet)}`),
   ];
   return { submittedAt, text: text.join("\n"),
@@ -96,22 +94,19 @@ export async function spotSubmitHandler(request: IncomingMessage, response: Serv
     parseMode: "HTML",
     unavailable: "Spot submission is not available yet. Your details are kept here; please try again later.",
     prepare: body => prepareSpotNotification(body, false, process.env.NODE_ENV === "development" && !process.env.VERCEL && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(`http://${request.headers.host ?? ""}`).hostname)),
-    async beforeDelivery(record, transaction) {
-      if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
-      try { await claimSpotFee(transaction, record, verify); }
-      catch (error) { if (error instanceof PaymentRequired) throw new NotificationRequestError(409, error.message); throw error; }
+    async verifyStoredRequest(record, tx, body, origin, delivered) {
+      const hash = await verifySpotWorkspaceCreation(record, tx, body, origin, delivered, verify);
+      return `Deployment fee transaction: ${telegramLink(`${arbitrum.blockExplorers.default.url}/tx/${hash}`, "View on Arbiscan")}`;
     },
   });
 }
 
 export function spotCancelHandler(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  let notice: ReturnType<typeof prepareSpotNotification>;
-  let authorized: { id: string; change: string } | undefined;
   let transaction: PoolClient | undefined;
   let committed = false;
   return setupNotificationHandler(request, response, {
     unavailable: "Spot cancellation is not available yet. Your request is kept here; please try again later.",
-    prepare: body => (notice = prepareSpotNotification(body, true)),
+    prepare: body => prepareSpotNotification(body, true),
     async authorize(body, incoming) {
       if (!isRecord(body) || typeof body.requestId !== "string" || !/^[\da-f-]{36}$/i.test(body.requestId)) throw new Error("invalid request");
       const owner = await verifySpotCancelProof(body.proof, incoming, body.requestId);
@@ -122,21 +117,11 @@ export function spotCancelHandler(request: IncomingMessage, response: ServerResp
       if (!details || details.appName !== body.appName || details.feesWallet !== body.feesWallet || (details.dexUrl ?? "") !== (body.dexUrl ?? "")) throw new Error("request changed");
       const originalId = generateSpotAppId(body.appName as string);
       if ((body.partnerId ?? originalId) !== (details.partnerId ?? originalId)) throw new Error("request changed");
-      try {
-        const change = await stageWorkspaceChange(transaction, body.requestId, Number(details.workspaceVersion ?? 0), { kind: "cancel" });
-        authorized = { id: body.requestId, change };
-        notice.text += "\nChange ID: " + change;
-        await transaction.query("COMMIT");
-        committed = true;
-      } catch (error) {
-        if (error instanceof WorkspaceChangePending) throw new NotificationRequestError(409, error.message);
-        throw error;
-      }
+      if (!await cancelOwnedSpotRequest(transaction, body.requestId, owner)) throw new Error("request changed");
     },
-    async onRejected() { if (authorized && transaction) await resolveWorkspaceChange(transaction, authorized.id, authorized.change, false); },
     async afterDelivery() {
-      if (!authorized || !transaction) throw new Error("unauthorized");
-      if (!await resolveWorkspaceChange(transaction, authorized.id, authorized.change, true)) throw new Error("request changed");
+      await transaction!.query("COMMIT");
+      committed = true;
     },
     async finalize() {
       if (transaction) {

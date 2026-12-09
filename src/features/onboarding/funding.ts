@@ -7,6 +7,7 @@ import {
   type Address,
 } from "viem";
 import { isPartnerIdFormat } from "./dex-identity";
+import { userErrorMessage } from "@/lib/error-message";
 
 export interface FundingTarget {
   partnerId: string;
@@ -198,16 +199,5 @@ export async function verifyFundingRegistry(
 }
 
 export function fundingError(error: unknown): string {
-  if (
-    error &&
-    typeof error === "object" &&
-    "shortMessage" in error &&
-    typeof error.shortMessage === "string"
-  ) {
-    return error.shortMessage;
-  }
-  if (typeof error === "string" && error) return error;
-  return error instanceof Error
-    ? error.message
-    : "Something went wrong. Please try again.";
+  return userErrorMessage(error);
 }

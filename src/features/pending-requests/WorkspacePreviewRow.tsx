@@ -29,8 +29,6 @@ function PerpsPreviewStatus({ request, visible }: { request: PerpsRequest; visib
 }
 
 function SpotPreviewStatus({ request, visible }: { request: SpotRequest; visible: boolean }) {
-  const config = useSpotConfigStatus(request, visible);
-  if (config.eligible && !config.data && !config.isError) return <WorkspaceStatusBadge status="checking" />;
-  const status = config.eligible && config.isError ? "error" : config.ready ? "ready" : request.status === "approved" ? "approved" : "pending";
-  return <WorkspaceStatusBadge status={status} />;
+  const { workspaceStatus } = useSpotConfigStatus(request, visible);
+  return <WorkspaceStatusBadge status={workspaceStatus} />;
 }

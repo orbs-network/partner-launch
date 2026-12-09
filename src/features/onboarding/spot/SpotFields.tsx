@@ -13,6 +13,7 @@ import { SpotWalletField } from "./SpotWalletField";
 import { SpotNetworksDialog } from "./SpotNetworksDialog";
 import { Globe } from "lucide-react";
 import { spotSupportedChains } from "@/config/spot-chains";
+import { contactFieldCopy, dexNameFieldCopy } from "../dex-name-copy";
 
 export function SpotFields({ draft, error, update, selectIntegration, acceptPolicy, disabled, paymentStarted }: {
   draft: SpotDraft;
@@ -31,7 +32,7 @@ export function SpotFields({ draft, error, update, selectIntegration, acceptPoli
       <SpotNetworksDialog label="View networks" />
     </div>
   </>;
-  if (draft.step === "build") return <InlineSpotPrompt compact setup={{ appName: draft.appName, partnerId: spotDraftPartnerId(draft), dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeeTenthsBps: parseSpotFeePercent(draft.tradingFeePercent) ?? undefined, integrationMode: draft.integrationMode ?? "ui" }} />;
+  if (draft.step === "build") return <InlineSpotPrompt compact setup={{ appName: draft.appName, partnerId: spotDraftPartnerId(draft), provisionalPartnerId: true, dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeeTenthsBps: parseSpotFeePercent(draft.tradingFeePercent) ?? undefined, integrationMode: draft.integrationMode ?? "ui" }} />;
   if (draft.step === "deposit") return null;
   if (draft.step === "review") return (
     <>
@@ -50,13 +51,13 @@ export function SpotFields({ draft, error, update, selectIntegration, acceptPoli
   return (
     <>
       <div className="mb-2.5 flex items-center gap-1"><Label htmlFor="spot-app" className="text-sm font-medium text-(--secondary-text)">DEX name</Label></div>
-      <Input disabled={paymentStarted} id="spot-app" name="appName" enterKeyHint="next" autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} placeholder="e.g. Harbor Exchange" maxLength={80} value={draft.appName} onChange={(event) => update("appName", event.target.value)} aria-invalid={!!nameError} aria-describedby={nameError ? "spot-name-hint spot-error" : "spot-name-hint"} />
+      <Input disabled={paymentStarted} id="spot-app" name="appName" enterKeyHint="next" autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} placeholder={dexNameFieldCopy.placeholder} maxLength={80} value={draft.appName} onChange={(event) => update("appName", event.target.value)} aria-invalid={!!nameError} aria-describedby={nameError ? "spot-name-hint spot-error" : "spot-name-hint"} />
       <FieldError id="spot-error" message={nameError} />
-      <p id="spot-name-hint" className="mt-2 text-[13px] leading-relaxed text-(--muted)">We’ll use this name to generate your unique Partner ID. You can change the DEX name later.</p>
+      <p id="spot-name-hint" className="mt-2 text-[13px] leading-relaxed text-(--muted)">{dexNameFieldCopy.hint}</p>
       <div className="mt-5 mb-2.5 flex items-center gap-1"><Label htmlFor="spot-contact" className="text-sm font-medium text-(--secondary-text)">Contact <span className="font-normal text-(--muted)">(optional)</span></Label></div>
-      <Input id="spot-contact" name="contact" type="text" enterKeyHint="next" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="you@example.com or @telegram" maxLength={MAX_CONTACT_LENGTH} value={draft.contact} onChange={(event) => update("contact", event.target.value)} aria-invalid={!!contactError} aria-describedby={contactError ? "spot-contact-hint spot-contact-error" : "spot-contact-hint"} />
+      <Input id="spot-contact" name="contact" type="text" enterKeyHint="next" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={contactFieldCopy.placeholder} maxLength={MAX_CONTACT_LENGTH} value={draft.contact} onChange={(event) => update("contact", event.target.value)} aria-invalid={!!contactError} aria-describedby={contactError ? "spot-contact-hint spot-contact-error" : "spot-contact-hint"} />
       <FieldError id="spot-contact-error" message={contactError} />
-      <p id="spot-contact-hint" className="mt-2 text-[13px] leading-relaxed text-(--muted)">So our team can reach you if needed.</p>
+      <p id="spot-contact-hint" className="mt-2 text-[13px] leading-relaxed text-(--muted)">{contactFieldCopy.hint}</p>
     </>
   );
 }

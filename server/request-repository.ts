@@ -160,7 +160,7 @@ export async function listReviewRequests(database: Pool) {
 export async function approveSetupRequest(database: Pool, id: string, admin: string, expectedVersion: number): Promise<boolean> {
   const result = await database.query(
     `UPDATE workspaces SET status = 'approved', approved_at = now(), approved_by = $2
-     WHERE id = $1 AND status = 'pending' AND pending_change IS NULL AND delivered_at IS NOT NULL
+     WHERE id = $1 AND status = 'pending' AND delivered_at IS NOT NULL
        AND (product = 'spot' OR (verified_funding = 'deposit' AND dex_registration_proof IS NOT NULL))
        AND NOT (details @> '{"reviewOnly":true}') AND COALESCE(details->>'workspaceVersion', '0') = $3 RETURNING id`,
     [id, admin.toLowerCase(), String(expectedVersion)],

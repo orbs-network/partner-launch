@@ -29,7 +29,7 @@ function PerpsStatus({ workspace }: { workspace: AdminWorkspace }) {
   if (!(workspace.affiliateId || workspace.partnerId) || registry.isError || registry.data === "access-unavailable") return <Status label="Unavailable" />;
   if (registry.isPending) return <Checking />;
   if (registry.data === "active") return <Status label="Active" />;
-  if (registry.data === "pending") return <WorkspaceStatusBadge status="pending" label="DEX ID pending" />;
+  if (registry.data === "pending") return <WorkspaceStatusBadge status="pending" label="Dex ID pending" />;
   if (registry.data === "registered" && !api) {
     if (invalidSite) return <Status label="Invalid website URL" />;
     if (!workspace.website) return <Status label="Website URL needed" />;

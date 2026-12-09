@@ -21,7 +21,10 @@ export function isStoredDexUrl(value: string): boolean {
 export function validateDexUrl(value: string, required = false): string | undefined {
   if (!value) return required ? "Enter a website URL starting with https://." : undefined;
   if (value.length > MAX_DEX_URL_LENGTH) return "Keep your DEX URL to 2,048 characters or fewer.";
-  if (value !== value.trim() || !/^https:\/\/[^/\\?#]/i.test(value) || value.includes("\\") || !isStoredDexUrl(value)) {
+  // A second scheme before the query (https://https://x.com, or a URL pasted twice) parses as an empty port and
+  // would store the wrong website origin.
+  if (value !== value.trim() || !/^https:\/\/[^/\\?#]/i.test(value) || value.includes("\\") ||
+    /^https:\/\/[^?#]*:\/\//i.test(value) || !isStoredDexUrl(value)) {
     return "Enter a valid DEX URL starting with https://.";
   }
 }

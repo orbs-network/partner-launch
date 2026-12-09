@@ -15,7 +15,7 @@ export async function checkSpotTransferBalance(config: Config, payer: Address) {
   }
   if (balance < spotTransferAmount) {
     const available = formatUnits(balance, FUNDING_TOKEN_DECIMALS);
-    throw new Error(`Your wallet has ${available} native USDC on Arbitrum. The deposit requires ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC.`);
+    throw new Error(`Your wallet has ${available} native USDC on Arbitrum. The deployment fee requires ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC.`);
   }
 }
 

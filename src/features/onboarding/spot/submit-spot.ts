@@ -1,10 +1,11 @@
+import type { SpotWorkspaceProof } from "./spot-workspace-signature";
 import { isLocalTestPartner } from "../local-test-partner";
 import { parseSpotFeePercent } from "./spot-fee";
 import { normalizeContact } from "@/lib/contact";
 import { isRecord } from "../terms-policy";
 import { spotDraftPartnerId, type SpotDraft, type SpotSetupSnapshot } from "./spot-setup";
 
-export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; accessToken: string }): Promise<SpotSetupSnapshot> {
+export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; accessToken: string }, proof: SpotWorkspaceProof): Promise<SpotSetupSnapshot> {
   const partnerId = spotDraftPartnerId(draft);
   let response: Response;
   let result: unknown;
@@ -12,7 +13,7 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
     response = await fetch("/api/spot-submit", {
       method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ partnerId, integrationMode: draft.integrationMode, appName: draft.appName, contact: draft.contact, dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeePercent: draft.tradingFeePercent,
-        ...(isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? { localTestPartnerId: draft.localTestPartnerId } : {}), policyAccepted: draft.policyAccepted, policyVersion: draft.policyVersion, ownerWallet, ...attempt }),
+        ...(isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? { localTestPartnerId: draft.localTestPartnerId } : {}), policyAccepted: draft.policyAccepted, policyVersion: draft.policyVersion, ownerWallet, ...attempt, proof }),
     });
     result = await response.json();
   } catch {

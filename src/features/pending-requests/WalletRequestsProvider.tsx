@@ -4,6 +4,7 @@ import { walletRequestsOptions } from "./wallet-requests-query";
 import { useAccount } from "wagmi";
 import { WalletRequestsContext } from "./wallet-requests-context";
 import { isReviewOnlyPerps, type PendingRequest } from "./request-record";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function WalletRequestsProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
@@ -26,8 +27,8 @@ export function WalletRequestsProvider({ children }: { children: ReactNode }) {
       canCreateWorkspace: (product?: PendingRequest["kind"]) =>
         ready && (product ? !workspaceFor(product) : !workspaceFor("perps") || !workspaceFor("spot")),
       loading: !!address && (query.isPending || checkingEmpty),
-      error: address && !query.data ? query.error?.message ?? null : null,
-      refreshError: address && query.data ? query.error?.message ?? null : null,
+      error: address && !query.data && query.error ? userErrorMessage(query.error, "Couldn’t load your workspaces. Try again.") : null,
+      refreshError: address && query.data && query.error ? userErrorMessage(query.error, "Couldn’t refresh your workspaces. Try again.") : null,
       refresh: () => { if (address) void client.refetchQueries({ queryKey: walletRequestsOptions(address).queryKey, exact: true }, { cancelRefetch: false }); },
     };
   }, [account.status, address, query.data, query.isSuccess, query.isPending, query.error, checkingEmpty, client]);

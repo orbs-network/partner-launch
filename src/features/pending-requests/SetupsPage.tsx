@@ -14,7 +14,6 @@ import { findWorkspace, workspacePartnerId } from "./workspace-location";
 import { WorkspacePreviewRow } from "./WorkspacePreviewRow";
 import { WorkspaceCardSkeleton } from "./WorkspaceCardSkeleton";
 import { SetupHeader } from "./SetupHeader";
-import { SetupPrimaryActions } from "./SetupActions";
 import { useSpotConfigStatus } from "./useSpotConfigStatus";
 import { isReviewOnlyPerps } from "./request-record";
 import { RequestCard } from "./RequestCard";
@@ -44,9 +43,17 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
   const config = selected?.kind === "spot" ? spot : perps;
   const configPending = config.eligible && !config.data && !config.isError;
   const websiteApproval = selected?.kind === "perps" ? perps.websiteApproval : undefined;
-  const activationStatus = reviewOnly ? "review-pending" : selected?.kind !== "spot" ? perps.workspaceStatus
-    : !spot.eligible ? "pending" : spot.isError ? "error" : configPending ? "checking" : spot.ready ? "ready" : "pending";
+  const activationStatus = reviewOnly ? "review-pending" : config.workspaceStatus;
   const section = !reviewOnly && params.get("section") === "analytics" ? "analytics" : "overview";
+  // Registration can land while the page is open: check again on entering Analytics instead of waiting for the next poll.
+  const { refetch: refetchRegistration, eligible: registrationEligible } = perps;
+  const analyticsVisit = section === "analytics" && registrationEligible ? selected?.id : undefined;
+  const [recheckedVisit, setRecheckedVisit] = useState<string>();
+  const recheckingRegistration = perps.data === "pending" && !!analyticsVisit && recheckedVisit !== analyticsVisit;
+  useEffect(() => {
+    if (analyticsVisit) void refetchRegistration({ cancelRefetch: false }).finally(() => setRecheckedVisit(analyticsVisit));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per Analytics visit, not on every pending poll
+  }, [analyticsVisit]);
   const onCancelBusyChange = useCallback((busy: boolean) => { setCancelling(busy); onCancellationBusyChange?.(busy); }, [onCancellationBusyChange, setCancelling]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -80,7 +87,7 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
     ))}
   </div> : null;
   const heading = address && !loading && !error && selected
-    ? <SetupHeader request={selected} status={activationStatus} headingRef={headingRef} actions={reviewOnly ? undefined : <SetupPrimaryActions request={selected} disabled={cancelling} />} />
+    ? <SetupHeader request={selected} status={activationStatus} headingRef={headingRef} />
     : <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold tracking-[-0.3px] focus:outline-none max-[767px]:text-base">My workspaces</h1>;
   const workspaceLoading = <div className="mt-5"><div className="mb-5">{navigation}</div><WorkspaceCardSkeleton label={reconnecting ? "Connecting your wallet" : "Loading workspace"} /></div>;
   return (
@@ -111,16 +118,16 @@ export function SetupsPage({ onCancellationBusyChange, onCreateSetup }: {
               <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Inbox size={23} aria-hidden="true" /></span>
               <h2 className="mt-4 text-lg font-semibold text-(--text)">{requestedId ? "Workspace not found" : "No workspaces yet"}</h2>
               <p className="mt-2 text-sm text-(--muted)">{requestedId ? "Check the link or return to your workspaces." : "Create a workspace to get started with Spot or Perps."}</p>
-              {canCreateWorkspace() ? <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : requests.length > 0 ? (
+              {requestedId ? (
                 <Button asChild size="sm" className="mt-5 min-h-11 rounded-xl px-4 text-sm"><a href="/workspaces" onClick={navigateWithinApp}>My workspaces</a></Button>
-              ) : null}
+              ) : canCreateWorkspace() ? <Button type="button" size="sm" disabled={cancelling} onClick={onCreateSetup} className="mt-5 min-h-11 rounded-xl px-4 text-sm"><Plus size={16} aria-hidden="true" />Create workspace</Button> : null}
             </div>
           ) : (
             <div className="mt-7 max-sm:mt-6">
               {!reviewOnly && section !== "analytics" ? <div className="mb-5">{navigation}</div> : null}
               <section aria-label={`${selected.appName} details`} className="min-w-0">
                 {reviewOnly ? <RequestCard request={selected} /> : section === "analytics"
-                  ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} />
+                  ? <SetupAnalytics key={selected.id} request={selected} navigation={navigation} registration={perps.isError ? undefined : perps.data} checkingRegistration={selected.kind === "perps" && perps.eligible && (perps.isPending || recheckingRegistration)} />
                   : <SetupDetail key={selected.id} request={selected} active={activationStatus === "ready"} configurationPending={configPending} websiteApproval={websiteApproval} registration={perps.isError ? undefined : perps.data} showReviewNote={selected.kind === "spot" && selected.status === "pending" && !spot.ready && !spot.isError && selected.notification === "telegram"} cancelling={cancelling} onCancelBusyChange={onCancelBusyChange} />}
               </section>
             </div>

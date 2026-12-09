@@ -3,6 +3,7 @@ import type { Address, Hash } from "viem";
 import type { OnboardingDraft } from "./state/types";
 import { preparePerpsRequest } from "./perps-request";
 import { isRecord, TERMS_VERSION } from "./terms-policy";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function perpsSubmissionDetails(draft: OnboardingDraft, ownerWallet: Address) {
   return preparePerpsRequest({ appName: draft.displayName || draft.partnerName, affiliateId: draft.partnerName,
@@ -23,7 +24,7 @@ export async function submitPerps(
       body: JSON.stringify({ ...details, ...attempt, registration, ...(depositTxHash ? { depositTxHash } : {}) }),
     });
   } catch (cause) {
-    throw new Error(`Couldn’t confirm submission. ${cause instanceof Error ? cause.message : "Check your connection."}`);
+    throw new Error(userErrorMessage(cause, "Couldn’t confirm submission. Check your connection and try again."));
   }
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {

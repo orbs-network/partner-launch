@@ -2,11 +2,10 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } 
 import { useAccount } from "wagmi";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { HomePage } from "./HomePage";
-import { safeStorage } from "./state/storage";
 import { PageSkeleton } from "@/components/ContentSkeleton";
 import { OnboardingLayout } from "./components/OnboardingLayout";
 import { OnboardingWizard } from "./OnboardingWizard";
-import { useOnboardingStore } from "./store";
+import { selectPerpsDraftOwner, useOnboardingStore } from "./store";
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "./onboarding-steps";
 
 const SpotSetup = lazy(() => import("./spot/SpotSetup").then((module) => ({ default: module.SpotSetup })));
@@ -26,26 +25,12 @@ export function SetupRouter(props: {
   const { address, status } = useAccount();
   const [formVersion, setFormVersion] = useState(0);
   useLayoutEffect(() => {
-    if (spot || status !== "connected" || !address) return;
-    const key = "partner-portal-perps-draft-wallet";
-    const wallet = address.toLowerCase();
-    const previous = safeStorage.getItem(key);
-    safeStorage.setItem(key, wallet);
-    if (!previous || previous === wallet) return;
-    const draft = useOnboardingStore.getState();
-    const inPerps = draft.step !== WELCOME_STEP || draft.completed || new URLSearchParams(window.location.search).get("setup") === "perps";
-    // Recovery records include the payer and network. Retain their lookup scope across an account switch.
-    const recoveryScope = draft.perpsDepositScope;
-    draft.reset();
-    if (recoveryScope) draft.setPerpsDepositScope(recoveryScope);
-    if (inPerps) {
-      draft.setLaunchPath("creator");
-      draft.setStep(INTEGRATION_CHOICE_STEP);
-    }
+    if (status !== "connected" && status !== "disconnected") return;
+    if (!selectPerpsDraftOwner(status === "connected" ? address : undefined)) return;
     // Reset open dialogs, local validation, and navigation intents together with the draft.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFormVersion(version => version + 1);
-  }, [address, spot, status]);
+  }, [address, status]);
   useEffect(() => {
     const restore = (event: PopStateEvent) => { if (window.location.pathname !== "/workspaces" && !event.state?.portalWelcome) setSpot(spotSelected()); };
     window.addEventListener("popstate", restore);
@@ -72,7 +57,7 @@ export function SetupRouter(props: {
   );
   if (spot) return (
     <Suspense fallback={<OnboardingLayout headerActions={props.renderHeaderActions?.(props.externalBusy ?? false)} notice={props.notice} hideDisconnectedWallet><PageSkeleton label="Loading Spot setup" /></OnboardingLayout>}>
-      <SpotSetup key={formVersion} {...props} onExit={() => selectSpot(false)} onStartOver={returnToWelcome} />
+      <SpotSetup {...props} onExit={() => selectSpot(false)} onStartOver={returnToWelcome} />
     </Suspense>
   );
   return <PerpsEntry key={formVersion} {...props} onSpot={() => selectSpot(true)} />;

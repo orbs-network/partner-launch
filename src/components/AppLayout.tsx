@@ -35,7 +35,7 @@ export function AppLayout({ children, mainId = "main", headerActions, notice, hi
             window.history.pushState({ portalHome: true, portalWelcome: true }, "", "/");
             window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
           }
-        }} className="inline-flex shrink-0 rounded-md text-(--text) transition-colors hover:text-(--link)" aria-label="Orbs home">
+        }} className="inline-flex min-h-11 shrink-0 items-center rounded-md text-(--text) transition-colors hover:text-(--link) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)" aria-label="Orbs home">
           <span aria-hidden="true" className="inline-flex items-center gap-[0.6em] text-xl leading-none font-normal tracking-wider uppercase">
             <img src="/orbs/orbs-mark.svg" alt="" width={42} height={41} className="size-[1.4em] shrink-0" />
             <span>Orbs</span>

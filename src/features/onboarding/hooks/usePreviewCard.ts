@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPreviewCardBlob } from "../components/completion/preview-share";
 
-interface PreviewInput {
-  name: string;
-  brandColor: string;
-  logoDataUrl?: string;
-}
+type PreviewInput = Parameters<typeof createPreviewCardBlob>[0];
 
 type PreviewResult =
   | { status: "loading" }
@@ -18,12 +14,13 @@ interface RenderedPreview {
 }
 
 /** One locally rendered image is used for both the preview and its download. */
-export function usePreviewCard({ name, brandColor, logoDataUrl }: PreviewInput) {
-  const [request, setRequest] = useState<PreviewInput>({ name, brandColor, logoDataUrl });
+export function usePreviewCard(input: PreviewInput) {
+  const [request, setRequest] = useState<PreviewInput>(input);
   const [rendered, setRendered] = useState<RenderedPreview | null>(null);
-  const current = request.name === name && request.brandColor === brandColor && request.logoDataUrl === logoDataUrl;
+  const current = request.name === input.name && request.brandColor === input.brandColor && request.logoDataUrl === input.logoDataUrl
+    && request.product === input.product && request.live === input.live;
   // A fresh request also distinguishes A → B → A from an earlier revoked image.
-  if (!current) setRequest({ name, brandColor, logoDataUrl });
+  if (!current) setRequest(input);
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;

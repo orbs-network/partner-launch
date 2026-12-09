@@ -65,7 +65,7 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
         <ChevronDown size={18} aria-hidden="true" />
       </Button></DropdownMenu.Trigger>
       <DropdownMenu.Portal><DropdownMenu.Content align="end" sideOffset={8} collisionPadding={12} className={`z-50 w-80 max-w-[calc(100vw-24px)] origin-(--radix-dropdown-menu-content-transform-origin) outline-none ${mobileMotion ? "motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:duration-150 motion-safe:ease-[var(--ease-out)]" : ""}`} aria-label="Choose workspace">
-        <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={mobileOpen} search={search} onSelect={() => setMobileOpen(false)} menu />
+        <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={mobileOpen} search={search} onSelect={() => setMobileOpen(false)} onCreate={canCreateWorkspace() ? () => { setMobileOpen(false); onCreate(); } : undefined} menu />
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root> : null}</>
   );

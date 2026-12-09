@@ -27,8 +27,6 @@ export async function listAdminWorkspaces(database: Pool, page: number, search: 
 export async function getAdminWorkspace(database: Pool, id: string): Promise<AdminWorkspaceDetail | undefined> {
   const { rows } = await database.query<AdminWorkspaceDetail>(
     `SELECT ${directoryColumns}, delivered_at AS "deliveredAt", COALESCE((details->>'workspaceVersion')::integer, 0) AS version,
-       pending_change->>'id' AS "changeId", pending_change->>'kind' AS "changeKind",
-       ((pending_change->>'startedAt')::timestamptz < now()-interval '1 minute') AS "canResolveChange",
        notification_attempts AS "notificationAttempt",
        notification_state AS "notificationState",
        (notification_started_at < now() - interval '1 minute') AS "canReconcile", approved_at AS "approvedAt", approved_by AS "approvedBy",

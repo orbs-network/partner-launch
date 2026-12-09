@@ -11,14 +11,14 @@ import { useDepositProgress } from "../hooks/useDepositProgress";
 import { safeStorage } from "../state/storage";
 import { isSpotPaymentTimeout, isTemporarySpotPaymentError, requestSpotPayment, SpotPaymentError, type SpotPayment } from "./spot-payment-client";
 
-export const spotDepositLoadingMessage = "Deposit in progress…";
+export const spotDepositLoadingMessage = "Payment in progress…";
 
 function walletRejected(cause: unknown): boolean {
   return !!cause && typeof cause === "object" &&
     (("code" in cause && cause.code === 4001) || ("cause" in cause && walletRejected(cause.cause)));
 }
 
-export function useSpotDeploymentFee(partnerId: string, paymentId: string | undefined, enabled: boolean, onDepositStep: boolean) {
+export function useSpotDeploymentFee(partnerId: string, paymentId: string | undefined, enabled: boolean, onDepositStep: boolean, receiptToken?: string) {
   const config = useConfig();
   const { address } = useAccount();
   const mounted = useMountedRef();
@@ -35,7 +35,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
       queryKey: key, staleTime: 30_000, networkMode: "always",
       retry: (failures, error) => failures < 2 && isSpotPaymentTimeout(error),
       queryFn: async ({ signal }) => {
-        if (!address || !paymentId) throw new Error("Connect your deposit wallet and try again.");
+        if (!address || !paymentId) throw new Error("Connect your payment wallet and try again.");
         const locate = async (payment: SpotPayment) => {
           if (payment.state !== "pending" || payment.promptAvailable || !payment.tag || !payment.id) return payment;
           if (!payment.hash && await spotPromptClaim(promptKey + payment.id, "read")) return { ...payment, promptAvailable: true };
@@ -46,7 +46,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
         };
         // A broadcast transaction can be checked directly, including after a transient error.
         const cached = client.getQueryData<SpotPayment>(key);
-        const current = cached?.state === "pending" && cached.hash ? cached : await requestSpotPayment(address, partnerId, paymentId, "status", undefined, signal);
+        const current = cached?.state === "pending" && cached.hash ? cached : await requestSpotPayment(address, partnerId, paymentId, "status", { receiptToken }, signal);
         if (current.state !== "pending") {
           if (current.state === "unpaid") safeStorage.removeItem(storageKey);
           return current;
@@ -71,7 +71,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
         }
       },
     });
-  }, [address, client, legacyKey, partnerId, paymentId, promptKey, storageKey]);
+  }, [address, client, legacyKey, partnerId, paymentId, promptKey, receiptToken, storageKey]);
   const ready = enabled && !!address && !!paymentId && !!partnerId;
   useEffect(() => {
     if (ready && !onDepositStep) void client.prefetchQuery(options);
@@ -89,7 +89,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
   const key = options.queryKey;
   const canPrompt = status.data?.promptAvailable === true;
   async function request(action: "reserve" | "prompt" | "release", details?: { id?: string; promptId?: string }): Promise<SpotPayment> {
-    if (!address || !paymentId) throw new Error("Connect your deposit wallet and try again.");
+    if (!address || !paymentId) throw new Error("Connect your payment wallet and try again.");
     if (action !== "release") assertCurrent();
     try { return await requestSpotPayment(address, partnerId, paymentId, action, details); }
     catch (cause) {
@@ -100,7 +100,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
     }
   }
   function assertCurrent() {
-    if (!mounted.current || !address || getAccount(config).address !== address) throw new Error("Reconnect the wallet used for this deposit.");
+    if (!mounted.current || !address || getAccount(config).address !== address) throw new Error("Reconnect the wallet used for this payment.");
   }
   const transfer = useMutation({
     retry: false, networkMode: "always",
@@ -122,7 +122,7 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
       const id = reservation.id;
       if (!reservation.promptAvailable) return;
       if (reservation.recipient?.toLowerCase() !== quote.recipient.toLowerCase() || !reservation.tag)
-        throw new Error("The deposit details changed. Review them and try again.");
+        throw new Error("The payment details changed. Review them and try again.");
       assertCurrent();
       await checkSpotTransferBalance(config, address!);
       assertCurrent();
@@ -139,11 +139,11 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
       assertCurrent();
       if (getAccount(config).chainId !== FUNDING_CHAIN_ID || current.id !== id || !current.recipient ||
           current.recipient !== reservation.recipient || current.tag !== reservation.tag)
-        throw new Error("The deposit details changed. Review them and try again.");
+        throw new Error("The payment details changed. Review them and try again.");
       if (!await spotPromptClaim(claimKey, "consume", promptId)) return;
       try {
         assertCurrent();
-        if (getAccount(config).chainId !== FUNDING_CHAIN_ID) throw new Error("Switch to Arbitrum before depositing.");
+        if (getAccount(config).chainId !== FUNDING_CHAIN_ID) throw new Error("Switch to Arbitrum before paying the fee.");
       } catch (error) {
         await request("release", claim);
         throw error;
@@ -158,11 +158,11 @@ export function useSpotDeploymentFee(partnerId: string, paymentId: string | unde
         if (mounted.current) progress.setProgress(null);
         if (walletRejected(error)) {
           client.setQueryData(key, await request("release", claim));
-          throw new Error("Deposit cancelled. You can try again.");
+          throw new Error("Payment cancelled. You can try again.");
         }
         if (transferExceedsBalance(error)) {
           client.setQueryData(key, await request("release", claim));
-          throw new Error("The transfer failed because your Arbitrum USDC balance was too low. Check your balance and deposit again.");
+          throw new Error("The transfer failed because your Arbitrum USDC balance was too low. Check your balance and try paying again.");
         }
         if (error instanceof BaseError && error.walk(cause => cause instanceof ExecutionRevertedError ||
           cause instanceof InsufficientFundsError || cause instanceof TransactionRejectedRpcError)) {

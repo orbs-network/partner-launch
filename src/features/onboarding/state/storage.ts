@@ -4,7 +4,7 @@ const memoryStorage = new Map<string, string>();
 const failedWrites = new Set<string>();
 let readable = true;
 
-export const safeStorage: StateStorage = {
+export const safeStorage = {
   getItem(key) {
     try {
       const stored = globalThis.localStorage.getItem(key);
@@ -40,7 +40,25 @@ export const safeStorage: StateStorage = {
       failedWrites.add(key);
     }
   },
-};
+} satisfies StateStorage;
+
+export function moveStoredItemIfAbsent(from: string, to: string): boolean {
+  const value = safeStorage.getItem(from);
+  if (value === null || safeStorage.getItem(to) !== null) return false;
+  safeStorage.setItem(to, value);
+  if (failedWrites.has(to)) {
+    try {
+      if (globalThis.localStorage.getItem(from) !== null) {
+        // Quota prevented the copy. Keep the durable source as the only draft.
+        memoryStorage.delete(to);
+        failedWrites.delete(to);
+        return false;
+      }
+    } catch { /* When storage is unavailable, move the tab's in-memory draft. */ }
+  }
+  safeStorage.removeItem(from);
+  return true;
+}
 
 export function getStorageAvailable(): boolean {
   return readable && !failedWrites.size;

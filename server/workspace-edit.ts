@@ -1,4 +1,4 @@
-import { deliverWorkspaceEdit, stageWorkspaceChange, WorkspaceChangePending } from "./workspace-change.js";
+import { deliverWorkspaceEdit } from "./workspace-change.js";
 import { websiteCorsTask } from "./workspace-website-task.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
@@ -97,17 +97,12 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
       const task = websiteCorsTask(next.appUrl, row.details.integrationMode === "api" ? undefined : row.details.appUrl);
       if (task) text += `\n\n${task}`;
     }
-    const change = await stageWorkspaceChange(transaction, claim.requestId, claim.version, { kind: "edit", details: next, partnerId });
+    const updated = await deliverWorkspaceEdit(transaction, claim.requestId, next, text, partnerId);
     await transaction.query("COMMIT");
-    transaction.release();
-    transaction = undefined;
-    const db = database ?? requestDatabase();
-    const updated = await deliverWorkspaceEdit(db, claim.requestId, change, text);
     reply(200, { submitted: true, request: walletRequestSummary(updated) });
-  } catch (error) {
+  } catch {
     if (transaction) await transaction.query("ROLLBACK").catch(() => {});
-    reply(error instanceof WorkspaceChangePending ? 409 : 503, { error: error instanceof WorkspaceChangePending ? error.message :
-      "Couldn’t confirm the workspace change. Refresh the workspace and ask the team to check delivery if it remains pending." });
+    reply(503, { error: "Couldn’t confirm the workspace update. Refresh and check its details before retrying." });
   }
   finally { transaction?.release(); }
 }

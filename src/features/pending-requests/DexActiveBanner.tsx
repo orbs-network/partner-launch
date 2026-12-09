@@ -27,5 +27,5 @@ export function DexActiveBanner({ dismissalKey }: { dismissalKey: string }) {
 }
 
 export function DexApprovalBanner({ dismissalKey }: { dismissalKey: string }) {
-  return <DismissibleBanner dismissalKey={dismissalKey} message="DEX ID approved" dismissLabel="Dismiss DEX ID approval banner" />;
+  return <DismissibleBanner dismissalKey={dismissalKey} message="Dex ID approved" dismissLabel="Dismiss Dex ID approval banner" />;
 }

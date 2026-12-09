@@ -2,6 +2,7 @@ import { withTimeout } from "../../lib/abort-signal.js";
 import { useQuery } from "@tanstack/react-query";
 import { validateDexName } from "../onboarding/dex-identity";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
+import type { WorkspaceStatus } from "./WorkspaceStatusBadge";
 import type { SpotRequest } from "./request-record";
 
 export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "status"> | undefined, enabled = true) {
@@ -21,5 +22,9 @@ export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "part
     retry: 1,
     staleTime: 20_000,
   });
-  return { ...query, eligible, ready: eligible && request?.status === "approved" && !!query.data?.includes(request!.partnerId ?? generateSpotAppId(request!.appName)) };
+  const approved = request?.status === "approved";
+  const ready = eligible && approved && !!query.data?.includes(request.partnerId ?? generateSpotAppId(request.appName));
+  const workspaceStatus: WorkspaceStatus = eligible && query.isError ? "error"
+    : eligible && !query.data ? "checking" : ready ? "ready" : approved ? "approved" : "pending";
+  return { ...query, eligible, ready, workspaceStatus };
 }

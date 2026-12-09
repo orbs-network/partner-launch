@@ -17,8 +17,9 @@ export async function claimSpotFee(db: PoolClient, record: NewSetupRequest, veri
     WHERE id=$1 AND owner_wallet=$2 AND partner_id=$3 AND verified_at IS NOT NULL
     AND (request_id IS NULL OR request_id=$1) RETURNING *`,
     [record.id, record.ownerWallet?.toLowerCase(), record.partnerId.toLowerCase()]);
-  if (!claimed.rowCount) throw new PaymentRequired("Verify the Spot deployment fee for this Partner ID before submitting.");
+  if (!claimed.rowCount) throw new PaymentRequired("Verify the Spot deployment fee for this Dex ID before submitting.");
   const row = claimed.rows[0];
   if (!row.tx_hash || (await verify(row.tx_hash, row)).state !== "confirmed")
     throw new PaymentRequired("The payment is awaiting canonical chain confirmation. Check the transaction before submitting again.");
+  return row;
 }

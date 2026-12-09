@@ -4,7 +4,7 @@ import { ArrowLeftRight, ArrowRight } from "lucide-react";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
 import { useAccount } from "wagmi";
 import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
-import { openWorkspaces } from "@/features/pending-requests/workspace-location";
+import { openExistingWorkspace } from "@/features/pending-requests/workspace-location";
 import { PerpsLaunchChoice } from "../components/PerpsLaunchChoice";
 import { openPendingProductLaunch } from "../pending-product-launch";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,8 @@ export function WelcomeStep({ onCreator, onSpot }: {
   if (!visible) return null;
   function launch(product: "perps" | "spot") {
     if (checking || error) { openPendingProductLaunch(product); return; }
-    if (workspaceFor(product)) { openWorkspaces(); return; }
+    const existing = workspaceFor(product);
+    if (existing) { openExistingWorkspace(existing); return; }
     if (product === "perps") onCreator();
     else onSpot?.();
   }

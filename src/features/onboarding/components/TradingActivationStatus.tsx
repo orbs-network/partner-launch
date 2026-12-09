@@ -11,12 +11,12 @@ import { ActivationStatusCard } from "./ActivationStatusCard";
 function activationDescription(status: PartnerActivationStatus | undefined, api: boolean, website?: string) {
   switch (status) {
     case "active": return null;
-    case "access-unavailable": return "Your DEX ID is registered. Trading availability could not be checked.";
+    case "access-unavailable": return "Your Dex ID is registered. Trading availability could not be checked.";
     case "pending": return WORKSPACE_REVIEW_MESSAGE;
     case "registered":
-      if (api) return "Your DEX ID is registered. Waiting for the selected network to become available.";
-      return website ? "Your DEX ID is registered. Waiting for the Perps server to allow your website origin."
-        : "Your DEX ID is registered. Add your website URL in My workspaces to enable trading.";
+      if (api) return "Your Dex ID is registered. Waiting for the selected network to become available.";
+      return website ? "Your Dex ID is registered. Waiting for the Perps server to allow your website origin."
+        : "Your Dex ID is registered. Add your website URL in My workspaces to enable trading.";
     default: return "Trading availability has yet to be confirmed for this workspace.";
   }
 }
@@ -39,7 +39,7 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, integration
   const pending = activation !== "active" || status.isError;
   const unavailable = status.isError || activation === "access-unavailable";
   const registrationPending = activation === "pending";
-  const label = unavailable ? "Activation status unavailable" : activation === "active" ? "Active" : registrationPending ? "DEX ID registration pending" : "Trading activation pending";
+  const label = unavailable ? "Activation status unavailable" : activation === "active" ? "Active" : registrationPending ? "Dex ID registration pending" : "Trading activation pending";
   const StatusIcon = unavailable ? CircleAlert : activation === "active" ? CircleCheck : LoaderCircle;
 
   return (

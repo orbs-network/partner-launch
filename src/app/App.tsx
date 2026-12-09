@@ -16,8 +16,6 @@ import type { DemoLogin } from "../features/login/hooks/useDemoLogin";
 import { useLoginConnection } from "../features/login/hooks/useLoginConnection";
 import { toast } from "sonner";
 import { getPendingDeposit, useOnboardingStore } from "../features/onboarding/store";
-import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
-import { clearSpotDraft, readSpotDraft, rememberSpotAttempt } from "../features/onboarding/spot/spot-draft-storage";
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
 import { PendingProductLaunch } from "../features/onboarding/components/PendingProductLaunch";
 import { pendingLaunchProduct } from "../features/onboarding/pending-product-launch";
@@ -42,7 +40,6 @@ function PortalApp() {
   useExistingAffiliate();
   const [view, setView] = useState<"setup" | "manage">("setup");
   const [requestCancellationBusy, setRequestCancellationBusy] = useState(false);
-  const [setupInstance, setSetupInstance] = useState(0);
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
   const setupsView = usePathLocation() === "/workspaces";
   const auth = useDemoLogin(() => { if (window.location.pathname !== "/workspaces") setView("manage"); });
@@ -52,17 +49,9 @@ function PortalApp() {
       toast.error("Wait for the pending deposit to finish before starting a new workspace.");
       return;
     }
-    if (SPOT_ONBOARDING_ENABLED) {
-      const wallet = auth.address?.toLowerCase();
-      const draft = readSpotDraft({ wallet, fresh: false });
-      if (draft.step === "deposit") rememberSpotAttempt(wallet, draft);
-      clearSpotDraft(wallet);
-    }
-    useOnboardingStore.getState().reset();
-    setShowHome(false);
-    setSetupInstance(current => current + 1);
     setView("setup");
-    window.history.pushState({ portalHome: true }, "", "/");
+    setShowHome(true);
+    window.history.pushState({ portalHome: true, portalWelcome: true }, "", "/");
     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   };
   useEffect(() => {
@@ -107,14 +96,13 @@ function PortalApp() {
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
   const headerTrigger = (disabled: boolean) => <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={disabled || requestCancellationBusy || auth.busy || auth.walletConnecting} />;
-  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} setupInstance={setupInstance} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openWorkspaces} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
+  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openWorkspaces} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 
-function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {
+function PortalContent({ auth, view, setView, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {
   auth: DemoLogin;
   view: "setup" | "manage";
   setView: (view: "setup" | "manage") => void;
-  setupInstance: number;
   showHome: boolean;
   onChooseProduct: (product: "spot" | "perps") => void;
   onPendingRequests: (id: string, product: "perps" | "spot") => void;
@@ -150,7 +138,7 @@ function PortalContent({ auth, view, setView, setupInstance, showHome, onChooseP
         <PageSkeleton label={auth.walletConnecting ? "Connecting your wallet" : "Restoring your session"} />
       </AppLayout>
     ) : view === "setup" ? (
-    <SetupRouter key={setupInstance} onStartPerps={() => onChooseProduct("perps")} renderHeaderActions={header} notice={notice} externalBusy={walletBusy} onPendingRequests={onPendingRequests} />
+    <SetupRouter onStartPerps={() => onChooseProduct("perps")} renderHeaderActions={header} notice={notice} externalBusy={walletBusy} onPendingRequests={onPendingRequests} />
   ) : (
     <AppLayout headerActions={header()} notice={notice}>
       {auth.isLoggedIn && auth.session ? (

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LaunchStepSkeleton } from "./LaunchStepSkeleton";
 import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
-import { openWorkspaces } from "@/features/pending-requests/workspace-location";
+import { openExistingWorkspace } from "@/features/pending-requests/workspace-location";
 import { INTEGRATION_CHOICE_STEP, onboardingSteps } from "../onboarding-steps";
 import { pendingLaunchProduct, type LaunchProduct } from "../pending-product-launch";
 import { spotSteps } from "../spot/spot-setup";
@@ -20,7 +20,7 @@ export function PendingProductLaunch({ product, onChoose }: {
   const workspace = workspaceFor(product);
   useEffect(() => {
     if (checking || error || pendingLaunchProduct() !== product) return;
-    if (workspace) openWorkspaces();
+    if (workspace) openExistingWorkspace(workspace);
     else onChoose(product);
   }, [checking, error, product, workspace, onChoose]);
   const step = product === "spot" ? spotSteps[0] : onboardingSteps[INTEGRATION_CHOICE_STEP];

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
 import { isReviewOnlyPerps, type PendingRequest } from "./request-record";
 
@@ -7,6 +8,12 @@ export function openWorkspaces(id?: string, product?: "perps" | "spot") {
   const mode = window.history.state?.portalLaunch ? "replaceState" : "pushState";
   window.history[mode](window.location.pathname === "/workspaces" ? window.history.state : { portalFromSetup: true }, "", href);
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Each wallet has one workspace per product: launching that product again opens it and says why. */
+export function openExistingWorkspace(request: PendingRequest) {
+  toast.info(`This wallet already has a ${request.kind === "spot" ? "Spot" : "Perps"} workspace.`, { id: "existing-product-workspace", description: request.appName });
+  openWorkspaces(workspacePartnerId(request), request.kind);
 }
 
 export function workspacePartnerId(request: PendingRequest): string {

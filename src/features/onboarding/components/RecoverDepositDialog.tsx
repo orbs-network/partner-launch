@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readDepositStatus } from "../perps-deposit-status";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function RecoverDepositDialog({ chainId, payer, disabled, onRecover }: {
   chainId: number; payer: Address; disabled: boolean; onRecover: (hash: Hash) => void;
@@ -37,7 +38,7 @@ export function RecoverDepositDialog({ chainId, payer, disabled, onRecover }: {
       }}>
         <Label htmlFor="recovery-hash">Deposit transaction hash</Label>
         <Input id="recovery-hash" value={input} onChange={event => setInput(event.target.value.trim())} />
-        {lookup.isError && <p role="alert">{lookup.error.message}</p>}
+        {lookup.isError && <p role="alert">{userErrorMessage(lookup.error, "Couldn’t check this transaction. Try again.")}</p>}
         {lookup.data?.invalidHash && <p role="alert">This transaction does not match your deposit.</p>}
         {lookup.data?.pendingHash && <p role="status">Waiting for the transaction to confirm.</p>}
         <Button type="submit" disabled={!isHash(input) || lookup.isFetching}>Recover deposit</Button>

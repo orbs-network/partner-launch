@@ -9,6 +9,7 @@ import { createLoginMessage } from "../login-message";
 import { SESSION_KEY, clearLoginSession, hasLoginSession, readLoginSession, saveLoginSession, verifyLoginSession } from "../login-session";
 import type { LoginSession } from "../login-session";
 import { useLoginConnection } from "./useLoginConnection";
+import { userErrorMessage } from "@/lib/error-message";
 
 export const LOGIN_TOAST_ID = "login";
 
@@ -149,7 +150,7 @@ export function useDemoLogin(onSuccess: () => void) {
       const message = cause instanceof Error ? cause.message : "";
       setError(/reject|denied|cancelled|canceled/i.test(message)
         ? "You cancelled the login request. You can try again."
-        : message.split("\n")[0].slice(0, 180) || "We couldn’t log you in. Please try again.");
+        : userErrorMessage(cause, "We couldn’t log you in. Please try again."));
     } finally {
       if (generationRef.current === generation) {
         operationInFlightRef.current = false;

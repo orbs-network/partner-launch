@@ -51,12 +51,12 @@ export function isPartnerIdFormat(value: string): boolean {
 export function validatePartnerName(value: string): string | undefined {
   const name = value.trim();
   if (name.length < 3)
-    return "Use at least 3 characters for your partner ID.";
+    return "Use at least 3 characters for your Dex ID.";
   if (name.length > 40)
-    return "Keep your partner ID to 40 characters or fewer.";
+    return "Keep your Dex ID to 40 characters or fewer.";
   if (name !== value || !isPartnerIdFormat(name)) {
     return "Use lowercase letters, numbers, and single hyphens, with no spaces.";
   }
   if (reservedPartnerNames.has(name))
-    return "This partner ID is reserved. Choose another name.";
+    return "This Dex ID is reserved. Choose another name.";
 }

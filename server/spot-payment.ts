@@ -7,7 +7,8 @@ import { requestDatabase } from "./request-database.js";
 import { servingOrigin } from "./request-origin.js";
 import { fetchSpotConfigDexKeys } from "./spot-config-status.js";
 import { availableSpotAppId } from "./available-spot-app-id.js";
-import { originalSpotCandidate, findSpotDeposit, paidSpotDeposit, spotAttemptTag, type FeeRow } from "./spot-deposit-attempt.js";
+import { lookupSpotFee } from "./spot-fee-recovery.js";
+import { findSpotDeposit, paidSpotDeposit, spotAttemptTag, type FeeRow } from "./spot-deposit-attempt.js";
 import { partnerIdExists } from "./request-repository.js";
 import { allowAttempt } from "./setup-notification.js";
 import { authenticateWallet } from "./wallet-session.js";
@@ -30,13 +31,13 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
   if (req.headers["content-type"]?.split(";")[0].trim() !== "application/json") return res.status(415).end();
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) || Buffer.byteLength(JSON.stringify(req.body)) > 8192) return res.status(400).json({ error: "Invalid fee request." });
   const { action, address, proof, hash, id, partnerId, paymentId, tagged, promptId, cursor } = req.body ?? {};
-  if (!["status", "owner-lookup", "owner-status", "start", "reserve", "prompt", "check", "locate", "recover", "release"].includes(action) || typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
+  if (!["status", "lookup-fee", "owner-lookup", "owner-status", "start", "reserve", "prompt", "check", "locate", "recover", "release"].includes(action) || typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
     return res.status(400).json({ error: "Invalid fee request." });
-  if (cursor !== undefined && (typeof cursor !== "string" || !/^\d{1,20}(:\d{1,10})?$/.test(cursor))) return res.status(400).json({ error: "Invalid deposit search." });
+  if (cursor !== undefined && (typeof cursor !== "string" || !/^\d{1,20}(:\d{1,10})?$/.test(cursor))) return res.status(400).json({ error: "Invalid payment search." });
   if ((tagged === true || paymentId !== undefined) && (typeof paymentId !== "string" || !uuidV4.test(paymentId)))
     return res.status(400).json({ error: "Invalid payment attempt." });
-  if ((action === "reserve" || action === "prompt") && tagged !== true)
-    return res.status(400).json({ error: "A tagged deposit attempt is required." });
+  if ((action === "reserve" || action === "prompt" || action === "lookup-fee") && tagged !== true)
+    return res.status(400).json({ error: "A tagged payment attempt is required." });
   if ((action === "prompt" || promptId !== undefined) && (typeof promptId !== "string" || !uuidV4.test(promptId)))
     return res.status(400).json({ error: "Invalid wallet prompt." });
   if (!allowAttempt(req, "spot-payment", 30)) return res.status(429).json({ error: "Too many requests. Wait a minute before checking again." });
@@ -48,20 +49,19 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
     // Only the commitment goes on chain. The private draft nonce authorizes recovery.
     const tag = tagged === true ? spotAttemptTag(owner, partnerId, paymentId) : null;
     const db = dependencies?.database ?? requestDatabase();
-    if (action === "owner-lookup") {
-      const paid = await db.query<FeeRow>(`SELECT * FROM spot_deposits WHERE owner_wallet=$1
-        AND verified_at IS NOT NULL AND request_id IS NULL ORDER BY verified_at DESC`, [owner]);
-      for (const row of paid.rows) {
-        const requestedPartnerId = originalSpotCandidate(partnerId, row.requested_partner_id ?? row.partner_id);
-        const assignedPartnerId = requestedPartnerId && originalSpotCandidate(requestedPartnerId, row.partner_id);
-        if (!requestedPartnerId || !assignedPartnerId) continue;
-        return res.json({ ...paidSpotDeposit(row), requestedPartnerId, assignedPartnerId });
-      }
-      return res.json({ state: "unpaid" });
+    if (action === "lookup-fee" || action === "owner-lookup")
+      return await lookupSpotFee(db, res, address, partnerId, paymentId, origin, signedOwner, req.body.recovery);
+    if (action === "status" && req.body.receiptToken !== undefined) {
+      const { rows } = await db.query<FeeRow>(`SELECT * FROM spot_deposits
+        WHERE owner_wallet=$1 AND partner_id=$2 AND verified_at IS NOT NULL`, [owner, partnerId.toLowerCase()]);
+      const receipt = rows[0];
+      if (!receipt || req.body.receiptToken !== submissionToken(receipt.id))
+        return res.status(403).json({ error: "Couldn’t verify your recovered Spot fee. Check the original payment before paying again." });
+      return res.json(paidSpotDeposit(receipt));
     }
     const open = () => findSpotDeposit(db, partnerId, tag, owner, signedOwner);
     let row = (await open()).rows[0];
-    const idConflict = () => res.status(409).json({ code: "spot_app_id_taken", error: "A new Spot Partner ID is needed." });
+    const idConflict = () => res.status(409).json({ code: "spot_app_id_taken", error: "A new Spot Dex ID is needed." });
     function matchesAttempt(payment: FeeRow) {
       if (payment.owner_wallet !== owner) return false;
       if (action === "owner-status") return signedOwner && !payment.request_id;
@@ -114,7 +114,7 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
       const released = await db.query(`DELETE FROM spot_deposits WHERE id=$1 AND tx_hash IS NULL AND verified_at IS NULL
         AND (wallet_prompt_id=$2 OR ($2::uuid IS NULL AND wallet_prompt_id IS NULL)) RETURNING id`, [row.id, promptId ?? null]);
       if (released.rowCount) return res.json({ state: "unpaid", recipient: row.recipient });
-      return res.status(409).json({ error: "Payment changed. Check the deposit again." });
+      return res.status(409).json({ error: "Payment changed. Check the payment again." });
     }
 
     let candidate = hash ?? row.tx_hash;
@@ -142,15 +142,15 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
       }
       if (recovering && row.tx_hash && row.tx_hash.toLowerCase() !== normalized && result.state !== "confirmed") {
         if (result.state === "pending") return res.status(409).json({ code: "candidate_pending", error: "This transaction hasn’t confirmed yet. Check it again after confirmation." });
-        return res.status(422).json({ code: "invalid_candidate", error: "This transaction did not complete this deposit. Check the hash in your wallet activity." });
+        return res.status(422).json({ code: "invalid_candidate", error: "This transaction did not pay this fee. Check the hash in your wallet activity." });
       }
       if (result.state === "reverted") {
         await db.query("DELETE FROM spot_deposits WHERE id=$1 AND tx_hash=$2 AND verified_at IS NULL", [row.id, normalized]);
-        return res.status(422).json({ code: "reverted", error: "The transfer reverted. You can retry your deposit." });
+        return res.status(422).json({ code: "reverted", error: "The transfer reverted. You can retry your payment." });
       }
       if (result.state === "invalid") {
         await db.query("UPDATE spot_deposits SET tx_hash=NULL WHERE id=$1 AND tx_hash=$2 AND verified_at IS NULL", [row.id, normalized]);
-        return res.status(422).json({ code: "invalid_hash", error: "This transaction does not match your deposit." });
+        return res.status(422).json({ code: "invalid_hash", error: "This transaction does not match your payment." });
       }
       if (result.state === "confirmed") {
         const assignedId = row.partner_id ?? await (dependencies?.availableId ?? availableSpotAppId)(db, row.requested_partner_id!, dependencies?.registryKeys);

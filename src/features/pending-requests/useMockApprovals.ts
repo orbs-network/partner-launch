@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PendingRequest } from "./request-record";
 import { approveLocally, MOCK_APPROVALS_KEY, readMockApprovals, sameRequest, type MockApproval } from "./mock-approvals";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function useMockApprovals(requests: PendingRequest[]) {
   const [approvals, setApprovals] = useState<MockApproval[]>([]);
@@ -18,7 +19,7 @@ export function useMockApprovals(requests: PendingRequest[]) {
   const pending = requests.filter(request => request.status === "pending" && !approvals.some(item => sameRequest(item.request, request)));
   function approve(request: PendingRequest): boolean {
     try { setApprovals(approveLocally(request)); setError(null); return true; }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Couldn’t save the approval. Check browser storage and try again."); return false; }
+    catch (cause) { setError(userErrorMessage(cause, "Couldn’t save the approval. Check browser storage and try again.")); return false; }
   }
   return { approvals, pending, error, approve };
 }

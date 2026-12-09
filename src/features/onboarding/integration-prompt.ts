@@ -86,11 +86,11 @@ Use ${FRONTEND_REPO_URL}. Clone only into an absent or empty folder. Read the ch
 ${routing}
 ${frontendConfiguration}
 ${legacy ? "Verify the assigned lane against the deployed client before reporting trading readiness." : "Preserve the template’s referral checks. An unregistered DEX ID disables Enable Trading and a failed check offers retry. Opening orders require a fresh matching wallet link. Existing authenticated sessions retain cancellation and reduce-only exits."}
-Show the branded app running locally. Use the development proxy for read-only market data and treat the bundled chain registry as preview configuration. Verify the requested network and deployed-origin REST and WebSocket access separately before reporting trading readiness.
+Show the branded app running locally. Use the development proxy for read-only market data and treat the bundled chain registry as preview configuration. The stock registry contains only Arbitrum One. Report any requested network missing from the checkout and verify deployed-origin REST and WebSocket access before reporting trading readiness.
 
 ${branding}
 ${agentGuidance}
-Free hosting only. ${hostingGuidance} Use read-only checks without wallet signatures or transactions. Return me to the original Partner Portal tab (${portal}/).`;
+Free hosting only. ${hostingGuidance} Use read-only checks without wallet signatures or transactions. If my Perps workspace has no website URL after publication, direct me to add the verified HTTPS address in My workspaces. Return me to the original Partner Portal tab (${portal}/).`;
 }
 
 export const INTEGRATION_PROMPT = createIntegrationPrompt();

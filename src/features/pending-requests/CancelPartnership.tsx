@@ -14,6 +14,7 @@ import { spotCancelMessage } from "./spot-cancel-proof";
 import { removeCancelledSpotRequest } from "./store";
 import { useWalletRequests } from "./wallet-requests-context";
 import type { SpotRequest } from "./request-record";
+import { userErrorMessage } from "@/lib/error-message";
 
 export function CancelPartnership({ request, disabled, onBusyChange, onCancelled }: {
   request: SpotRequest;
@@ -70,7 +71,7 @@ export function CancelPartnership({ request, disabled, onBusyChange, onCancelled
       if (mounted.current) onCancelled();
       toast.success("Spot request cancelled", { id, description: `${request.appName} was removed from My workspaces.`, duration: 8000 });
     } catch (cause) {
-      const message = cause instanceof Error && cause.name === "Error" ? cause.message : "Connection interrupted. Refresh My workspaces to check whether the workspace was removed.";
+      const message = userErrorMessage(cause instanceof Error && cause.name === "Error" ? cause : undefined, "Connection interrupted. Refresh My workspaces to check whether the workspace was removed.");
       toast.error(message, { id, duration: 30000 });
     } finally {
       inFlight.current = false;

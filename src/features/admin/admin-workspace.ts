@@ -34,9 +34,6 @@ export interface AdminWorkspaceDetail extends AdminWorkspace {
   spotNetworks: { id: number; name: string }[] | null;
   deliveredAt: string | null;
   version: number;
-  changeId: string | null;
-  changeKind: "cancel" | "edit" | null;
-  canResolveChange: boolean;
   notificationState: "queued" | "sending" | "delivered" | null;
   canReconcile: boolean;
   notificationAttempt: number | null;

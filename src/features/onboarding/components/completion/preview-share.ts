@@ -1,17 +1,25 @@
 import { FONT_FAMILY } from "../../../../config/typography";
 import { DEFAULT_BRAND_COLOR, validateLogoDataUrl } from "../../dex-identity";
+import { drawAnnouncementArt } from "./announcement-art";
 
 export const DPERPS_PRODUCT_URL = "https://www.orbs.com/dperps/";
+export type ShareProduct = "spot" | "perps";
+export const shareBrands = {
+  spot: { label: "Spot trading", credit: "Powered by Orbs", url: "https://swap.orbs.network/" },
+  perps: { label: "Perpetuals", credit: "Built with dPERPS", url: DPERPS_PRODUCT_URL },
+};
 
 export function previewDisplayName(name: string): string {
   return Array.from(name.trim().replace(/\s+/gu, " ")).slice(0, 80).join("") || "my DEX";
 }
 
 /** Share only a public display name and the product page, never a setup payload. */
-export function createPreviewShareUrl(name: string): string {
+export function createPreviewShareUrl(name: string, product: ShareProduct = "perps", live = false): string {
+  const brand = shareBrands[product];
   const url = new URL("https://x.com/intent/tweet");
-  url.searchParams.set("text", `I’m preparing ${previewDisplayName(name)} with dPERPS. Coming soon.`);
-  url.searchParams.set("url", DPERPS_PRODUCT_URL);
+  const displayName = previewDisplayName(name);
+  url.searchParams.set("text", `${live ? `${displayName} is live` : `Introducing ${displayName}`}. ${brand.credit}.`);
+  url.searchParams.set("url", brand.url);
   return url.href;
 }
 
@@ -44,91 +52,76 @@ async function loadLocalLogo(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Render a local coming-soon image. No external images, uploads or account data. */
-export async function createPreviewCardBlob({ name, brandColor, logoDataUrl }: {
+/** Render the public announcement locally, using only the name and branding. */
+export async function createPreviewCardBlob({ name, brandColor, logoDataUrl, product = "perps", live = false }: {
   name: string;
   brandColor: string;
   logoDataUrl?: string;
+  product?: ShareProduct;
+  live?: boolean;
 }): Promise<Blob> {
-  const logo = logoDataUrl ? await loadLocalLogo(logoDataUrl) : undefined;
-  await document.fonts.ready;
+  const displayName = previewDisplayName(name);
+  const mark = new Image();
+  mark.src = product === "spot" ? "/orbs/orbs-mark.svg" : "/dperps-icon.svg";
+  const [logo, productMark] = await Promise.all([
+    logoDataUrl ? loadLocalLogo(logoDataUrl) : undefined,
+    mark.decode().then(() => mark, () => undefined),
+    document.fonts.load(`700 90px ${FONT_FAMILY}`, displayName),
+    document.fonts.load(`500 26px ${FONT_FAMILY}`, displayName + shareBrands[product].credit),
+  ]);
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
   canvas.height = 630;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image downloads aren’t available in this browser.");
   const color = previewBrandColor(brandColor);
-  const displayName = previewDisplayName(name);
-  const rounded = (x: number, y: number, width: number, height: number, radius: number, fill: string) => {
-    context.fillStyle = fill;
-    context.beginPath();
-    context.roundRect(x, y, width, height, radius);
-    context.fill();
-  };
-  const background = context.createLinearGradient(0, 0, 1200, 630);
-  background.addColorStop(0, "#08111f");
-  background.addColorStop(1, "#101d35");
-  context.fillStyle = background;
-  context.fillRect(0, 0, 1200, 630);
-  rounded(72, 72, 64, 64, 18, "#f1f5fd");
-  context.textBaseline = "top";
+  drawAnnouncementArt(context, color);
+  const left = 66;
+  context.textBaseline = "middle";
+  context.beginPath();
+  context.roundRect(left, 54, 52, 52, 15);
+  context.fillStyle = logo ? "#f9faff" : "#232943";
+  context.fill();
   if (logo) {
-    const scale = Math.min(48 / logo.naturalWidth, 48 / logo.naturalHeight);
+    const scale = Math.min(40 / logo.naturalWidth, 40 / logo.naturalHeight);
     const width = logo.naturalWidth * scale;
     const height = logo.naturalHeight * scale;
-    context.drawImage(logo, 104 - width / 2, 104 - height / 2, width, height);
+    context.drawImage(logo, left + 26 - width / 2, 80 - height / 2, width, height);
   } else {
-    context.font = `700 34px ${FONT_FAMILY}`;
-    context.fillStyle = "#13213b";
+    context.font = `700 29px ${FONT_FAMILY}`;
+    context.fillStyle = "#e5e6ff";
     context.textAlign = "center";
-    context.fillText(Array.from(displayName)[0].toUpperCase(), 104, 84);
+    context.fillText(Array.from(displayName)[0].toUpperCase(), left + 26, 81);
   }
-  rounded(935, 83, 193, 42, 21, "#1b2942");
-  context.fillStyle = color;
-  context.beginPath();
-  context.arc(958, 104, 4, 0, Math.PI * 2);
-  context.fill();
-  context.font = `500 18px ${FONT_FAMILY}`;
-  context.textAlign = "center";
-  context.fillStyle = "#dce5f7";
-  context.fillText("Coming soon", 1041, 92);
-
-  // A single directional mark is decorative, not a market chart or performance claim.
-  const arrow = context.createLinearGradient(884, 454, 1082, 254);
-  arrow.addColorStop(0, "#22314b");
-  arrow.addColorStop(1, "#4b5e83");
-  context.strokeStyle = arrow;
-  context.lineWidth = 30;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  context.beginPath();
-  context.moveTo(882, 452);
-  context.lineTo(1082, 252);
-  context.moveTo(938, 252);
-  context.lineTo(1082, 252);
-  context.lineTo(1082, 396);
-  context.stroke();
-
-  rounded(72, 177, 40, 4, 2, color);
   context.textAlign = "left";
-  context.font = `500 18px ${FONT_FAMILY}`;
-  context.fillStyle = "#9eacc5";
-  context.fillText("PREPARING MY DEX", 72, 207);
-  let size = 86;
+  context.font = `500 26px ${FONT_FAMILY}`;
+  context.fillStyle = "#e1e6f6";
+  context.fillText(shareBrands[product].label, left + 70, 81);
+
+  // Fit the entire name in the left column, including an unbroken 80-character name.
+  let size = 96;
   let lines: string[];
-  while (true) {
+  do {
     context.font = `700 ${size}px ${FONT_FAMILY}`;
-    lines = wrapText(context, displayName, 744);
-    if ((lines.length <= 3 && lines.length * size * 1.08 <= 222) || size <= 24) break;
+    lines = wrapText(context, displayName, 656);
+    if (lines.length * size * 1.06 <= 231) break;
     size -= 2;
-  }
-  context.fillStyle = "#f5f7fd";
-  lines.forEach((line, index) => context.fillText(line, 72, 249 + index * size * 1.08));
-  context.fillStyle = "#2a3952";
-  context.fillRect(72, 523, 1056, 1);
-  context.font = `500 20px ${FONT_FAMILY}`;
-  context.fillStyle = "#aebbd2";
-  context.fillText("Built with dPERPS", 72, 552);
+  } while (size >= 24);
+  const lineHeight = size * 1.06;
+  const nameTop = 316 - (lines.length * lineHeight) / 2;
+  context.font = `500 27px ${FONT_FAMILY}`;
+  context.fillStyle = live ? "#9af1d3" : "#b1bdf4";
+  context.fillText(live ? "Now live" : "Introducing", left + 2, nameTop - 29);
+  context.font = `700 ${size}px ${FONT_FAMILY}`;
+  context.fillStyle = "#f7f8ff";
+  lines.forEach((line, index) => context.fillText(line, left, nameTop + (index + 0.5) * lineHeight));
+
+  context.fillStyle = "#353a54";
+  context.fillRect(left, 522, 1068, 1);
+  context.fillStyle = "#ced5ec";
+  context.font = `500 24px ${FONT_FAMILY}`;
+  if (productMark) context.drawImage(productMark, left, 548, 34, 34);
+  context.fillText(shareBrands[product].credit, productMark ? left + 47 : left, 565);
   return new Promise((resolve, reject) => canvas.toBlob(
     (blob) => blob ? resolve(blob) : reject(new Error("We couldn’t create your image. Please try again.")),
     "image/png",
