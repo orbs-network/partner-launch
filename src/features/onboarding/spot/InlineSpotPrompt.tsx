@@ -1,13 +1,18 @@
+import { PromptDocsLink } from "../components/integration/PromptDocsLink";
 import { SPOT_DOCS_URL } from "@/config/links";
 import { InlinePromptCard } from "../components/integration/InlinePromptCard";
 import { usePromptClipboard } from "../hooks/usePromptClipboard";
-import { createSpotIntegrationPrompt, type SpotIntegrationDetails } from "./spot-integration-prompt";
+import { createSpotIntegrationPrompt, spotPromptSummary, type SpotIntegrationDetails } from "./spot-integration-prompt";
 
 export function InlineSpotPrompt({ setup, disabled = false, compact = false }: { setup: SpotIntegrationDetails; disabled?: boolean; compact?: boolean }) {
   const prompt = createSpotIntegrationPrompt(setup);
   const { copyPrompt } = usePromptClipboard(prompt, "Prompt copied", "spot-integration-prompt-copy");
   const isApp = setup.integrationMode === "ui";
-  return <InlinePromptCard buildStep={compact && isApp} compact={compact && !isApp} eyebrow={isApp ? "Ready-made UI" : "Existing DEX"} title={isApp ? "Build your DEX" : "Add Spot to your DEX"} prompt={prompt} onCopy={copyPrompt} instructionsLabel={isApp ? "Full launch instructions" : "Full integration prompt"} docsUrl={isApp ? undefined : SPOT_DOCS_URL} disabled={disabled}
-    description={isApp ? "Paste this prompt into your AI coding agent to customize and publish your DEX. Publishing gives you the public URL traders can use to visit it." : "Integrate Spot trading into your existing DEX using your personalized setup instructions and an AI coding agent or developer."}
-    helper={isApp ? "No coding required" : "Copy these instructions for your developer or a coding agent, such as Codex or Claude, with folder access on your computer."} />;
+  return <div className="grid gap-4">
+    {!compact && <h2 className="text-xl font-semibold">{isApp ? "Build and publish your DEX" : "Add Spot to your DEX"}</h2>}
+    {isApp && <p className="text-sm leading-relaxed text-(--secondary-text)">Create your branded Spot trading platform with an AI coding agent.</p>}
+    <InlinePromptCard integration={!isApp} summary={spotPromptSummary(setup)} prompt={prompt} onCopy={copyPrompt} disabled={disabled}>
+      {!isApp && <PromptDocsLink href={SPOT_DOCS_URL}>Spot integration docs</PromptDocsLink>}
+    </InlinePromptCard>
+  </div>;
 }

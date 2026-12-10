@@ -8,7 +8,7 @@ export async function deliverWorkspaceEdit(db: PoolClient, id: string, details: 
     partner_id=CASE WHEN product='spot' THEN COALESCE(partner_id,$3) ELSE partner_id END
     WHERE id=$1 RETURNING id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id,
     dex_registration_proof->'message'->>'timestamp' AS signed_at`, [id, JSON.stringify(details), partnerId ?? null]);
-  if (!result.rowCount) throw new Error("Workspace unavailable.");
+  if (!result.rowCount) throw new Error("Setup unavailable.");
   await sendWorkspaceUpdate(text, id);
   return result.rows[0];
 }

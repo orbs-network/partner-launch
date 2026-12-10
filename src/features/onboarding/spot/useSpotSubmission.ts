@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import type { SpotFeeQuote } from "./spot-fee-quote";
 import { mockMode } from "@/features/onboarding/mock/mode";
 import { signMockAction } from "../mock/sign-action";
@@ -55,7 +56,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
         assertCurrent();
         return { ...details, partnerId: spotDraftPartnerId(draft) };
       }
-      if (!payment) throw new Error("Complete the deployment fee before creating your workspace.");
+      if (!payment) throw new Error("Complete the deployment fee before submitting your setup.");
       const message = spotWorkspaceMessage(details, { payer: ownerWallet, partnerId: spotDraftPartnerId(draft),
         requestId: payment.id, hash: payment.hash, origin: window.location.origin, issuedAt });
       setPhase("signing");
@@ -63,7 +64,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
         walletAddress: ownerWallet, partnerId: spotDraftPartnerId(draft) }, () => signMessage(config, { account: ownerWallet, message }));
       assertCurrent();
       setPhase("sending");
-      toast.loading("Submitting your Spot workspace…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
+      toast.loading("Submitting your Spot setup…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
       return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), chainId: FUNDING_CHAIN_ID, walletAddress: ownerWallet, transactionHash: payment.hash },
         () => submitSpot(draft, ownerWallet, { requestId: payment.id, paymentHash: payment.hash, paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature }), result => result.transport === "telegram");
     },
@@ -100,7 +101,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
     dismissSaveError();
     const ownerWallet = account.address;
     const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}:${payment?.id ?? draft.paymentId}`;
-    const attempt = { id: toast.loading("Sign to create your Spot workspace…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
+    const attempt = { id: toast.loading("Sign to submit your Spot setup…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
     submissionToast.current = attempt;
     try {
       // A storage-only retry in this mounted form must not send the message again.
@@ -113,16 +114,16 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       delivered.current = { scope, snapshot };
       const live = getAccount(config);
       if (!live.isConnected || live.address?.toLowerCase() !== ownerWallet.toLowerCase()) {
-        throw new Error("Your Spot workspace was submitted. Reconnect the wallet you used to view its confirmation.");
+        throw new Error("Your Spot setup was submitted. Reconnect the wallet you used to view its confirmation.");
       }
       setSaved(snapshot);
-      if (window.location.pathname !== "/workspaces") {
+      if (window.location.pathname !== SETUPS_PATH) {
         const url = new URL(window.location.href);
         url.searchParams.delete("setup");
         window.history.replaceState(window.history.state, "", url);
       }
       attempt.succeeded = true;
-      toast.success("Spot workspace submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
+      toast.success("Spot setup submitted", { id: attempt.id, duration: 4000, dismissible: true, closeButton: true });
     } catch (cause) {
       if (mounted.current) toast.error(userErrorMessage(cause, "We couldn’t submit your Spot setup. Please try again."),
         { id: attempt.id, duration: 6000, dismissible: true, closeButton: true });

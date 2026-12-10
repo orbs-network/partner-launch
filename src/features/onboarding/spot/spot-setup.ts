@@ -14,9 +14,9 @@ export const spotSteps = [
   { id: "integration", name: "Integration", title: "How would you like to add spot trading?", intro: "Choose a ready-made trading interface or add Spot to your existing DEX." },
   { id: "app", ...dexNameStepCopy },
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Your share of trading fees will be sent to your connected wallet." },
-  { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
-  { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Finish setup", title: "Create your workspace", intro: "" },
+  { id: "build", name: "Build your DEX", title: "Build and publish your DEX", intro: "" },
+  { id: "review", name: "Review", title: "Review your Spot setup", intro: "Check your details and accept the policy before continuing." },
+  { id: "deposit", name: "Finish setup", title: "Submit your setup", intro: "" },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 

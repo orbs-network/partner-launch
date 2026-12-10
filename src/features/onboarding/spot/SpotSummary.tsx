@@ -8,15 +8,16 @@ import type { SpotEditableField, SpotSetupSnapshot } from "./spot-setup";
 
 type Props = Pick<SpotSetupSnapshot, "appName" | "contact" | "dexUrl" | "feesWallet" | "tradingFeeTenthsBps"> & {
   dexId?: string;
+  dexIdLabel?: string;
   renderEdit?: (field: SpotEditableField) => ReactNode;
 };
 
-export function SpotSummary({ dexId, appName, contact, dexUrl, feesWallet, tradingFeeTenthsBps, renderEdit }: Props) {
-  return <section className={cn("rounded-[20px] border border-(--edge) bg-(--control-bg) px-5 max-[720px]:px-4", renderEdit && "[&_[data-summary-row]]:py-1.5")} aria-label={renderEdit ? "Setup review" : "Saved workspace details"}>
+export function SpotSummary({ dexId, dexIdLabel = "Dex ID", appName, contact, dexUrl, feesWallet, tradingFeeTenthsBps, renderEdit }: Props) {
+  return <section className={cn("rounded-[20px] border border-(--edge) bg-(--control-bg) px-5 max-[720px]:px-4", renderEdit && "[&_[data-summary-row]]:py-1.5")} aria-label={renderEdit ? "Setup review" : "Saved setup details"}>
     <SetupSummaryRow label="DEX name" edit={renderEdit?.("appName")}>
       <strong className="text-lg leading-snug font-semibold text-(--text)">{appName}</strong>
     </SetupSummaryRow>
-    {dexId && <SetupSummaryRow label="Dex ID"><span translate="no">{dexId}</span></SetupSummaryRow>}
+    {dexId && <SetupSummaryRow label={dexIdLabel}><span translate="no">{dexId}</span></SetupSummaryRow>}
     {renderEdit && <SetupSummaryRow label="Networks" edit={<SpotNetworksDialog label="View networks" compact />}>All supported networks</SetupSummaryRow>}
     <SetupSummaryRow label="Platform fee" edit={renderEdit?.("tradingFeePercent")}>
       <strong className="text-lg leading-tight font-semibold text-(--link) tabular-nums">{formatSpotFeePercent(tradingFeeTenthsBps)}%</strong>

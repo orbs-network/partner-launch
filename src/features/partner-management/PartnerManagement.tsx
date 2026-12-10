@@ -23,7 +23,7 @@ export function PartnerManagement({ address, savedSetups, workspace, onDirtyChan
   }, []);
   return (
     <main id="main" className="mx-auto mt-9 mb-[46px] w-[min(1040px,calc(100%_-_48px))] flex-1 max-[720px]:mt-5 max-[720px]:w-[calc(100%_-_24px)]">
-      <h1 ref={headingRef} tabIndex={-1} className="sr-only">Workspace</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="sr-only">Setup</h1>
       {savedSetups}
       <form
         ref={formRef}

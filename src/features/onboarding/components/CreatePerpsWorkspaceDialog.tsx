@@ -11,9 +11,9 @@ function describePhase(phase: SubmissionPhase) {
     case "sending":
       return { heading: "Submitting your request", description: "Sending your request to the Orbs team for review.", status: "Submitting…" };
     case "connecting":
-      return { heading: "Connect your wallet", description: "Connect the wallet that funded this workspace.", status: "Connecting…" };
+      return { heading: "Connect your wallet", description: "Connect the wallet that funded this setup.", status: "Connecting…" };
     case "checking":
-      return { heading: "Checking workspace details", description: "", status: "Checking…", checkingLabel: "Checking workspace details" };
+      return { heading: "Checking setup details", description: "", status: "Checking…", checkingLabel: "Checking setup details" };
   }
 }
 
@@ -26,8 +26,8 @@ export function CreatePerpsWorkspaceDialog({ phase, open, onClose, returnFocusRe
   const details = phase && describePhase(phase);
   return <WalletProgressDialog returnFocusRef={returnFocusRef} onClose={onClose} progress={open && details ? {
     ...details,
-    title: "Create workspace",
-    listLabel: "Workspace submission steps",
+    title: "Submit setup",
+    listLabel: "Setup submission steps",
     rows: [{ label: "Create and submit Dex ID", state: "active", status: details.status }],
   } : null} />;
 }

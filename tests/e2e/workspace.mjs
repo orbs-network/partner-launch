@@ -14,12 +14,12 @@ export async function checkWorkspace(page, wallet, row, readyMade) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(address => window.selectTestAccount(address), wallet.alternate);
   await page.goto(ownerUrl);
-  await expect(page.getByRole("heading", { name: "Workspace not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Setup not found" })).toBeVisible();
   await expect(workspaceHeading).toHaveCount(0);
-  await page.getByRole("main").getByRole("link", { name: "My workspaces", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "My setups", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No setups yet" })).toBeVisible();
   await page.evaluate(address => window.selectTestAccount(address), wallet.address);
-  const ownedLink = page.getByRole("list", { name: "Your workspaces" }).getByRole("link", { name: new RegExp(row.details.appName) });
+  const ownedLink = page.getByRole("list", { name: "Your setups" }).getByRole("link", { name: new RegExp(row.details.appName) });
   await ownedLink.click();
   await expect(workspaceHeading).toBeVisible();
   const prompt = page.getByRole("button", { name: spot && !readyMade ? "Integrate Spot" : "API integration", exact: true });
@@ -84,7 +84,7 @@ export async function checkWorkspace(page, wallet, row, readyMade) {
       [stringToHex(spotCancelMessage(fields)), wallet.address]);
     const reply = await page.request.post("/api/spot-cancel", { headers, data: { ...data, proof: { ...fields, signature } } });
     expect(await reply.json()).toMatchObject({ delivered: true });
-    await page.goto("/workspaces");
-    await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+    await page.goto("/setups");
+    await expect(page.getByRole("heading", { name: "No setups yet" })).toBeVisible();
   }
 }

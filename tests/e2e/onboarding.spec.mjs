@@ -12,7 +12,7 @@ async function details(page, name, product, readyMade) {
   await page.goto("/");
   await page.getByRole("button", { name: product === "Spot" ? "Launch spot" : "Launch perpetuals" }).click();
   await expect(page.getByText(/0\.1 USDC/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share workspace", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Share setup", exact: true })).toHaveCount(0);
   await page.getByText(readyMade ? "Use a ready-made UI" : product === "Spot" ? "Add Spot to my DEX with API" : "Integrate the trading API", { exact: true }).click();
   if (product === "Perps") await connect(page);
   else await next(page).click();
@@ -56,13 +56,40 @@ async function details(page, name, product, readyMade) {
   await page.keyboard.press("Home");
   await next(page).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(readyMade ? /build/i : /integration prompt/i);
+  const guide = page.getByRole("region", { name: "Setup prompt" });
+  await expect(guide.getByText(name, { exact: true })).toBeVisible();
+  await expect(guide.getByRole("heading", { name: "How it works" })).toBeVisible();
+  await expect(guide.getByRole("button", { name: "Copy setup prompt" })).toHaveAttribute("data-variant", "secondary");
+  const idRow = guide.getByRole("term").filter({ hasText: /Dex ID/i });
+  const dexIdLabel = await idRow.innerText();
+  const dexId = (await idRow.locator("xpath=following-sibling::dd[1]").innerText()).trim();
+  if (product === "Perps") expect(dexId).toMatch(/^SP-[A-F0-9]{24}$/);
+  else expect(dexId).toBeTruthy();
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
+    value: { writeText: async text => { window.copiedSetupPrompt = text; } } }));
+  await guide.getByRole("button", { name: "Copy setup prompt" }).click();
+  await guide.getByRole("button", { name: "View setup prompt" }).click();
+  const preview = page.getByRole("dialog", { name: "Setup prompt" });
+  const prompt = preview.getByRole("textbox", { name: "Setup prompt" });
+  const text = await prompt.inputValue();
+  expect(text).toContain(name);
+  expect(text).toMatch(new RegExp(`Dex ID: "${dexId}"`, "i"));
+  expect(await page.evaluate(() => window.copiedSetupPrompt)).toBe(text);
+  await page.evaluate(() => { delete navigator.clipboard; });
+  await preview.getByRole("button", { name: "Close Setup prompt" }).click();
+  await expect(preview).toBeHidden();
+  await expect(guide.getByRole("button", { name: "View setup prompt" })).toBeFocused();
   await next(page).click();
+  const review = page.getByRole("region", { name: "Setup review" });
+  await expect(review.getByText(dexIdLabel, { exact: true })).toBeVisible();
+  await expect(review.getByText(dexId, { exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: /agree/i }).click();
   await next(page).click();
+  return dexId;
 }
 
 for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", true], ["Perps", true]]) {
-  test(product + (readyMade ? " ready-made UI" : " API") + " deposits 0.1 USDC, restores the deposit and creates one workspace", async ({ page, wallet, audit }) => {
+  test(product + (readyMade ? " ready-made UI" : " API") + " deposits 0.1 USDC, restores the deposit and creates one setup", async ({ page, wallet, audit }) => {
     const name = dexName(product);
     if (readyMade && product === "Perps") {
       const code = "SP-" + randomBytes(12).toString("hex").toUpperCase();
@@ -77,9 +104,9 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
         ? route.fulfill({ status: 503, json: { error: "Payment lookup unavailable" } })
         : route.continue());
     }
-    await details(page, name, product, readyMade);
+    const promptDexId = await details(page, name, product, readyMade);
     if (product === "Spot") expect(lookups).toEqual([{ action: "wallet-status", address: wallet.address }]);
-    const create = page.getByRole("button", { name: "Create workspace", exact: true });
+    const create = page.getByRole("button", { name: "Submit setup", exact: true });
     await expect(create).toBeDisabled();
     const feeCard = page.getByRole("region", { name: product === "Spot" ? "1. Submit deployment fee" : "1. Fund your trading account" });
     const amount = feeCard.getByText("USDC", { exact: true });
@@ -167,7 +194,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       expect(lookups.length).toBe(beforeReload + 1);
       expect(await page.evaluate(() => window.setupHeadings)).not.toContain("How would you like to add spot trading?");
     }
-    const progress = page.getByRole("dialog", { name: product === "Spot" ? "Submit workspace" : "Create workspace", exact: true });
+    const progress = page.getByRole("dialog", { name: "Submit setup", exact: true });
     if (!readyMade || product === "Spot") {
       const method = product === "Perps" ? "eth_signTypedData_v4" : "personal_sign";
       wallet.reject(method);
@@ -178,7 +205,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
           await expect(progress.getByText("Sign in wallet", { exact: true })).toBeVisible();
           await expect(progress).toContainText("This will connect your new DEX to the Spot trading engine.");
           await progress.getByRole("button", { name: "Close progress" }).click();
-          await page.getByRole("button", { name: "View workspace progress" }).click();
+          await page.getByRole("button", { name: "View submission progress" }).click();
           await expect(progress.getByText("Awaiting signature", { exact: true })).toBeVisible();
         }
       } finally { release?.(); }
@@ -204,22 +231,22 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
         await create.dblclick();
         await started.promise;
         await expect(progress.getByText("Submitting…", { exact: true })).toBeVisible();
-        await expect(progress.getByText("Submitting your workspace", { exact: true })).toBeVisible();
+        await expect(progress.getByText("Submitting your setup", { exact: true })).toBeVisible();
         await progress.getByRole("button", { name: "Close progress" }).click();
-        await expect(page.getByText("Submitting your Spot workspace…", { exact: true })).toBeVisible();
+        await expect(page.getByText("Submitting your Spot setup…", { exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Start over" })).toBeDisabled();
       } finally { release.resolve(); }
     } else {
       await create.click();
     }
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workspace submitted", { timeout: 20_000 });
-    const shareWorkspace = page.getByRole("button", { name: "Share workspace", exact: true });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Setup submitted", { timeout: 20_000 });
+    const shareWorkspace = page.getByRole("button", { name: "Share setup", exact: true });
     await expect(shareWorkspace).toBeVisible();
     if (product === "Spot") {
       expect(lookups).toHaveLength(beforeReload + 1);
       expect(wallet.signatures).toContain("personal_sign");
       await expect(create).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "View workspace", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "View setup", exact: true })).toBeVisible();
       await shareWorkspace.click();
       const share = page.getByRole("dialog", { name: "Share your DEX" });
       await expect(share.getByRole("img", { name: `${name}. Powered by Orbs.` })).toBeVisible();
@@ -237,6 +264,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       const { rows } = await db.query("SELECT id, product, partner_id, affiliate_id, details, verified_funding, dex_registration_proof, delivered_at, status FROM workspaces WHERE owner_wallet=$1 AND product=$2", [wallet.address.toLowerCase(), product.toLowerCase()]);
       expect(rows).toHaveLength(1);
       record = rows[0];
+      expect(product === "Perps" ? record.affiliate_id : record.partner_id).toBe(promptDexId);
       expect(Object.hasOwn(record.details, "contact")).toBe(false);
       const deliveries = await readFile(join(process.env.QA_REGISTRY_DIR, "deliveries.jsonl"), "utf8");
       expect(deliveries.trim().split("\n").map(line => JSON.parse(line)).filter(entry => entry.id === record.id))
@@ -253,8 +281,8 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
         : await db.query("SELECT transaction_details->>'amountRaw' AS amount FROM perps_deposits WHERE transaction_hash=$1", [wallet.transactions[0].hash]);
       expect(paid.rows).toEqual([{ amount: "100000" }]);
     } finally { await db.end(); }
-    await page.goto("/workspaces");
-    const link = page.getByRole("list", { name: "Your workspaces" }).getByRole("link", { name: new RegExp(name) });
+    await page.goto("/setups");
+    const link = page.getByRole("list", { name: "Your setups" }).getByRole("link", { name: new RegExp(name) });
     await link.click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
     await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -268,7 +296,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
 }
 
 for (const product of ["Spot", "Perps"]) {
-  test(product + " workspace survives unconfirmed team delivery and reload", async ({ page, wallet, audit }) => {
+  test(product + " setup survives unconfirmed team delivery and reload", async ({ page, wallet, audit }) => {
     let telemetryPosts = 0;
     audit.set("/putes/partner-portal", [503]);
     await page.route("https://bi.orbs.network/putes/partner-portal", route => {
@@ -281,16 +309,16 @@ for (const product of ["Spot", "Perps"]) {
     const name = "Delivery fixture " + dexName(product);
     await details(page, name, product, false);
     await page.getByRole("button", { name: product === "Spot" ? "Submit fee" : "Deposit", exact: true }).click();
-    const create = page.getByRole("button", { name: "Create workspace", exact: true });
+    const create = page.getByRole("button", { name: "Submit setup", exact: true });
     await expect(create).toBeEnabled({ timeout: 30_000 });
     const submitted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/" + product.toLowerCase() + "-submit");
     await create.click();
     expect(await (await submitted).json()).toMatchObject({ created: true, delivered: false });
-    await expect(page.getByRole("heading", { name: "Workspace submitted" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Setup submitted" })).toBeVisible();
     await expect(page.getByText(/Team notification is pending/).first()).toBeVisible();
-    await page.goto("/workspaces");
-    const row = page.getByRole("list", { name: "Your workspaces" }).getByRole("link", { name: new RegExp(name) });
-    await expect(row).toContainText("Workspace saved");
+    await page.goto("/setups");
+    const row = page.getByRole("list", { name: "Your setups" }).getByRole("link", { name: new RegExp(name) });
+    await expect(row).toContainText("Setup saved");
     await page.reload();
     await row.click();
     await expect(page.getByText(/Team notification is pending/).first()).toBeVisible();

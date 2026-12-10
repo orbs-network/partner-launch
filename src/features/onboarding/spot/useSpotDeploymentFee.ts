@@ -53,7 +53,7 @@ export function useSpotDeploymentFee(base: string, partnerId: string, paymentId:
       // Support can recover an older transfer from the wallet's transaction history on a fresh device.
       const recoveryHash = new URLSearchParams(window.location.hash.slice(1)).get("spot-payment");
       if (recoveryHash !== null && (!isHash(recoveryHash) || target.usedHashes.has(recoveryHash.toLowerCase())))
-        throw new Error("Check the original Spot transaction hash and the workspace it belongs to.");
+        throw new Error("Check the original Spot transaction hash and the setup it belongs to.");
       const payment = await readSpotTransfer(rpc, address, target, storedLegacy ?? recoveryHash);
       trackDepositStatus({ product: "spot", chainId: FUNDING_CHAIN_ID, walletAddress: address, partnerId,
         amountUsdc: formatUnits(target.amount, FUNDING_TOKEN_DECIMALS), transactionHash: payment.revertedHash ?? payment.hash,

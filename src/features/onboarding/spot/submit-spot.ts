@@ -22,7 +22,7 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
     });
     result = await response.json();
   } catch {
-    throw new Error("Submission could not be confirmed. Your payment is saved. Check My workspaces or retry this submission.");
+    throw new Error("Submission could not be confirmed. Your payment is saved. Check My setups or retry this submission.");
   }
   if (!response.ok) {
     const message = isRecord(result) && typeof result.error === "string" ? result.error : "We couldn’t submit your Spot setup. Please try again.";
@@ -30,7 +30,7 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
     throw new Error(message);
   }
   if (!isRecord(result) || (result.delivered !== true && !(result.created === true && result.delivered === false)) || typeof result.submittedAt !== "string" ||
-    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm workspace creation. Please try again.");
+    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm your submission. Please try again.");
   return { kind: "spot", partnerId, ...(draft.integrationMode ? { integrationMode: draft.integrationMode } : {}), appName: draft.appName.trim(), feesWallet: draft.feesWallet.trim(), tradingFeeTenthsBps: parseSpotFeePercent(draft.tradingFeePercent)!, ownerWallets: [],
     ...(draft.contact.trim() ? { contact: normalizeContact(draft.contact) } : {}),
     ...(draft.dexUrl.trim() ? { dexUrl: draft.dexUrl.trim() } : {}),

@@ -27,8 +27,8 @@ export function WalletRequestsProvider({ children }: { children: ReactNode }) {
       canCreateWorkspace: (product?: PendingRequest["kind"]) =>
         ready && (product ? !workspaceFor(product) : !workspaceFor("perps") || !workspaceFor("spot")),
       loading: !!address && (query.isPending || checkingEmpty),
-      error: address && !query.data && query.error ? userErrorMessage(query.error, "Couldn’t load your workspaces. Try again.") : null,
-      refreshError: address && query.data && query.error ? userErrorMessage(query.error, "Couldn’t refresh your workspaces. Try again.") : null,
+      error: address && !query.data && query.error ? userErrorMessage(query.error, "Couldn’t load your setups. Try again.") : null,
+      refreshError: address && query.data && query.error ? userErrorMessage(query.error, "Couldn’t refresh your setups. Try again.") : null,
       refresh: () => { if (address) void client.refetchQueries({ queryKey: walletRequestsOptions(address).queryKey, exact: true }, { cancelRefetch: false }); },
     };
   }, [account.status, address, query.data, query.isSuccess, query.isPending, query.error, checkingEmpty, client]);

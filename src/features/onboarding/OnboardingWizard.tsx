@@ -80,7 +80,7 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
           </p>
         ) : null}
         {showCompletion ? (
-          <Suspense fallback={<ContentSkeleton label="Loading workspace details" />}>
+          <Suspense fallback={<ContentSkeleton label="Loading setup details" />}>
             <SetupComplete onOpenSetups={onPendingRequests} busy={busy} />
           </Suspense>
         ) : (

@@ -15,7 +15,7 @@ export function LoginButton({ auth, managing, disabled, onLogout, partnerId }: {
   // The wallet sheet being open is not a pending wallet action; only show progress once one is.
   const loading = auth.signing || auth.restoring || auth.walletConnecting;
   const Icon = loading ? LoaderCircle : !auth.isLoggedIn ? LogIn : managing ? LogOut : LayoutDashboard;
-  const label = auth.walletConnecting ? "Connecting…" : auth.restoring ? "Restoring…" : auth.signing ? "Check wallet…" : !auth.isLoggedIn ? "Wallet sign-in" : managing ? "Sign out" : "My workspace";
+  const label = auth.walletConnecting ? "Connecting…" : auth.restoring ? "Restoring…" : auth.signing ? "Check wallet…" : !auth.isLoggedIn ? "Wallet sign-in" : managing ? "Sign out" : "My setup";
   const visiblePartnerId = auth.isLoggedIn ? partnerId : null;
   return (
     <Button

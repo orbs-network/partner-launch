@@ -18,7 +18,7 @@ export function SetupTimeline({ request, status }: { request: SpotRequest; statu
   ];
   const current = checking ? -1 : steps.findIndex(step => !step.done);
   return (
-    <ol className="m-0 grid grid-cols-3 list-none rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5" aria-label="Workspace progress" aria-busy={checking || undefined}>
+    <ol className="m-0 grid grid-cols-3 list-none rounded-2xl border border-(--edge) bg-(--surface) p-0 px-5 py-4 max-sm:px-3.5" aria-label="Setup progress" aria-busy={checking || undefined}>
       {steps.map((step, index) => {
         const isCurrent = index === current;
         const failed = status === "error" && index === steps.length - 1;

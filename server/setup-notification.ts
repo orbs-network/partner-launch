@@ -151,7 +151,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         `UPDATE workspaces SET notification_state = 'sending', notification_attempts = notification_attempts + 1, notification_started_at = now()
          WHERE id = $1 AND delivered_at IS NULL AND (notification_state IS NULL OR notification_state = 'queued')
          RETURNING notification_attempts`, [notification.record.id]);
-      if (!reservation.rowCount) throw new NotificationRequestError(409, "Your workspace is saved. The team can check its notification before you retry.");
+      if (!reservation.rowCount) throw new NotificationRequestError(409, "Your setup is saved. The team can check its notification before you retry.");
       attempt = reservation.rows[0].notification_attempts;
       if (verifiedDetails) notification.text += "\n" + verifiedDetails;
       const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body, notification.text);
@@ -178,12 +178,12 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_affiliate_id_unique") {
-        reply(409, { code: "affiliate_id_taken", error: "This Dex ID is reserved. Contact the team about the existing workspace." });
+        reply(409, { code: "affiliate_id_taken", error: "This Dex ID is reserved. Contact the team about the existing setup." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause &&
           ["spot_deposit_draft_tag", "portal_partner_payments_chain_id_tx_hash_log_index_key"].includes(String(cause.constraint))) {
-        reply(409, { code: "spot_fee_already_used", error: "This deployment fee belongs to another workspace. Check My workspaces." });
+        reply(409, { code: "spot_fee_already_used", error: "This deployment fee belongs to another setup. Check My setups." });
         return;
       }
       if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_perps_deposit_tx_unique") {
@@ -230,7 +230,7 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       reply(200, { created: true, delivered: false, submittedAt: createdAt.toISOString(), ...deliveryStatus });
     } else if (cause instanceof NotificationRequestError) reply(cause.status, { error: cause.message });
     else reply(502, { error: accepted
-      ? "The team received your message, but the portal couldn’t save the confirmation. Check My workspaces before retrying."
+      ? "The team received your message, but the portal couldn’t save the confirmation. Check My setups before retrying."
       : "Delivery is unconfirmed. Contact the team to check the notification before retrying." });
   } finally {
     transaction?.release();

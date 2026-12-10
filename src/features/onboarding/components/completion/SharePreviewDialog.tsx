@@ -9,7 +9,7 @@ export function SharePreviewDialog({ busy = false, ...props }: ComponentProps<ty
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" variant="ghost" size="sm" disabled={busy} className="min-h-11 rounded-xl px-3 text-[13px]">
-          <Share2 size={16} aria-hidden="true" /> Share workspace
+          <Share2 size={16} aria-hidden="true" /> Share setup
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-32px)] overflow-y-auto md:w-[668px]">

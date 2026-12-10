@@ -1,75 +1,64 @@
-import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, Check, Code2, Copy, LayoutTemplate } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { useRef, type ReactNode } from "react";
+import { FileText, CircleHelp, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { PromptDocsLink } from "./PromptDocsLink";
 import { PromptDialog } from "./PromptDialog";
-import { BuildDexDialog } from "./BuildDexDialog";
+import { PromptDocsLink } from "./PromptDocsLink";
 
-/** Shared launch card and prompt dialog for Spot and Perps. */
-export function InlinePromptCard({ eyebrow, title, description, helper, children, prompt, onCopy, instructionsLabel = "Full launch instructions", promptTitle, docsUrl, disabled = false, compact = false, buildStep = false }: {
-  eyebrow: string;
-  title: string;
-  description: ReactNode;
-  helper: ReactNode;
-  children?: ReactNode;
-  prompt: string;
-  onCopy: () => Promise<boolean>;
-  instructionsLabel?: string;
-  promptTitle?: string;
-  docsUrl?: string;
-  disabled?: boolean;
-  compact?: boolean;
-  buildStep?: boolean;
+export interface PromptSummary {
+  name: string;
+  id?: string;
+  idLabel?: string;
+  networks?: readonly { id: number; name: string; logo?: string }[];
+}
+
+export function InlinePromptCard({ prompt, onCopy, summary, integration = false, disabled = false, children }: {
+  prompt: string; onCopy: () => Promise<boolean>; summary: PromptSummary;
+  integration?: boolean; disabled?: boolean; children?: ReactNode;
 }) {
-  const titleId = useId();
-  const launch = instructionsLabel === "Full launch instructions";
-  const [manualPrompt, setManualPrompt] = useState<string | null>(null);
-  async function copySetupPrompt() {
-    const copied = await onCopy();
-    if (launch) setManualPrompt(copied ? null : prompt);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  async function copy() {
+    if (!await onCopy()) previewButton.current?.click();
   }
-  const label = launch ? "Build your DEX" : "Integrate Spot";
-  const actions = <section aria-label="Setup prompt" className={cn(compact ? "space-y-5" : "space-y-1", buildStep && "min-[480px]:space-y-5")}>
-    <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-5">
-      <Button type="button" variant={compact || (launch && !buildStep) ? "default" : "secondary"} disabled={disabled} onClick={() => { void copySetupPrompt(); }}><Copy size={17} aria-hidden="true" />Copy setup prompt</Button>
-      <PromptDialog prompt={prompt} onCopy={onCopy} title={promptTitle ?? (launch ? "Your launch prompt" : "Your integration prompt")} description="Copy this prompt for your developer or a coding assistant."
-        trigger={<Button type="button" variant={compact ? "secondary" : "link"} size={compact ? "default" : "sm"} disabled={disabled} className="min-h-11 text-sm">View full instructions</Button>} />
+  const steps = [
+    ["Copy your setup prompt", "Your DEX settings and integration instructions are included."],
+    ["Paste it into your AI coding agent", "Open your project in Codex, Cursor, or Claude Code."],
+    integration ? ["Review your integration", "Test the changes in your existing app with your agent."] :
+      ["Customize and publish", "Your agent customizes the website to match your brand. Review the preview and publish it when you're happy with the result."],
+  ];
+  return <section aria-label="Setup prompt" className="grid min-w-0 gap-4">
+    <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] auto-rows-[minmax(1.25rem,auto)] items-center gap-x-4 gap-y-2 rounded-[14px] border border-(--edge) bg-(--control-bg) px-4 py-3.5">
+      {summary.name && <>
+        <dt className="text-[13px] text-(--muted)">DEX name</dt>
+        <dd className="m-0 text-right text-sm font-semibold wrap-anywhere">{summary.name}</dd>
+      </>}
+      <>
+        <dt className="text-[13px] text-(--muted)">{summary.idLabel ?? "Dex ID"}</dt>
+        <dd className="m-0 text-right font-mono text-sm wrap-anywhere">{summary.id || "Available after submission"}</dd>
+      </>
+      {!!summary.networks?.length && <>
+        <dt className="text-[13px] text-(--muted)">{summary.networks.length === 1 ? "Network" : "Networks"}</dt>
+        <dd className="m-0 text-right flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm font-medium">{summary.networks.map(network =>
+          <span key={network.id} className="inline-flex items-center gap-1.5">{network.logo && <img src={network.logo} className="size-[18px] shrink-0 rounded-full object-cover" alt="" width={18} height={18} />}{network.name}</span>)}</dd>
+      </>}
+    </dl>
+    <div>
+      <h3 className="text-base font-semibold">How it works</h3>
+      <ol className="m-0 mt-3 grid list-none p-0">
+        {steps.map(([title, text], i) => <li key={title} className="relative flex items-start gap-3 pb-4 last:pb-0 not-last:before:absolute not-last:before:inset-y-0 not-last:before:left-3 not-last:before:w-px not-last:before:bg-(--edge)">
+          <span aria-hidden="true" className="relative grid size-6 shrink-0 place-items-center rounded-full bg-(--primary-soft) text-sm font-semibold text-(--link)">{i + 1}</span>
+          <div><p className="text-sm leading-6 font-semibold">{title}</p><p className="text-[13px] leading-relaxed text-(--muted)">{text}</p></div>
+        </li>)}
+      </ol>
     </div>
-    {launch && manualPrompt === prompt && <textarea
-      aria-label="Setup prompt for manual copying" readOnly value={prompt} rows={5}
-      ref={field => { field?.select(); }}
-      className="block w-full resize-y rounded-xl border border-(--edge) bg-(--surface) p-3 text-sm"
-    />}
-    <div className={`flex flex-wrap items-center gap-x-5 ${compact || launch ? "border-t border-(--edge) pt-1" : ""} [&_a]:text-[13px] ${launch ? "" : "[&_a]:text-(--muted) [&_a:hover]:text-(--link)"}`}>
-      <PromptDocsLink href="https://chatgpt.com/features/codex-get-started/">{launch ? "New to AI coding agents? Get started" : "Coding agent guide"}</PromptDocsLink>
-      {docsUrl ? <PromptDocsLink href={docsUrl}>Spot integration docs</PromptDocsLink> : null}
+    <div className="grid grid-cols-1 gap-1">
+      <Button type="button" variant="secondary" className="w-full rounded-[12px] border border-(--edge)" disabled={disabled} onClick={() => { void copy(); }}><Copy size={17} />Copy setup prompt</Button>
+      <PromptDialog prompt={prompt} onCopy={onCopy} title="Setup prompt" description="Copy these instructions into your AI coding agent."
+        copyLabel="Copy setup prompt" trigger={<Button ref={previewButton} type="button" variant="link" disabled={disabled}
+          className="min-h-11 max-[720px]:min-h-11 max-[720px]:text-[13px]"><FileText size={16} />View setup prompt</Button>} />
+    </div>
+    {(!integration || children) && <div className="flex flex-wrap items-center gap-x-4 border-t border-(--edge) pt-1 [&_a]:text-[13px]">
+      {!integration && <span className="inline-flex items-center gap-2 text-(--link)"><CircleHelp size={16} aria-hidden="true" /><PromptDocsLink href="https://chatgpt.com/features/codex-get-started/">Getting started with AI coding agents</PromptDocsLink></span>}
       {children}
-    </div>
-  </section>;
-  const details = <>
-    <p className="mt-2 text-sm leading-relaxed text-(--secondary-text)">{description}</p>
-    {launch ? <p className="mt-1 flex items-center gap-1.5 text-[13px] leading-[1.7] text-(--muted)"><Check size={16} className="shrink-0 text-(--friendly-mint)" aria-hidden="true" />{helper}</p> : null}
-  </>;
-  if (buildStep) return <Card className="rounded-[22px] border-(--edge) bg-(--control-bg) px-4 pt-4 shadow-none sm:px-5 sm:pt-5 [&>p:first-child]:mt-0">
-    {details}
-    <div className="mt-3">{actions}</div>
-  </Card>;
-  if (compact) return actions;
-  return <section className="mt-3 rounded-[22px] border border-(--edge) bg-(--control-bg) p-4" aria-labelledby={titleId}>
-    <div className="flex items-center gap-3">
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-(--primary-soft) text-(--link)" aria-hidden="true">{launch ? <LayoutTemplate size={21} /> : <Code2 size={21} />}</span>
-      <div><p className="text-xs font-medium text-(--muted)">Next step</p><h2 id={titleId} className="mt-0.5 text-base font-semibold">{title}</h2></div>
-    </div>
-    {details}
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-      {launch ? <div className="w-full">{actions}</div>
-        : <BuildDexDialog disabled={disabled} title="Spot API integration" description="Use your personalized instructions to add Spot trading to your DEX." trigger={<Button type="button" disabled={disabled} className="w-full">{label}<ArrowRight size={17} aria-hidden="true" /></Button>}>
-          <InlinePromptCard compact eyebrow={eyebrow} title={title} description={description} helper={helper} prompt={prompt} onCopy={onCopy} instructionsLabel={instructionsLabel} disabled={disabled} />
-        </BuildDexDialog>}
-      {!launch && docsUrl ? <div className="flex w-full justify-center"><PromptDocsLink href={docsUrl}>View integration documentation</PromptDocsLink></div> : null}
-      {!launch && children}
-    </div>
+    </div>}
   </section>;
 }

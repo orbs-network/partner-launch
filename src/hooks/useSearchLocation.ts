@@ -9,8 +9,8 @@ export function useSearchLocation() {
   return useSyncExternalStore(subscribe, () => window.location.search, () => "");
 }
 
-export function usePathLocation() {
-  return useSyncExternalStore(subscribe, () => window.location.pathname, () => "/");
+export function usePathLocation(serverPath = "/") {
+  return useSyncExternalStore(subscribe, () => window.location.pathname, () => serverPath);
 }
 
 /** Preserve native new-tab links while navigating ordinary clicks within the app. */

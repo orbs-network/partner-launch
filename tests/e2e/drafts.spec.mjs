@@ -29,7 +29,7 @@ for (const product of ["Spot", "Perps"]) {
 }
 
 test("signed-out workspaces survive a wallet-picker cancellation; appearance persists", async ({ page }) => {
-  await page.goto("/workspaces");
+  await page.goto("/setups");
   await page.getByRole("main").getByRole("button", { name: "Connect wallet" }).click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect the wallet you set up with" })).toBeVisible();

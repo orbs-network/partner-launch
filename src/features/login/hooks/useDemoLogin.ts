@@ -145,7 +145,7 @@ export function useDemoLogin(onSuccess: () => void) {
       setSession(proof);
       toast.success("Logged in", {
         id: LOGIN_TOAST_ID,
-        description: saved ? "Your workspace is open." : "Your browser couldn’t save this login. Refreshing will require another signature.",
+        description: saved ? "Your setup is open." : "Your browser couldn’t save this login. Refreshing will require another signature.",
         action: undefined,
       });
       onSuccess();

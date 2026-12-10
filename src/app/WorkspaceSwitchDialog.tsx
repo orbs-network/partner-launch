@@ -19,7 +19,7 @@ export function WorkspaceSwitchDialog({ open, onCancel, onDiscard, returnFocusRe
         target?.focus({ preventScroll: true });
       }}>
         <DialogTitle>Discard unsaved changes?</DialogTitle>
-        <DialogDescription>Save your settings before leaving, or discard these edits to continue. Your saved workspace stays unchanged.</DialogDescription>
+        <DialogDescription>Save your settings before leaving, or discard these edits to continue. Your saved setup stays unchanged.</DialogDescription>
         <DialogFooter className="mt-6">
           <Button ref={cancelRef} type="button" variant="secondary" onClick={onCancel}>Keep editing</Button>
           <Button type="button" onClick={() => { discardedRef.current = onDiscard(); }}>Discard changes</Button>

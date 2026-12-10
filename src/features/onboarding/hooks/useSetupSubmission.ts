@@ -19,7 +19,7 @@ import { existingReferralMessage } from "../affiliate-id";
 import { blocksPerpsWorkspace } from "../perps-referral-policy";
 import { existingAffiliateOptions } from "../existing-affiliate-query";
 import { TERMS_VERSION } from "../terms-policy";
-import { FUNDING_STEP, onboardingStepOrder } from "../onboarding-steps";
+import { BUILD_UI_STEP, FUNDING_STEP, onboardingStepOrder } from "../onboarding-steps";
 import { getStepError } from "../validation";
 import type { FundingIntent } from "../funding-execution";
 import { useFundingConnection } from "./useFundingConnection";
@@ -91,7 +91,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
         const current = useOnboardingStore.getState();
         current.setPartnerName(code, registered ? "wallet" : "generated", "lookup");
         const finalDraft = useOnboardingStore.getState();
-        if (finalDraft.partnerName !== code) throw new Error("Could not save your Dex ID. Open My workspaces to view it.");
+        if (finalDraft.partnerName !== code) throw new Error("Could not save your Dex ID. Open My setups to view it.");
         finalDraft.setSetupRequestReceipt({
           requestId, partnerId: code, status: "created", mock: false,
           transport: notified ? "telegram" : "server", setupHash: setupHash(finalDraft), receivedAt: submittedAt,
@@ -104,7 +104,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
         return;
       }
       const request = perpsRequestAttempt(scope);
-      // Reuse the checks that enabled Create workspace.
+      // Reuse the checks that enabled Submit setup.
       const workspaceOptions = walletRequestsOptions(address);
       const workspaceCheck = queryClient.fetchQuery(workspaceOptions);
       const [workspaces, ownedCode] = await Promise.all([
@@ -113,22 +113,21 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       ]);
       assertCurrent();
       if (queryClient.getQueryState(workspaceOptions.queryKey)?.status === "error")
-        throw new Error("Couldn’t check your workspaces. Refresh and try again.");
+        throw new Error("Couldn’t check your setups. Refresh and try again.");
       if (workspaces.perpsIds.some(id => id !== request.requestId))
-        throw new Error("This wallet already has a Perps workspace. Open it from My workspaces.");
+        throw new Error("This wallet already has a Perps setup. Open it from My setups.");
       // A prior acknowledgement can be lost after the workspace commits. Resubmit its
       // exact ID with the retained credentials so the server can confirm that delivery.
       const prior = workspaces.requests.find(item => item.id === request.requestId && item.kind === "perps");
       const deliveredCode = prior?.kind === "perps" ? prior.affiliateId : undefined;
       const depositTxHash = prior?.kind === "perps" && prior.depositTxHash && isHash(prior.depositTxHash) ? prior.depositTxHash : confirmedHash;
-      if (!depositTxHash) throw new Error("Wait for your deposit to be verified before creating your workspace.");
+      if (!depositTxHash) throw new Error("Wait for your deposit to be verified before submitting your setup.");
       let registration: Awaited<ReturnType<typeof signWorkspaceSubpartner>> | undefined;
       if (!deliveredCode) {
         if (blocksPerpsWorkspace(ownedCode, window.location.search)) throw new Error(existingReferralMessage);
         if (draft.builderFeeTenthsBps == null) throw new Error("Choose your trading fee share before signing.");
         // A retry after a lost acknowledgement must use the same workspace details.
-        const proposedCode = "SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase();
-        const code = ownedCode ?? proposedCode;
+        const code = ownedCode ?? draft.proposedDexId ?? ("SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase());
         const fee = draft.builderFeeTenthsBps;
         registration = await signWorkspaceSubpartner(queryClient, config, address, fee, assertCurrent, code,
           stage => setPhase({ stage, code, fee, depositNetwork: selectedChain.name }));
@@ -141,7 +140,15 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       const delivery = await trackSetupSubmission(
         { product: "perps", ...perpsStoryDetails(submittedDraft), walletAddress: address, transactionHash: depositTxHash },
         () => submitPerps(submittedDraft, address, depositTxHash, assertCurrent, request, registration?.body).catch(error => {
-          if (error instanceof AffiliateIdError) clearPerpsRequestAttempt();
+          if (error instanceof AffiliateIdError) {
+            assertCurrent();
+            clearPerpsRequestAttempt();
+            if (!ownedCode && draft.proposedDexId === code) {
+              useOnboardingStore.setState({ proposedDexId: undefined });
+              useOnboardingStore.getState().setStep(BUILD_UI_STEP);
+              throw new Error("That Dex ID is taken. Copy the updated setup prompt before continuing.");
+            }
+          }
           throw error;
         }), result => result.delivered);
       const registered = deliveredCode ? !subpartnerIdPattern.test(deliveredCode) : !!ownedCode;
@@ -158,7 +165,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       if (currentDraft.completed) {
         loadingToast.current = false;
         if (!mockMode) clearPerpsRequestAttempt();
-        toast.success("Workspace submitted", { id: toastId, duration: 4000, dismissible: true, closeButton: true });
+        toast.success("Setup submitted", { id: toastId, duration: 4000, dismissible: true, closeButton: true });
       }
     },
     onError: async (cause) => {
@@ -178,7 +185,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
     showProgressToast: () => {
       if (!inFlight.current) return;
       loadingToast.current = true;
-      toast.loading("Creating workspace…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
+      toast.loading("Submitting setup…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
     },
     save: () => {
       if (inFlight.current) return;

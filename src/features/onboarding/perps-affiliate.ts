@@ -26,7 +26,7 @@ export async function checkAffiliateAvailability(queryClient: QueryClient, chain
   const value = await readPerpsLookup(`/api/perps-status?${params}`, "Could not check your Dex ID. Please try again.");
   if (!value || typeof value !== "object" || !("registered" in value) || typeof value.registered !== "boolean") throw new Error("Could not check your Dex ID. Please try again.");
   const creator = "creatorAddress" in value && typeof value.creatorAddress === "string" ? value.creatorAddress.toLowerCase() : "";
-  if (value.registered && creator !== payer.toLowerCase()) throw new AffiliateIdError("This Dex ID is no longer available. Start a new workspace or contact support.");
+  if (value.registered && creator !== payer.toLowerCase()) throw new AffiliateIdError("This Dex ID is no longer available. Start a new setup or contact support.");
   if (value.registered) queryClient.setQueryData(options.queryKey, code);
   return value.registered;
 }

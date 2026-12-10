@@ -54,7 +54,7 @@ export function ConfirmDialog({
             variant="ghost"
             size="icon"
             className="absolute top-3 right-3 size-11 max-[720px]:size-11"
-            aria-label={creatingNew ? "Close new workspace confirmation" : "Close reset confirmation"}
+            aria-label={creatingNew ? "Close new setup confirmation" : "Close reset confirmation"}
           >
             <X size={19} aria-hidden="true" />
           </Button>
@@ -62,10 +62,10 @@ export function ConfirmDialog({
         <div className="mb-5 flex size-[54px] items-center justify-center rounded-[19px] bg-(--primary-soft) text-(--link)">
           {creatingNew ? <Plus size={23} aria-hidden="true" /> : <RotateCcw size={23} aria-hidden="true" />}
         </div>
-        <DialogTitle>{creatingNew ? "Create another workspace?" : "Start over?"}</DialogTitle>
+        <DialogTitle>{creatingNew ? "Start another setup?" : "Start over?"}</DialogTitle>
         <DialogDescription>
           {description ?? (creatingNew
-            ? "Create a workspace for another DEX or integration."
+            ? "Start a setup for another DEX or integration."
             : "You’ll start with a fresh setup. This clears the details saved in this browser. Earlier payments and signed terms stay unchanged.")}
         </DialogDescription>
         <DialogFooter className="mt-[25px] [&_button]:min-h-[46px] [&_button]:px-4 [&_button]:text-[13px] max-[480px]:[&_button]:min-w-0 max-[480px]:[&_button]:flex-1 max-[480px]:[&_button]:px-3 max-[480px]:[&_button]:whitespace-normal">
@@ -83,7 +83,7 @@ export function ConfirmDialog({
             variant={creatingNew ? "default" : "destructive"}
             onClick={onConfirm}
           >
-            {creatingNew ? "Create another" : "Start over"}
+            {creatingNew ? "Start setup" : "Start over"}
           </Button>
         </DialogFooter>
       </DialogContent>

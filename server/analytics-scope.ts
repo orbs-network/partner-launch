@@ -14,16 +14,16 @@ export async function resolveAnalyticsScope(value: unknown): Promise<{ partner: 
     ? { partnerId: analyticsScope.partnerId, chainIds: [Number(analyticsScope.chainId)] }
     : value;
   if (!scope || typeof scope !== "object" || Array.isArray(scope)) {
-    throw new AnalyticsScopeError("Choose a valid workspace for analytics.", 400);
+    throw new AnalyticsScopeError("Choose a valid setup for analytics.", 400);
   }
   const { partnerId, chainIds } = scope as Record<string, unknown>;
   if (typeof partnerId !== "string" || (partnerId !== "QuickSwap1" && !/^[a-z0-9-]{1,64}$/.test(partnerId)) ||
       !Array.isArray(chainIds) || !chainIds.length ||
       chainIds.some((id) => typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0)) {
-    throw new AnalyticsScopeError("Choose a valid workspace for analytics.", 400);
+    throw new AnalyticsScopeError("Choose a valid setup for analytics.", 400);
   }
   if (chainIds.length !== 1) {
-    throw new AnalyticsScopeError("Analytics is not available for a workspace with multiple networks. Select a workspace with one registered network.", 422);
+    throw new AnalyticsScopeError("Analytics is not available for a setup with multiple networks. Select a setup with one registered network.", 422);
   }
   const chainId = String(chainIds[0]);
   let lanes: unknown[];
@@ -35,11 +35,11 @@ export async function resolveAnalyticsScope(value: unknown): Promise<{ partner: 
     return item.partnerId === partnerId && item.chainId === chainId && item.status === "enabled";
   });
   if (matches.length !== 1) {
-    throw new AnalyticsScopeError("Analytics is not connected for this workspace’s network. Team activation is required before live data is available.", 404);
+    throw new AnalyticsScopeError("Analytics is not connected for this setup’s network. Team activation is required before live data is available.", 404);
   }
   const deployedOrigin = analyticsOrigin(partnerId);
   if (!deployedOrigin) {
-    throw new AnalyticsScopeError("Analytics access is not configured for this workspace. Contact the team to enable it.", 404);
+    throw new AnalyticsScopeError("Analytics access is not configured for this setup. Contact the team to enable it.", 404);
   }
   return { partner: { id: partnerId, deployedOrigin, chains: [{ chainId: chainIds[0] }] }, chainId };
 }

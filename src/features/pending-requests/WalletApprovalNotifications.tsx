@@ -27,7 +27,7 @@ export function WalletApprovalNotifications() {
       shown.current.add(key);
       toast.success(`${request.appName} approved!`, {
         id: key,
-        description: "The team approved your workspace.",
+        description: "The team approved your setup.",
         duration: Infinity,
         closeButton: true,
         dismissible: true,

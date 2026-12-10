@@ -35,6 +35,7 @@ export interface OnboardingDraft {
   /** Retained network-scoped mock deposit-step consent; this never records payment. */
   depositStepConfirmations?: DepositStepConfirmation[];
   perpsBalanceSkip?: { payer: `0x${string}`; chainId: number };
+  proposedDexId?: string;
   perpsDepositScope?: string;
   perpsDeposit?: DepositReference & { receipt?: DepositReceiptSummary };
   step: number;

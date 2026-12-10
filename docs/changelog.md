@@ -4,6 +4,11 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-10 | Include the Dex ID in setup prompts | Spot and Perps preview and copy the same ID. Perps retains its proposed code across refreshes and uses it for registration unless the wallet already owns a code. |
+| 2026-12-10 | Guide partners through the setup prompt | Spot and Perps show workspace details, three steps, a copy action and a responsive prompt preview dialog. |
+| 2026-12-10 | Move the partner dashboard to `/setups` | Setup links use `/setups?id=…&product=…`. Existing `/workspaces` bookmarks open the same setup and retain their query parameters and fragments. |
+| 2026-12-10 | Rename partner-facing workspaces to setups | Spot and Perps use My setups, Submit setup, Setup submitted, View setup and Share setup. Existing dashboard links and wallet signatures remain compatible. |
+| 2026-12-10 | Add link previews for the portal and My workspaces | Each page serves its own title, description and 1200 × 630 Orbs preview image in the initial HTML. Workspace previews use generic artwork. |
 | 2026-12-10 | Show a full-step skeleton while loading the Spot integration prompt | Both Spot integration paths wait for the Dex ID check before showing the prompt, progress and navigation. A failed check exposes the retry action. |
 | 2026-12-10 | Show the payment network beside the amount | The final Spot and Perps cards display the network icon and name on the USDC amount row. |
 | 2026-12-10 | Limit full-step payment skeletons to initial load | Opening the final Spot or Perps step shows a skeleton during its initial check. Payments, confirmations and retries keep the step visible. |

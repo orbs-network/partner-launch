@@ -34,8 +34,8 @@ export const onboardingSteps = [
   },
   {
     id: "terms",
-    name: "Review workspace",
-    title: "Review your workspace",
+    name: "Review setup",
+    title: "Review your setup",
     intro: "",
   },
   {
@@ -46,7 +46,7 @@ export const onboardingSteps = [
   },
   { id: "integration-choice", name: "Integration", title: "How would you like to launch Perps?", intro: "Choose a ready-made trading interface or connect directly through our API." },
   { id: "app-url", name: "Reserved", title: "Reserved", intro: "" },
-  { id: "build-ui", name: "Build your DEX", title: "Build your DEX", intro: "" },
+  { id: "build-ui", name: "Build your DEX", title: "Build and publish your DEX", intro: "" },
   { id: "dex-name", ...dexNameStepCopy },
 ] as const;
 

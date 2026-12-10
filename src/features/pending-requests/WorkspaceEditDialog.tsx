@@ -55,7 +55,7 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
       onBusyChange(true);
       try {
         const result = await read(request.id);
-        if (Number(result.version) !== (request.workspaceVersion ?? 0)) throw new Error("Refresh your workspace before editing it.");
+        if (Number(result.version) !== (request.workspaceVersion ?? 0)) throw new Error("Refresh your setup before editing it.");
         setPrivateEdit(result.edit ? normalizeWorkspaceEdit(result.edit, workspacePartnerId(request), true) : undefined);
       } catch (error) {
         toast.error(userErrorMessage(error, "Couldn’t load your saved changes. Try again."));
@@ -77,7 +77,7 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
       ) : websiteAction ? <Button type="button" variant="link" size="sm" disabled={disabled}
         className="h-11 gap-1.5 text-sm font-semibold">
         <Plus size={16} aria-hidden="true" />Add URL
-      </Button> : <Button type="button" variant={recoveryAction ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl || recoveryAction ? undefined : "Edit workspace"} className={recoveryAction ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{recoveryAction ? "Review unsaved changes" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button>}
+      </Button> : <Button type="button" variant={recoveryAction ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl || recoveryAction ? undefined : "Edit setup"} className={recoveryAction ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{recoveryAction ? "Review unsaved changes" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button>}
     </DialogTrigger>
     {openCount && open ? <WorkspaceEditForm key={openCount} request={privateEdit ? { ...request, pendingEdit: privateEdit } : request} focusUrl={focusUrl} onClose={() => setOpen(false)} onBusyChange={value => { busyRef.current = value; setBusy(value); onBusyChange(value); }} /> : null}
   </Dialog>;
@@ -114,12 +114,12 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     mutationKey: ["edit-workspace"],
     networkMode: "always", retry: false,
     mutationFn: async ({ address, update }: { address: Address; update: { edit: WorkspaceEdit } | { websiteUrl: string } }) => {
-      const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your workspace."); };
+      const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your setup."); };
       const response = await postAsWallet("/api/workspace-edit", { requestId: request.id, version: baseVersion, ...update }, address, signMessageAsync, assertCurrent, { requiresProof: true });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "Couldn’t submit your changes. Try again.");
       const saved = result && typeof result === "object" && "request" in result ? readWalletRequest(result.request) : null;
-      if (!saved || saved.id !== request.id || saved.kind !== request.kind) throw new Error("Couldn’t read the updated workspace. Reload to view it.");
+      if (!saved || saved.id !== request.id || saved.kind !== request.kind) throw new Error("Couldn’t read the updated setup. Reload to view it.");
       return saved;
     },
   });
@@ -127,11 +127,11 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   async function submit() {
     if (inFlight.current || !changed) return;
     setAttempted(true);
-    if (focusUrl && request.pendingEdit) { setSubmitError("Review your unsaved workspace changes before adding a URL."); return; }
+    if (focusUrl && request.pendingEdit) { setSubmitError("Review your unsaved setup changes before adding a URL."); return; }
     const fields: (keyof Draft)[] = websiteOnly ? ["url"] : ["appName", "contact", "url", "chainId", "wallet", "fee"];
     const firstError = fields.find(key => errors[key]);
     if (firstError) {
-      if (focusUrl && firstError !== "url") { setSubmitError("Open Edit to complete the remaining workspace details before adding a URL."); return; }
+      if (focusUrl && firstError !== "url") { setSubmitError("Open Edit to complete the remaining setup details before adding a URL."); return; }
       const id = firstError === "appName" ? "app-name" : firstError === "chainId" ? "network" : firstError;
       requestAnimationFrame(() => document.getElementById(`edit-${id}`)?.focus());
       return;
@@ -139,9 +139,9 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     let update: { edit: WorkspaceEdit } | { websiteUrl: string };
     try {
       update = websiteOnly ? { websiteUrl: draft.url } : { edit: normalizeWorkspaceEdit({ product: request.kind, ...draft, fee, ...(request.kind === "perps" ? { chainId: Number(draft.chainId) } : {}) }, undefined, !showUrl) };
-    } catch (cause) { setSubmitError(userErrorMessage(cause, "Check your workspace details.")); return; }
+    } catch (cause) { setSubmitError(userErrorMessage(cause, "Check your setup details.")); return; }
     const account = getAccount(config);
-    if (!account.isConnected || !account.address) { setSubmitError("Connect the wallet that owns this workspace to save changes."); return; }
+    if (!account.isConnected || !account.address) { setSubmitError("Connect the wallet that owns this setup to save changes."); return; }
     const address = account.address;
     inFlight.current = true; onBusyChange(true); setSubmitError("");
     try {
@@ -152,9 +152,9 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
         ...data,
         requests: data.requests.map(item => item.id === saved.id && (item.workspaceVersion ?? 0) <= (saved.workspaceVersion ?? 0) ? saved : item),
       }));
-      if (mounted.current) onClose(); toast.success("Workspace updated", { description: "The team has your changes." });
+      if (mounted.current) onClose(); toast.success("Setup updated", { description: "The team has your changes." });
     } catch (cause) {
-      if (mounted.current) setSubmitError(cause instanceof Error && /reject|denied|cancel/i.test(cause.message) ? "Signature cancelled. Your workspace was not changed." : userErrorMessage(cause, "We couldn’t save your changes. Try again."));
+      if (mounted.current) setSubmitError(cause instanceof Error && /reject|denied|cancel/i.test(cause.message) ? "Signature cancelled. Your setup was not changed." : userErrorMessage(cause, "We couldn’t save your changes. Try again."));
     }
     finally { inFlight.current = false; onBusyChange(false); }
   }
@@ -165,8 +165,8 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
   return <DialogContent className="md:w-[640px] md:overflow-hidden md:p-0" onOpenAutoFocus={focusUrl ? event => { event.preventDefault(); document.getElementById("edit-url")?.focus(); } : undefined}>
       <div className="px-1 pt-2 md:mx-2 md:my-2 md:max-h-[calc(100dvh-50px)] md:overflow-y-auto md:px-[21px] md:py-[21px]">
         <p className="mb-2 text-sm font-medium text-(--link)">{request.kind === "spot" ? "Spot" : "Perps"}</p>
-        <DialogTitle className="text-[27px] font-semibold tracking-tight">{focusUrl ? (replacingUrl ? "Change website URL" : "Add website URL") : "Edit workspace"}</DialogTitle>
-        <DialogDescription className="mt-2 text-sm leading-relaxed">{websiteOnly ? "Save your website URL and send it to the team. Trading requires an approved website origin." : focusUrl ? "Add your website URL to your workspace and send it to the team." : "Changes are saved to your workspace and sent to the team. Your live trading configuration changes only after the team applies them."}</DialogDescription>
+        <DialogTitle className="text-[27px] font-semibold tracking-tight">{focusUrl ? (replacingUrl ? "Change website URL" : "Add website URL") : "Edit setup"}</DialogTitle>
+        <DialogDescription className="mt-2 text-sm leading-relaxed">{websiteOnly ? "Save your website URL and send it to the team. Trading requires an approved website origin." : focusUrl ? "Add your website URL to your setup and send it to the team." : "Changes are saved to your setup and sent to the team. Your live trading configuration changes only after the team applies them."}</DialogDescription>
         <form className="mt-6 grid gap-4" noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
             {!focusUrl ? <>
             <Field label="DEX name" id="edit-app-name" error={attempted ? errors.appName : undefined} value={draft.appName} onChange={value => set("appName", value)} disabled={busy} maxLength={80} placeholder="Your DEX name" />
@@ -188,5 +188,5 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
 }
 
 function Field({ label, id, value, onChange, disabled, maxLength, placeholder, error }: { label: string; id: string; value: string; onChange: (value: string) => void; disabled: boolean; maxLength: number; placeholder?: string; error?: string }) {
-  return <div className="grid gap-2"><div className="flex items-center gap-1"><Label htmlFor={id} className="text-sm font-medium text-(--secondary-text)">{label}</Label>{id !== "edit-url" ? <FieldHelp label={label}>{label === "DEX name" ? "Choose your DEX’s name. Its existing identifier stays the same." : "Sent to the team with this update only, never stored in your workspace. Leave blank to keep your earlier contact."}</FieldHelp> : null}</div><Input id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} maxLength={maxLength} placeholder={placeholder} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><FieldError id={`${id}-error`} message={error} /></div>;
+  return <div className="grid gap-2"><div className="flex items-center gap-1"><Label htmlFor={id} className="text-sm font-medium text-(--secondary-text)">{label}</Label>{id !== "edit-url" ? <FieldHelp label={label}>{label === "DEX name" ? "Choose your DEX’s name. Its existing identifier stays the same." : "Sent to the team with this update only, never stored in your setup. Leave blank to keep your earlier contact."}</FieldHelp> : null}</div><Input id={id} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} maxLength={maxLength} placeholder={placeholder} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><FieldError id={`${id}-error`} message={error} /></div>;
 }

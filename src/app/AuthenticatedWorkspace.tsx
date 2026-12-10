@@ -50,7 +50,7 @@ export function AuthenticatedWorkspace({ session, onPartnerChange }: { session: 
     const target = "href" in action ? new URL(action.href, window.location.href) : undefined;
     const key = "workspace" in action ? action.workspace : target?.searchParams.get("workspace");
     if (key && key !== workspace?.key && !selection.select(key)) {
-      setNotice("That workspace is no longer available. Your edits are still here.");
+      setNotice("That setup is no longer available. Your edits are still here.");
       return false;
     }
     void client.cancelQueries({ queryKey: analyticsQueryKey });
@@ -117,19 +117,19 @@ export function AuthenticatedWorkspace({ session, onPartnerChange }: { session: 
     <>
       <div className="mx-auto mt-5 grid w-[min(1200px,calc(100%_-_48px))] gap-4 max-[720px]:w-[calc(100%_-_24px)]">
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <nav aria-label="Partner workspace" className="flex shrink-0 gap-2 max-[480px]:gap-1">
-            {[{ href: href("workspace"), label: "Workspace", icon: LayoutDashboard, active: !analytics }, { href: href("analytics"), label: "Analytics", icon: BarChart3, active: analytics }].map(({ href, label, icon: Icon, active }) => (
+          <nav aria-label="Partner setup" className="flex shrink-0 gap-2 max-[480px]:gap-1">
+            {[{ href: href("workspace"), label: "Setup", icon: LayoutDashboard, active: !analytics }, { href: href("analytics"), label: "Analytics", icon: BarChart3, active: analytics }].map(({ href, label, icon: Icon, active }) => (
               <a key={href} href={href} onClick={navigate} aria-current={active ? "page" : undefined} className={cn("inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors max-[480px]:px-2.5 max-[480px]:text-xs", active ? "bg-(--primary-soft) text-(--link)" : "text-(--muted) hover:bg-(--soft) hover:text-(--text)")}><Icon size={17} aria-hidden="true" className="max-[480px]:hidden" />{label}</a>
             ))}
           </nav>
           <WorkspaceSwitcher workspaces={selection.options} selectedKey={workspace?.key ?? ""} disabled={selection.error} onChange={chooseWorkspace} />
         </div>
-        {selection.error ? <div role="alert" className="rounded-xl border border-(--edge) bg-(--surface) p-4 text-xs text-(--muted)"><p>We couldn’t load your workspaces.</p><Button variant="link" size="sm" onClick={selection.refresh}>Try again</Button></div> : null}
-        {selection.stale && dirty ? <p role="status" className="text-xs text-(--muted)">Workspace details changed. Your current edits are kept until you save or discard them.</p> : null}
+        {selection.error ? <div role="alert" className="rounded-xl border border-(--edge) bg-(--surface) p-4 text-xs text-(--muted)"><p>We couldn’t load your setups.</p><Button variant="link" size="sm" onClick={selection.refresh}>Try again</Button></div> : null}
+        {selection.stale && dirty ? <p role="status" className="text-xs text-(--muted)">Setup details changed. Your current edits are kept until you save or discard them.</p> : null}
         {notice ? <p role="status" className="text-xs text-(--muted)">{notice}</p> : null}
       </div>
       <Suspense fallback={<PageSkeleton />}>
-        {selection.error && !workspace ? <main id="main" className="flex-1"><h1 tabIndex={-1} className="sr-only">Workspace</h1></main> : analytics
+        {selection.error && !workspace ? <main id="main" className="flex-1"><h1 tabIndex={-1} className="sr-only">Setup</h1></main> : analytics
           ? <AnalyticsPage key={`${workspace?.key ?? "preview"}:${workspace?.revision ?? ""}`} session={session} workspace={workspace} />
           : <PartnerManagement key={workspace?.key ?? "preview"} address={session.address} workspace={workspace} onDirtyChange={setDirty} savedSetups={<SavedSetups setup={selection.selected?.setup} />} />}
       </Suspense>

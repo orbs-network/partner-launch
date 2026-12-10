@@ -36,7 +36,7 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;
         const row = deleted.rows[0];
-        if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");
+        if (!row) throw new NotificationRequestError(403, "Refresh My setups and check that you’re using the owner wallet.");
         if (row.status === "cancelled") return "already_cancelled";
         await transaction.query("UPDATE workspaces SET status='cancelled', approved_at=NULL, approved_by=NULL WHERE id=$1", [removedId]);
         notification.text = [`${body.product === "spot" ? "Spot" : "Perps"} partnership cancellation`,
@@ -44,7 +44,7 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
           `Workspace: ${body.requestId}`, `Owner wallet: ${owner}`].join("\n");
       } catch (error) {
         if (error instanceof NotificationRequestError) throw error;
-        throw new NotificationRequestError(503, "Workspace storage is unavailable. Try cancelling again shortly.");
+        throw new NotificationRequestError(503, "Setup storage is unavailable. Try cancelling again shortly.");
       }
     },
     async afterDelivery() {

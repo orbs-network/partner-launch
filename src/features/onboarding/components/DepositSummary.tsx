@@ -12,7 +12,7 @@ export function DepositSummary({ chainId, children, product = "perps" }: {
   const chain = chainById(chainId);
   return <WorkspaceActionCard title={spot ? "1. Submit deployment fee" : "1. Fund your trading account"}>
     <p className="text-sm leading-relaxed text-(--secondary-text)">
-      {spot ? "A one-time fee to deploy your Spot workspace." : "Deposit USDC into your Perps trading account to use as collateral."}
+      {spot ? "A one-time deployment fee for your Spot setup." : "Deposit USDC into your Perps trading account to use as collateral."}
     </p>
     <div className="flex items-end justify-between gap-3 py-2">
       <div className="flex shrink-0 items-end gap-2 max-[370px]:gap-1">

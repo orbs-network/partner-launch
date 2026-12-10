@@ -18,6 +18,7 @@ export interface IntegrationPromptDetails {
   /** Older prompt callers supplied the affiliate code under this name. */
   partnerName?: string;
   affiliateId?: string;
+  provisional?: boolean;
   legacyPartnerId?: string;
   requestedPartnerId?: string;
   networks?: readonly string[];
@@ -27,13 +28,14 @@ export interface IntegrationPromptDetails {
   portalOrigin?: string;
 }
 
-export function createIntegrationPrompt({ partnerName, legacyPartnerId, requestedPartnerId, affiliateId = legacyPartnerId ? undefined : partnerName, networks = [], launchPath, displayName, chooseBranding = false, portalOrigin }: IntegrationPromptDetails = {}): string {
+export function createIntegrationPrompt({ partnerName, legacyPartnerId, requestedPartnerId, provisional, affiliateId = legacyPartnerId ? undefined : partnerName, networks = [], launchPath, displayName, chooseBranding = false, portalOrigin }: IntegrationPromptDetails = {}): string {
   const code = affiliateId && !validateAffiliateId(affiliateId) ? affiliateId.toUpperCase() : undefined;
   const legacy = !code && !!legacyPartnerId;
   const fields = [
     displayName && `DEX name: ${JSON.stringify(displayName)}`,
     requestedPartnerId && `Requested Partner ID (awaiting review): ${JSON.stringify(requestedPartnerId)}`,
-    code && `DEX ID: ${JSON.stringify(code)}`,
+    code && `${provisional ? "Provisional Dex ID" : "DEX ID"}: ${JSON.stringify(code)}`,
+    provisional && code && "Use this Dex ID for the preview. Confirm the ID in the submitted setup before enabling production attribution.",
     legacy && `Saved Partner ID: ${JSON.stringify(legacyPartnerId)}`,
     networks.length && `Requested networks: ${JSON.stringify(networks)}`,
   ].filter(Boolean).join("\n");
@@ -44,10 +46,10 @@ export function createIntegrationPrompt({ partnerName, legacyPartnerId, requeste
   const referral = code
     ? "Use the supplied DEX ID as the referral code. Verify its registration on the selected lane."
     : legacy
-      ? "Preserve this workspace’s referral configuration. Only configure attribution if it has a separately confirmed referral code."
+      ? "Preserve this setup’s referral configuration. Only configure attribution if it has a separately confirmed referral code."
       : affiliateId
         ? "The saved referral code is incompatible with the current client. Confirm a supported DEX ID with the team before configuring attribution."
-        : "Start with local development. After workspace creation, copy the assigned DEX ID from My workspaces before configuring attribution.";
+        : "Start with local development. After submitting your setup, copy the assigned DEX ID from My setups before configuring attribution.";
   if (launchPath === "api") {
     const linkInstructions = legacy ? "" : `
 
@@ -91,7 +93,7 @@ Show the branded app running locally. Use the development proxy for read-only ma
 ${branding}
 ${faviconGuidance}
 ${agentGuidance}
-Free hosting only. ${hostingGuidance} Use read-only checks without wallet signatures or transactions. If my Perps workspace has no website URL after publication, direct me to add the verified HTTPS address in My workspaces. Return me to the original Partner Portal tab (${portal}/).`;
+Free hosting only. ${hostingGuidance} Use read-only checks without wallet signatures or transactions. If my Perps setup has no website URL after publication, direct me to add the verified HTTPS address in My setups. Return me to the original Partner Portal tab (${portal}/).`;
 }
 
 export const INTEGRATION_PROMPT = createIntegrationPrompt();

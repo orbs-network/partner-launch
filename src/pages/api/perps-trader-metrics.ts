@@ -28,7 +28,7 @@ export default async function perpsTraderMetrics(request: IncomingMessage, respo
   if (!allowAnalyticsAttempt(request)) return reply(429, { error: "Too many requests." });
   const params = new URL(request.url ?? "/", "http://localhost").searchParams;
   const scope = parseTraderScope(params), range = params.get("range");
-  if (!scope || params.getAll("range").length !== 1 || !range || !isAnalyticsRange(range)) return reply(400, { error: "Invalid workspace or period." });
+  if (!scope || params.getAll("range").length !== 1 || !range || !isAnalyticsRange(range)) return reply(400, { error: "Invalid setup or period." });
   try {
     return reply(200, await summaries(JSON.stringify([scope.partnerId, scope.chainId, scope.affiliateId, range]), () => readTraderMetrics(scope, range)));
   } catch { return reply(503, { error: "Trader metrics are temporarily unavailable." }); }

@@ -25,7 +25,7 @@ export async function currentTokenInterestHandler(request: IncomingMessage, resp
   if (!allowAnalyticsAttempt(request)) return reply(429, { error: "Too many requests." });
   const params = new URL(request.url ?? "/", "http://localhost").searchParams;
   const scope = parseTraderScope(params);
-  if (!scope) return reply(400, { error: "Invalid workspace." });
+  if (!scope) return reply(400, { error: "Invalid setup." });
   const { partnerId, chainId, affiliateId } = scope;
   const key = JSON.stringify([partnerId, chainId, affiliateId]);
   try {

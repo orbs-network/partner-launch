@@ -35,7 +35,7 @@ export async function perpsAffiliateAnalyticsHandler(request: IncomingMessage, r
     let linked;
     try { linked = await analyticsReferrals(ids[0], chainId); }
     catch (error) {
-      if (error instanceof UnknownAnalyticsWorkspace) { reply(404, { error: "No Perps workspace matches this Dex ID and network." }); return; }
+      if (error instanceof UnknownAnalyticsWorkspace) { reply(404, { error: "No Perps setup matches this Dex ID and network." }); return; }
       if (error instanceof ReferralCoverageUnavailable) { reply(503, { error: "DEX referral coverage is temporarily unavailable. Try again." }); return; }
       throw error;
     }

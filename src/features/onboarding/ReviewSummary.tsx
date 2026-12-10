@@ -1,3 +1,4 @@
+import { perpsPromptIdentity } from "./hooks/useIntegrationPrompt";
 import { DexUrlField } from "./steps/AppUrlStep";
 import { validateDexUrl, withUrlScheme } from "@/lib/dex-url";
 import { validateContact } from "@/lib/contact";
@@ -41,5 +42,6 @@ export function ReviewSummary({ disabled }: {
         </ReviewFieldDialog>;
     }
   }
-  return <SetupSummary draft={draft} renderEdit={edit} />;
+  const { id, idLabel } = perpsPromptIdentity(draft);
+  return <SetupSummary draft={draft} dexId={id} dexIdLabel={idLabel} renderEdit={edit} />;
 }

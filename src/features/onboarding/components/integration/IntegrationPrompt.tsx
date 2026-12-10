@@ -14,12 +14,12 @@ export function IntegrationPrompt({ launchPath, draft, triggerLabel, trigger, ch
   guided?: boolean;
 }) {
   const creator = (launchPath ?? draft?.launchPath) !== "api";
-  const { prompt, copyPrompt } = useIntegrationPrompt(draft, launchPath);
+  const { prompt, copyPrompt, summary } = useIntegrationPrompt(draft, launchPath);
   if (creator) return <BuildDexDialog trigger={trigger ?? (triggerLabel ? <Button type="button" className="w-full">{triggerLabel}</Button> : undefined)}>
-    <InlinePromptCard compact eyebrow="Ready-made UI" title="Build your DEX" description="" helper="" prompt={prompt} onCopy={copyPrompt}>{children}</InlinePromptCard>
+    <InlinePromptCard summary={summary} prompt={prompt} onCopy={copyPrompt}>{children}</InlinePromptCard>
   </BuildDexDialog>;
   if (guided) return <BuildDexDialog trigger={trigger ?? <Button type="button" className="w-full">{triggerLabel ?? "API integration prompt"}</Button>} title="API integration" description="Use your personalized instructions to add perpetual trading to your DEX or server.">
-    <InlinePromptCard compact eyebrow="Trading API" title="Integrate dPERPS" description="" helper="" prompt={prompt} onCopy={copyPrompt} instructionsLabel="Full integration prompt">{children}</InlinePromptCard>
+    <InlinePromptCard integration summary={summary} prompt={prompt} onCopy={copyPrompt}>{children}</InlinePromptCard>
   </BuildDexDialog>;
   return <PromptDialog prompt={prompt} onCopy={copyPrompt} trigger={trigger} triggerLabel={triggerLabel ?? (creator ? "Build your DEX" : "API integration prompt")}
     title={creator ? "Build your DEX" : "Your integration prompt"}

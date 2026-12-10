@@ -13,11 +13,11 @@ export type WorkspaceEdit = {
 };
 /** Canonical field order is shared by the wallet message, server validation and storage. */
 export function normalizeWorkspaceEdit(value: unknown, savedPerpsId?: string, allowStoredUrl = false): WorkspaceEdit {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Check your workspace details.");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Check your setup details.");
   const data = value as Record<string, unknown>;
   if ((data.product !== "spot" && data.product !== "perps") || typeof data.appName !== "string" || typeof data.partnerId !== "string" ||
     typeof data.url !== "string" || typeof data.wallet !== "string" || typeof data.fee !== "number" || (data.contact !== undefined && typeof data.contact !== "string") ||
-    (data.integrationMode !== "ui" && data.integrationMode !== (data.product === "spot" ? "existing" : "api"))) throw new Error("Check your workspace details.");
+    (data.integrationMode !== "ui" && data.integrationMode !== (data.product === "spot" ? "existing" : "api"))) throw new Error("Check your setup details.");
   if (typeof data.contact === "string" && validateContact(data.contact)) throw new Error(validateContact(data.contact));
   const nameError = data.product === "perps" && data.appName === data.partnerId && !validateAffiliateId(data.partnerId) ? undefined : validateDexName(data.appName);
   if (nameError) throw new Error(nameError);

@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { mockMode } from "@/features/onboarding/mock/mode";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/ContentSkeleton";
@@ -35,7 +36,7 @@ export function App() {
   if (workspaceId || pathname === "/admin" || new URLSearchParams(search).get("admin") === "true") {
     return <Suspense fallback={<AppLayout showWallet={false}><main id="main" className="mx-auto w-[min(900px,calc(100%-40px))] flex-1"><PageSkeleton label="Loading admin page" /></main></AppLayout>}><AdminPage workspaceId={workspaceId} /><Toaster /></Suspense>;
   }
-  return <><PortalApp />{mockMode && <aside aria-label="Mock mode" title="Wallet signatures only. No funds move or workspaces are created." className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-3 z-[60] rounded-full border border-(--edge) bg-(--surface) px-3 py-1 text-xs font-semibold text-(--link) shadow-sm">Mock</aside>}</>;
+  return <><PortalApp />{mockMode && <aside aria-label="Mock mode" title="Wallet signatures only. No funds move or setups are submitted." className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-3 z-[60] rounded-full border border-(--edge) bg-(--surface) px-3 py-1 text-xs font-semibold text-(--link) shadow-sm">Mock</aside>}</>;
 }
 
 function PortalApp() {
@@ -43,12 +44,12 @@ function PortalApp() {
   const [view, setView] = useState<"setup" | "manage">("setup");
   const [requestCancellationBusy, setRequestCancellationBusy] = useState(false);
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
-  const setupsView = usePathLocation() === "/workspaces";
-  const auth = useDemoLogin(() => { if (window.location.pathname !== "/workspaces") setView("manage"); });
+  const setupsView = usePathLocation() === SETUPS_PATH;
+  const auth = useDemoLogin(() => { if (window.location.pathname !== SETUPS_PATH) setView("manage"); });
   const createSetup = (product?: LaunchProduct) => {
     if (requestCancellationBusy || auth.busy || auth.walletConnecting) return;
     if (getPendingDeposit(useOnboardingStore.getState())) {
-      toast.error("Wait for the pending deposit to finish before starting a new workspace.");
+      toast.error("Wait for the pending deposit to finish before starting a new setup.");
       return;
     }
     setView("setup");
@@ -74,7 +75,7 @@ function PortalApp() {
   useEffect(() => {
     const restore = (event: PopStateEvent) => {
       if (event.state?.portalWelcome) setShowHome(true);
-      else if (window.location.pathname !== "/workspaces") setShowHome(false);
+      else if (window.location.pathname !== SETUPS_PATH) setShowHome(false);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -150,9 +151,9 @@ function PortalContent({ auth, view, setView, showHome, onChooseProduct, onPendi
         </Suspense>
       ) : (
         <main id="main" className="mx-auto my-16 grid w-[min(480px,calc(100%-32px))] gap-[22px] rounded-[25px] border border-(--edge) bg-(--surface) p-8">
-          <span className="inline-flex items-center gap-1 rounded-[7px] bg-(--tint-bg) px-1.5 py-1 text-[10px] whitespace-nowrap text-(--link)">dPERPS workspace</span>
-          <h1 className="text-[28px] tracking-[-0.8px]">Open your creator workspace</h1>
-          <p className="leading-[1.7] text-(--muted)">Sign in with your wallet to open your partner workspace and manage your DEX.</p>
+          <span className="inline-flex items-center gap-1 rounded-[7px] bg-(--tint-bg) px-1.5 py-1 text-[10px] whitespace-nowrap text-(--link)">dPERPS setup</span>
+          <h1 className="text-[28px] tracking-[-0.8px]">Open your creator setup</h1>
+          <p className="leading-[1.7] text-(--muted)">Sign in with your wallet to open your partner setup and manage your DEX.</p>
           <Button type="button" onClick={openWorkspace} disabled={walletBusy}>
             Log in with wallet
           </Button>

@@ -28,7 +28,7 @@ export function SetupDetail({ request, active, configurationPending, registratio
   const dismissalKey = request.kind === "perps" && active ? `portal-dex-active:${request.id}:${request.appUrlVersion ?? 0}` : undefined;
   const urlEditor = <WorkspaceEditDialog key={request.id} request={request} disabled={cancelling || !!request.deliveryPending} onBusyChange={onCancelBusyChange} focusUrl />;
   return <>
-    {request.deliveryPending && <WorkspaceBanner>Your workspace is saved. Team notification is pending. Your payment is recorded.</WorkspaceBanner>}
+    {request.deliveryPending && <WorkspaceBanner>Your setup is saved. Team notification is pending. Your payment is recorded.</WorkspaceBanner>}
     {dismissalKey && <DexActiveBanner key={dismissalKey} dismissalKey={dismissalKey} />}
     {approvedId && <DexApprovalBanner key={`${request.id}:${approvedId}`}
       dismissalKey={`portal-dex-id-approved:${request.id}:${approvedId.toUpperCase()}`} />}
@@ -36,7 +36,7 @@ export function SetupDetail({ request, active, configurationPending, registratio
     {usesWebsite && !request.appUrl && <WorkspaceBanner icon={Globe2} action={urlEditor}>
       Your website URL is required to activate trading.
     </WorkspaceBanner>}
-    {configurationPending ? <WorkspaceCardSkeleton label="Loading workspace configuration" /> : <>
+    {configurationPending ? <WorkspaceCardSkeleton label="Loading setup configuration" /> : <>
       {request.hasPendingEdit || request.pendingEdit ? <WorkspaceBanner icon={CircleAlert} warning action={<WorkspaceEditDialog request={request}
         disabled={cancelling || !!request.deliveryPending} onBusyChange={onCancelBusyChange} recoveryAction />}>
         Your earlier changes weren’t saved. Review them to submit them again.

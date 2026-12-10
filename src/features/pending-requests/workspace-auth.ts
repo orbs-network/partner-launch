@@ -20,7 +20,7 @@ export async function postAsWallet(url: string, body: Record<string, unknown>, a
     try {
       return await portalFetch(url, { ...init, signal });
     } catch (error) {
-      if (signal.aborted) throw new Error("Couldn’t confirm the update. Refresh your workspace before retrying.");
+      if (signal.aborted) throw new Error("Couldn’t confirm the update. Refresh your setup before retrying.");
       throw error;
     }
   };

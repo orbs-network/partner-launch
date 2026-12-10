@@ -1,3 +1,4 @@
+import { subpartnerIdPattern } from "../subpartner-registration";
 import { readDepositReceipt } from "../deposit-receipt-summary";
 import { normalizeOrigin } from "../../../lib/website-origin";
 import { MAX_CONTACT_LENGTH } from "../../../lib/contact";
@@ -150,6 +151,7 @@ export function sanitizeDraft(value: unknown): SavedDraft {
     appUrl: typeof value.appUrl === "string" ? value.appUrl.slice(0, 2049) : "",
     contact: typeof value.contact === "string" ? value.contact.slice(0, MAX_CONTACT_LENGTH + 1) : "",
     ownerWallets: restoreOwnerWallets(value.ownerWallets),
+    proposedDexId: typeof value.proposedDexId === "string" && subpartnerIdPattern.test(value.proposedDexId) ? value.proposedDexId : undefined,
     affiliateSource: value.affiliateSource === "generated" || value.affiliateSource === "wallet" || value.affiliateSource === "custom" ? value.affiliateSource : undefined,
     partnerName:
       typeof value.partnerName === "string"
@@ -258,6 +260,7 @@ export function selectDraft(state: OnboardingDraft): SavedDraft {
     contact: state.contact ?? "",
     ownerWallets: state.ownerWallets ?? [],
     partnerName: state.partnerName,
+    ...(state.proposedDexId ? { proposedDexId: state.proposedDexId } : {}),
     affiliateSource: state.affiliateSource,
     brandColor: state.brandColor,
     logoDataUrl: state.logoDataUrl,

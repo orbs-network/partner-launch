@@ -21,7 +21,7 @@ export function DexUrlField({ url, onChange, error: urlError, disabled }: {
     <FieldError id="app-url-error" message={urlError} />
     <div id="app-url-help" className="mt-4 flex items-start gap-3 rounded-2xl border border-(--edge) bg-(--primary-soft) p-4 text-(--text)">
       <CircleAlert size={19} className="mt-0.5 shrink-0 text-(--link)" aria-hidden="true" />
-      <div className="min-w-0"><p className="text-sm font-semibold">Website access for trading</p><p className="mt-1 text-[13px] leading-[1.65] text-(--secondary-text)">Your DEX URL must use HTTPS. If you don’t have it yet, leave this field blank and add it later in My workspaces. The Perps API must allow your website origin before trading goes live.</p></div>
+      <div className="min-w-0"><p className="text-sm font-semibold">Website access for trading</p><p className="mt-1 text-[13px] leading-[1.65] text-(--secondary-text)">Your DEX URL must use HTTPS. If you don’t have it yet, leave this field blank and add it later in My setups. The Perps API must allow your website origin before trading goes live.</p></div>
     </div>
   </>;
 }

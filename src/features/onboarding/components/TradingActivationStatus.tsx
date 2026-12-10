@@ -16,8 +16,8 @@ function activationDescription(status: PartnerActivationStatus | undefined, api:
     case "registered":
       if (api) return "Your Dex ID is registered. Waiting for the selected network to become available.";
       return website ? "Your Dex ID is registered. Waiting for the Perps server to allow your website origin."
-        : "Your Dex ID is registered. Add your website URL in My workspaces to enable trading.";
-    default: return "Trading availability has yet to be confirmed for this workspace.";
+        : "Your Dex ID is registered. Add your website URL in My setups to enable trading.";
+    default: return "Trading availability has yet to be confirmed for this setup.";
   }
 }
 
@@ -35,7 +35,7 @@ export function TradingActivationStatus({ receipt, chainIds, appUrl, integration
   const statusDescriptionId = descriptionId ?? generatedDescriptionId;
   if (status.isPending && !showPendingOnLoad) return <div role="status" aria-label="Checking trading activation"><Skeleton className="h-20 rounded-2xl" /></div>;
   const activation = status.isPending ? "pending" : status.data;
-  const description = status.isError ? "We couldn’t check your workspace status. Try again." : activationDescription(activation, integrationMode === "api", appUrl);
+  const description = status.isError ? "We couldn’t check your setup status. Try again." : activationDescription(activation, integrationMode === "api", appUrl);
   const pending = activation !== "active" || status.isError;
   const unavailable = status.isError || activation === "access-unavailable";
   const registrationPending = activation === "pending";

@@ -3,11 +3,12 @@ import { useEffect } from "react";
 import { trackAppVisit, trackEvent } from "../lib/telemetry/analytics";
 import { errorFields } from "../lib/telemetry/event-fields";
 import Head from "next/head";
+import { PortalMetadata } from "../components/PortalMetadata";
 import "@rainbow-me/rainbowkit/styles.css";
 import "../components/ui/theme.css";
 import "../styles.css";
 
-export default function PortalApp({ Component, pageProps }: AppProps) {
+export default function PortalApp({ Component, pageProps, router }: AppProps) {
   useEffect(() => {
     trackAppVisit();
     const onError = (event: ErrorEvent) => {
@@ -28,5 +29,9 @@ export default function PortalApp({ Component, pageProps }: AppProps) {
       window.removeEventListener("popstate", trackAppVisit);
     };
   }, []);
-  return <><Head><title>Orbs Partner Portal</title><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="description" content="Launch a branded DEX for your community with Orbs. Choose your DEX name and fees wallet, then integrate through our docs or API." /><meta property="og:site_name" content="Orbs Partner Portal" /><meta property="og:title" content="Orbs Partner Portal" /><meta property="og:description" content="Launch a branded DEX for your community with Orbs." /></Head><Component {...pageProps} /></>;
+  return <>
+    <Head><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /></Head>
+    <PortalMetadata route={router.pathname} />
+    <Component {...pageProps} />
+  </>;
 }

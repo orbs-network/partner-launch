@@ -1,9 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   agentRules: false,
-  async redirects() {
-    return [{ source: "/setups", destination: "/workspaces", permanent: true }];
-  },
   webpack(config, { isServer }) {
     // Server modules use Node-compatible .js import specifiers in TypeScript.
     if (!isServer) config.resolve.alias["@react-native-async-storage/async-storage"] = false;

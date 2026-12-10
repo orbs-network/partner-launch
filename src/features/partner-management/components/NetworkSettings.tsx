@@ -13,7 +13,7 @@ export function NetworkSettings({ settings }: { settings: Settings }) {
   return (
     <SettingsCard title="Networks" description="Choose one network where your customers can trade." icon={Network} className="col-span-full max-[720px]:col-auto max-[720px]:row-auto">
       <div className="mb-[14px] flex items-center justify-between gap-2.5 text-[11px] text-(--muted)">
-        <span className="flex items-center gap-1">Select one network<FieldHelp label="Trading networks">Choose the network for this workspace. Saving requests a change; it does not activate trading.</FieldHelp></span>
+        <span className="flex items-center gap-1">Select one network<FieldHelp label="Trading networks">Choose the network for this setup. Saving requests a change; it does not activate trading.</FieldHelp></span>
         <strong className="rounded-lg bg-(--primary-soft) px-2 py-[5px] text-[10px] font-medium text-(--link)">{settings.profile.chainIds.length} selected</strong>
       </div>
       <div className="grid grid-cols-4 gap-2.5 max-[1100px]:grid-cols-3 max-[720px]:grid-cols-2 max-[370px]:grid-cols-1" role="group" aria-label="Trading networks" aria-describedby={settings.errors.chainIds ? "managed-network-error" : undefined}>

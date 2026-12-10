@@ -15,5 +15,5 @@ export async function walletRequestsHandler(request: IncomingMessage, response: 
   if (wallets.length !== 1 || !isAddress(wallets[0])) { reply(400, { error: "Enter a valid wallet address." }); return; }
   const wallet = wallets[0];
   try { reply(200, { requests: await listWalletRequests(database ?? requestDatabase(), wallet) }); }
-  catch { reply(503, { error: "Your workspaces are temporarily unavailable." }); }
+  catch { reply(503, { error: "Your setups are temporarily unavailable." }); }
 }

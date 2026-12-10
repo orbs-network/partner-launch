@@ -60,7 +60,7 @@ export async function readSpotTransfer(rpc: PublicClient, owner: Address, target
         log.args.from.toLowerCase() === owner.toLowerCase() && log.args.to.toLowerCase() === recipient.toLowerCase() && log.args.value === amount);
       if (!matches || receipt.status !== "success" ||
         (receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() && !await matchesTag(hash)))
-        throw new Error("This transaction does not match the deployment fee for this workspace. Check your wallet activity.");
+        throw new Error("This transaction does not match the deployment fee for this setup. Check your wallet activity.");
       safeStorage.setItem(key, hash);
       return { ...base, state: "paid", hash };
     }

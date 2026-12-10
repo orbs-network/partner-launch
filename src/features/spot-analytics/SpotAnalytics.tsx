@@ -36,8 +36,8 @@ function PartnerAnalytics({ partnerId, wallet, navigation, pending }: { partnerI
       {navigation}
       {catalog.isPending ? <AnalyticsSkeleton product="spot" /> : <div className="rounded-xl border border-(--edge) bg-(--surface) p-6">
         <div role={catalog.isError ? "alert" : "status"}>
-          <h2 className="text-lg font-semibold">{catalog.isError ? "Couldn’t load the Spot chain catalog." : "Order history isn’t available for this workspace yet."}</h2>
-          {!catalog.isError && pending ? <p className="mt-2 text-sm text-(--muted)">Order history appears after the Orbs team approves your workspace and your DEX places its first order.</p> : null}
+          <h2 className="text-lg font-semibold">{catalog.isError ? "Couldn’t load the Spot chain catalog." : "Order history isn’t available for this setup yet."}</h2>
+          {!catalog.isError && pending ? <p className="mt-2 text-sm text-(--muted)">Order history appears after the Orbs team approves your setup and your DEX places its first order.</p> : null}
         </div>
         <Button type="button" variant="secondary" className="mt-4 min-h-11" disabled={catalog.isFetching}
           onClick={() => void catalog.refetch({ cancelRefetch: false })}>{catalog.isError ? "Try again" : "Check availability"}</Button>

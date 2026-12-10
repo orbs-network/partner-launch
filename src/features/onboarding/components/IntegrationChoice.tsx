@@ -33,7 +33,7 @@ export function IntegrationChoice({ product, selected, onSelect, error, disabled
     )}</div>)}
     <FieldError id="integration-choice-error" message={error} />
     <p className="text-sm leading-relaxed text-(--secondary-text)">{product === "Spot"
-      ? `Creating a Spot workspace requires a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC on Arbitrum One.`
-      : `To create a workspace, deposit ${PERPS_DEPOSIT_AMOUNT} USDC as trading collateral on your selected network.`}</p>
+      ? `Submitting a Spot setup requires a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC on Arbitrum One.`
+      : `To submit a Perps setup, deposit ${PERPS_DEPOSIT_AMOUNT} USDC as trading collateral on your selected network.`}</p>
   </fieldset>;
 }

@@ -31,6 +31,6 @@ export async function lookupSpotFee(db: Pool, res: NextApiResponse, address: Add
     }
     return res.json({ ...paidSpotDeposit(row), requestedPartnerId, assignedPartnerId });
   }
-  if (recovery !== undefined) return res.status(409).json({ error: "The earlier payment changed. Check your workspace before paying." });
+  if (recovery !== undefined) return res.status(409).json({ error: "The earlier payment changed. Check your setup before paying." });
   return res.json({ state: "unpaid" });
 }

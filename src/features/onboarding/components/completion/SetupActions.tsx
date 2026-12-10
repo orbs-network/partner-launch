@@ -8,8 +8,8 @@ export function SetupActions({ onOpenSetups, busy = false, children }: {
   children?: ReactNode;
 }) {
   return (
-    <footer className="mt-6 flex flex-wrap items-center justify-between gap-2" aria-label="Workspace actions">
-      {onOpenSetups ? <Button type="button" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onOpenSetups} disabled={busy}><Inbox size={15} aria-hidden="true" />View workspace</Button> : null}
+    <footer className="mt-6 flex flex-wrap items-center justify-between gap-2" aria-label="Setup actions">
+      {onOpenSetups ? <Button type="button" size="sm" className="min-h-11 rounded-xl px-3 text-[13px]" onClick={onOpenSetups} disabled={busy}><Inbox size={15} aria-hidden="true" />View setup</Button> : null}
       {children}
     </footer>
   );

@@ -16,16 +16,16 @@ export default async function workspaceRecovery(req: NextApiRequest, res: NextAp
   try {
     const owner = await authenticateWallet(req, req.body?.proof);
     if (!owner || typeof req.body?.address !== "string" || owner.toLowerCase() !== req.body.address.toLowerCase())
-      return res.status(401).json({ error: "Sign with the wallet that owns this workspace." });
+      return res.status(401).json({ error: "Sign with the wallet that owns this setup." });
     const db = requestDatabase();
     if (req.body.requestId !== undefined) {
       if (typeof req.body.requestId !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(req.body.requestId))
-        return res.status(400).json({ error: "Check your workspace link." });
+        return res.status(400).json({ error: "Check your setup link." });
       const result = await db.query(`SELECT (details->'pendingEdit') - 'contact' AS edit, COALESCE(details->>'workspaceVersion','0') AS version
         FROM workspaces WHERE lower(owner_wallet)=$1 AND id=$2 AND delivered_at IS NOT NULL AND status <> 'cancelled'`, [owner.toLowerCase(), req.body.requestId]);
-      if (!result.rows.length) return res.status(404).json({ error: "Workspace unavailable." });
+      if (!result.rows.length) return res.status(404).json({ error: "Setup unavailable." });
       return res.json(result.rows[0]);
     }
-    return res.status(400).json({ error: "Choose a workspace." });
-  } catch { return res.status(503).json({ error: "Couldn’t check saved workspaces. Try again." }); }
+    return res.status(400).json({ error: "Choose a setup." });
+  } catch { return res.status(503).json({ error: "Couldn’t check saved setups. Try again." }); }
 }

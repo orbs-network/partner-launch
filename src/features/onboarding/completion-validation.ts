@@ -14,7 +14,7 @@ export function getSetupCompletionError(
     const error = getStepError(step, draft);
     if (error) return error;
   }
-  if (!hasSetupRequestReceipt(draft) || (draft.setupRequestReceipt?.transport !== "server" && draft.setupRequestReceipt?.notification !== "telegram")) return "Save your workspace before finishing.";
+  if (!hasSetupRequestReceipt(draft) || (draft.setupRequestReceipt?.transport !== "server" && draft.setupRequestReceipt?.notification !== "telegram")) return "Save your setup before finishing.";
   const owner = draft.setupRequestReceipt.verification !== undefined ? draft.setupRequestReceipt.ownerWallet :
     isSetupSubmission(draft.setupSubmission, draft) ? draft.setupSubmission.address : undefined;
   if (wallet.status !== "connected" || !wallet.address || owner?.toLowerCase() !== wallet.address.toLowerCase())

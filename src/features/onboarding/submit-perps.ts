@@ -30,11 +30,11 @@ export async function submitPerps(
   }
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = isRecord(result) && typeof result.error === "string" ? result.error : `Workspace submission failed (HTTP ${response.status}).`;
+    const message = isRecord(result) && typeof result.error === "string" ? result.error : `Setup submission failed (HTTP ${response.status}).`;
     if (isRecord(result) && result.code === "affiliate_id_taken") throw new AffiliateIdError(message);
     throw new Error(message);
   }
   if (!isRecord(result) || (result.delivered !== true && !(result.created === true && result.delivered === false)) || typeof result.submittedAt !== "string" ||
-    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm workspace creation. Please try again.");
+    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm your submission. Please try again.");
   return { submittedAt: result.submittedAt, delivered: result.delivered === true };
 }

@@ -9,7 +9,7 @@ import { fetchPerpsAnalytics, type PerpsAnalytics as Metrics } from "./api";
 
 export function PerpsAnalytics({ request, navigation }: { request: Pick<PerpsRequest, "affiliateId" | "partnerId" | "chainIds">; navigation?: ReactNode }) {
   const chainId = request.chainIds[0];
-  if (request.chainIds.length !== 1) return <div className="grid gap-5">{navigation}<p role="status">Analytics requires a workspace with one network.</p></div>;
+  if (request.chainIds.length !== 1) return <div className="grid gap-5">{navigation}<p role="status">Analytics requires a setup with one network.</p></div>;
   const affiliate = request.affiliateId;
   const scopeNote = (data: InterestMetrics) => data.indexedWalletCount === undefined ? undefined : `Partial coverage · ${data.indexedWalletCount} linked wallets`;
   const source = {

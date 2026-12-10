@@ -29,7 +29,7 @@ function completedSnapshot(value: unknown, owner?: Address): OnboardingDraft {
   const signer = setupOwner(draft);
   if (!draft.completed || !signer ||
     (owner && signer.toLowerCase() !== owner.toLowerCase())) {
-    throw new Error("Only a completed setup can be saved to its wallet workspace.");
+    throw new Error("Finish this setup before saving it to your wallet’s list.");
   }
   return draft;
 }

@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { mockMode } from "../mock-mode.js";
 import { errorFields, publicFields, type StoryFields } from "./event-fields.js";
 export type { StoryFields } from "./event-fields.js";
@@ -26,7 +27,7 @@ function id() {
 function readPage() {
   const { pathname, search } = window.location;
   const params = new URLSearchParams(search);
-  const candidate = params.get(pathname === "/workspaces" ? "product" : "setup");
+  const candidate = params.get(pathname === SETUPS_PATH ? "product" : "setup");
   const product = candidate === "spot" || candidate === "perps" ? candidate : undefined;
   let name = "other";
   let selection = "";
@@ -34,7 +35,7 @@ function readPage() {
     name = params.get("section") === "analytics" ? "admin-workspace-analytics" : "admin-workspace";
     selection = pathname;
   } else if (pathname === "/admin" || params.get("admin") === "true") name = "admin";
-  else if (pathname === "/workspaces") {
+  else if (pathname === SETUPS_PATH) {
     name = params.get("section") === "analytics" ? "workspace-analytics" : params.has("id") ? "workspace-overview" : "workspaces";
     selection = params.get("id") ?? "";
   } else if (pathname === "/") {

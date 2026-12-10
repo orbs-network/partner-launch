@@ -21,13 +21,13 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
   const issued = Date.parse(proof.issuedAt);
   const age = Date.now() - issued;
   if (!Number.isFinite(issued) || new Date(issued).toISOString() !== proof.issuedAt || age < -30_000 || age > 5 * 60_000) {
-    throw new NotificationRequestError(403, "The workspace signature expired. Select Create workspace to sign again.");
+    throw new NotificationRequestError(403, "Your signature expired. Select “Submit setup” to sign again.");
   }
   const { appName, feesWallet, integrationMode, tradingFeeTenthsBps, dexUrl } = record.details;
   if (!record.partnerId || !record.ownerWallet || typeof appName !== "string" || typeof feesWallet !== "string" ||
       (integrationMode !== "ui" && integrationMode !== "existing") || typeof tradingFeeTenthsBps !== "number" ||
       (dexUrl !== undefined && typeof dexUrl !== "string")) {
-    throw new NotificationRequestError(400, "Review your Spot workspace details and try again.");
+    throw new NotificationRequestError(400, "Review your Spot setup details and try again.");
   }
   let fee: Pick<FeeRow, "owner_wallet" | "tx_hash"> | undefined;
   const directHash = isRecord(body) && typeof body.paymentHash === "string" && isHash(body.paymentHash) ? body.paymentHash.toLowerCase() as Hash : undefined;
@@ -54,9 +54,9 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
   const message = spotWorkspaceMessage({ appName, feesWallet, integrationMode, tradingFeeTenthsBps, dexUrl, ownerWallets: record.ownerWallets ?? [] },
     { payer: fee.owner_wallet, partnerId: record.partnerId, requestId: record.id, hash: fee.tx_hash, origin, issuedAt: proof.issuedAt });
   if (!await verifyWalletMessage(fee.owner_wallet, message, proof.signature, FUNDING_CHAIN_ID)) {
-    throw new NotificationRequestError(403, "Sign the workspace details with the wallet that paid the Spot deployment fee.");
+    throw new NotificationRequestError(403, "Sign the setup details with the wallet that paid the Spot deployment fee.");
   }
-  if (directHash && directHash !== fee.tx_hash) throw new NotificationRequestError(409, "The payment for this workspace changed.");
+  if (directHash && directHash !== fee.tx_hash) throw new NotificationRequestError(409, "The payment for this setup changed.");
   if (directHash && !alreadyDelivered && isRecord(body)) {
     if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
     const base = typeof body.localTestPartnerId === "string" ? body.localTestPartnerId : generateSpotAppId(appName);

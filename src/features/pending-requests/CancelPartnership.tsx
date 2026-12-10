@@ -70,9 +70,9 @@ export function CancelPartnership({ request, disabled, onBusyChange, onCancelled
         ...data, requests: data.requests.filter(row => row.id !== request.id),
       }));
       if (mounted.current) onCancelled();
-      toast.success("Spot request cancelled", { id, description: `${request.appName} was removed from My workspaces.`, duration: 8000 });
+      toast.success("Spot request cancelled", { id, description: `${request.appName} was removed from My setups.`, duration: 8000 });
     } catch (cause) {
-      const message = userErrorMessage(cause instanceof Error && cause.name === "Error" ? cause : undefined, "Connection interrupted. Refresh My workspaces to check whether the workspace was removed.");
+      const message = userErrorMessage(cause instanceof Error && cause.name === "Error" ? cause : undefined, "Connection interrupted. Refresh My setups to check whether the setup was removed.");
       toast.error(message, { id, duration: 30000 });
     } finally {
       inFlight.current = false;
@@ -86,7 +86,7 @@ export function CancelPartnership({ request, disabled, onBusyChange, onCancelled
         onEscapeKeyDown={event => { if (inFlight.current) event.preventDefault(); }} onPointerDownOutside={event => { if (inFlight.current) event.preventDefault(); }}>
         <DialogTitle>Cancel this Spot request?</DialogTitle>
         <DialogDescription className="space-y-3">
-          <span className="block">Confirm with your owner wallet to notify the team and remove the pending <strong className="font-medium text-(--text) [overflow-wrap:anywhere]">{request.appName}</strong> request from My workspaces.</span>
+          <span className="block">Confirm with your owner wallet to notify the team and remove the pending <strong className="font-medium text-(--text) [overflow-wrap:anywhere]">{request.appName}</strong> request from My setups.</span>
         </DialogDescription>
         <div className="mt-5 grid gap-2">
           <label htmlFor="cancel-partnership-name" className="text-sm font-medium text-(--text)">Type <strong className="select-text break-all">{request.appName}</strong> to confirm</label>

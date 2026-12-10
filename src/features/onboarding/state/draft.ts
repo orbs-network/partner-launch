@@ -23,6 +23,7 @@ export const initialDraft: OnboardingDraft = {
   ownerWallets: [],
   partnerName: "",
   affiliateSource: undefined,
+  proposedDexId: undefined,
   brandColor: DEFAULT_BRAND_COLOR,
   logoDataUrl: "",
   revenueWallet: "",

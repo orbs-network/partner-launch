@@ -6,7 +6,7 @@ import { SavedSetupStatus } from "./SavedSetupStatus";
 export function SavedSetups({ setup }: { setup?: SavedSetup }) {
   if (!setup) return (
     <section className="mb-5" aria-label="Submitted setups">
-      <p className="rounded-2xl border border-(--edge) bg-(--surface) px-4 py-3 text-xs leading-[1.7] text-(--muted)">No workspaces available.</p>
+      <p className="rounded-2xl border border-(--edge) bg-(--surface) px-4 py-3 text-xs leading-[1.7] text-(--muted)">No setups available.</p>
     </section>
   );
   const name = setup.draft.launchPath === "api" ? setup.draft.partnerName : setup.draft.displayName || setup.draft.partnerName;

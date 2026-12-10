@@ -12,5 +12,5 @@ export async function lockPerpsWorkspace(client: PoolClient, request: NewSetupRe
     "SELECT 1 FROM workspaces WHERE product = 'perps' AND lower(owner_wallet) = $1 AND status <> 'cancelled' AND id <> $2 LIMIT 1",
     [owner, request.id],
   );
-  if (existing.rowCount) throw new PerpsWorkspaceExistsError("This wallet already has a Perps workspace. Open it from My workspaces.");
+  if (existing.rowCount) throw new PerpsWorkspaceExistsError("This wallet already has a Perps setup. Open it from My setups.");
 }

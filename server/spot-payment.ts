@@ -166,7 +166,7 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
           [row.id, normalized, result.index, JSON.stringify(result.details), recovering, assignedId.toLowerCase()]);
       }
       row = (await open()).rows[0];
-      if (!row || !matchesAttempt(row)) return res.status(409).json({ error: "Payment was already used. Check My workspaces." });
+      if (!row || !matchesAttempt(row)) return res.status(409).json({ error: "Payment was already used. Check My setups." });
     }
     if (row.verified_at) return res.json(paidSpotDeposit(row));
     return res.json({ state: "pending", id: row.id, recipient: row.recipient, hash: row.tx_hash, tag: row.attempt_tag, promptAvailable: row.wallet_prompt_id === reservedPrompt && !row.tx_hash, started, nextCursor });

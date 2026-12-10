@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { useAccount } from "wagmi";
 import { SPOT_ONBOARDING_ENABLED } from "@/config/spot-onboarding";
@@ -34,7 +35,7 @@ export function SetupRouter(props: {
     setFormVersion(version => version + 1);
   }, [address, status]);
   useEffect(() => {
-    const restore = (event: PopStateEvent) => { if (window.location.pathname !== "/workspaces" && !event.state?.portalWelcome) setSpot(spotSelected()); };
+    const restore = (event: PopStateEvent) => { if (window.location.pathname !== SETUPS_PATH && !event.state?.portalWelcome) setSpot(spotSelected()); };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);

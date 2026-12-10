@@ -29,16 +29,24 @@ test("restores Spot drafts, preserves cancelled reset, and clears a confirmed re
   await page.getByRole("button", { name: "Launch spot" }).click();
   await expect(next(page)).toBeDisabled();
 });
-test("opens legacy workspace routes and connects an empty wallet", async ({ page, wallet }) => {
-  await page.goto("/setups");
-  await expect(page).toHaveURL(/\/workspaces$/);
+test("opens legacy setup routes and connects an empty wallet", async ({ page, wallet }) => {
+  const suffix = "?id=TEST2&product=perps&section=analytics&range=30d#details";
+  await page.goto("/workspaces" + suffix);
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === "/setups" + suffix);
+  await expect(page.getByRole("heading", { name: "Connect the wallet you set up with" })).toBeVisible();
+  // Keeping the original document avoids a loop with the former cached HTTP redirect.
+  expect(await page.evaluate(() => new URL(performance.getEntriesByType("navigation")[0].name).pathname)).toBe("/workspaces");
+  await page.reload();
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === "/setups" + suffix);
+  await page.goto("/workspaces");
+  await expect(page).toHaveURL(/\/setups$/);
   await expect(page.getByRole("heading", { name: "Connect the wallet you set up with" })).toBeVisible();
   await connect(page);
-  await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No setups yet" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "No workspaces yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No setups yet" })).toBeVisible();
   expect(wallet.transactions).toHaveLength(0);
   expect(wallet.signatures).toHaveLength(0);
-  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+  await page.getByRole("button", { name: "Start setup", exact: true }).click();
   await expect(page.getByRole("button", { name: "Launch perpetuals" })).toBeVisible();
 });

@@ -4,7 +4,7 @@ New portal integrations use the `global` Partner ID on the selected network. The
 
 ## Prepare your setup
 
-Copy the API integration prompt from Perps setup or My workspaces. If the setup prompt has no DEX ID yet, start with fixtures and copy the updated prompt after workspace creation for the assigned code and numeric chain ID. Use those values even when the code differs from the DEX name.
+Copy the API integration prompt from Perps setup or My setups. If the setup prompt has no DEX ID yet, start with fixtures and copy the updated prompt after submitting your setup for the assigned code and numeric chain ID. Use those values even when the code differs from the DEX name.
 
 ## Send the Dex ID
 
@@ -44,7 +44,7 @@ curl --fail-with-body 'https://perps-api.orbs.network/api/v1/markets' \
 
 These public identifiers select a lane; they are not authentication secrets. Handle unsupported-partner, unavailable-network and service errors explicitly instead of falling back to another partner's configuration.
 
-Older workspaces with a separately assigned Partner ID should keep their confirmed lane and matching chain configuration. A legacy Partner ID alone supplies no referral code.
+Older setups with a separately assigned Partner ID should keep their confirmed lane and matching chain configuration. A legacy Partner ID alone supplies no referral code.
 
 ## Authentication and signing
 

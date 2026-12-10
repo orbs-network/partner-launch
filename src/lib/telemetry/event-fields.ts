@@ -75,7 +75,7 @@ const rules: [RegExp, string][] = [
   [/does not match|couldn.t verify|could not verify/i, "verification-failed"],
   [/storage/i, "storage-unavailable"],
   [/wallet .*changed|reconnect|connector not connected/i, "wallet-changed"],
-  [/no longer available|already .*workspace|already .*assigned/i, "conflict"],
+  [/no longer available|already .*(?:workspace|setup|assigned)/i, "conflict"],
   [/failed to fetch|fetch failed|network|rpc|connection/i, "network-error"],
 ];
 

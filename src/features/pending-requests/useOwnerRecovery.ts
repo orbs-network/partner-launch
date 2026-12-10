@@ -10,16 +10,16 @@ export function useOwnerRecovery() {
   const { address } = useAccount();
   const { signMessageAsync } = useSignMessage();
   return async (requestId: string) => {
-    if (!address) throw new Error("Connect the wallet you used for this workspace.");
+    if (!address) throw new Error("Connect the wallet you used for this setup.");
     const assertCurrent = () => {
-      if (!mounted.current || getAccount(config).address !== address) throw new Error("Reconnect the wallet used for this workspace.");
+      if (!mounted.current || getAccount(config).address !== address) throw new Error("Reconnect the wallet used for this setup.");
     };
     const response = await postAsWallet("/api/workspace-recovery", { requestId }, address, signMessageAsync,
       assertCurrent, { readOnly: true, requiresProof: true });
-    if (!response.ok) throw new Error("Couldn’t check your saved workspace. Try again.");
+    if (!response.ok) throw new Error("Couldn’t check your saved setup. Try again.");
     const data: unknown = await response.json();
     if (!isRecord(data) || typeof data.version !== "string" || !/^\d+$/.test(data.version) ||
-      (data.edit !== null && !isRecord(data.edit))) throw new Error("Refresh your workspace and try again.");
+      (data.edit !== null && !isRecord(data.edit))) throw new Error("Refresh your setup and try again.");
     assertCurrent();
     return data;
   };

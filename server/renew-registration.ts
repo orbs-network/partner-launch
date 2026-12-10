@@ -14,13 +14,13 @@ export async function renewRegistrationHandler(req: NextApiRequest, res: NextApi
   if (req.headers["content-type"]?.split(";")[0] !== "application/json") return res.status(415).end();
   const { id, registration } = req.body ?? {};
   if (typeof id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id) || typeof registration !== "string")
-    return res.status(400).json({ error: "Invalid workspace registration." });
+    return res.status(400).json({ error: "Invalid setup registration." });
   if (!allowAttempt(req)) return res.status(429).json({ error: "Wait a minute before trying again." });
   try {
     const db = database ?? requestDatabase();
     const eligible = "product = 'perps' AND status <> 'cancelled' AND verified_funding = 'deposit' AND dex_registration_proof IS NOT NULL AND delivered_at IS NOT NULL";
     const { rows } = await db.query(`SELECT owner_wallet, affiliate_id, details->'builderFeeTenthsBps' AS fee FROM workspaces WHERE id = $1 AND ${eligible}`, [id]);
-    if (!rows[0]) return res.status(404).json({ error: "This workspace has no registration to renew." });
+    if (!rows[0]) return res.status(404).json({ error: "This setup has no registration to renew." });
     const { owner_wallet, affiliate_id, fee } = rows[0];
     const { proof } = await subpartnerNotification(registration, undefined, { ownerWallet: owner_wallet, affiliateId: affiliate_id, builderFeeTenthsBps: fee },
       { registered: true, summaryHtml: "" });
@@ -28,7 +28,7 @@ export async function renewRegistrationHandler(req: NextApiRequest, res: NextApi
       WHERE id=$1 AND ${eligible} AND owner_wallet=$3 AND affiliate_id=$4 AND details->'builderFeeTenthsBps'=to_jsonb($5::integer)
         AND (dex_registration_proof = $2::jsonb OR (dex_registration_proof->'message'->>'timestamp')::bigint < $6)
       RETURNING id`, [id, JSON.stringify(proof), owner_wallet, affiliate_id, fee, proof.message.timestamp]);
-    if (!updated.rowCount) return res.status(409).json({ error: "The registration changed. Refresh the workspace." });
+    if (!updated.rowCount) return res.status(409).json({ error: "The registration changed. Refresh the setup." });
     return res.json({ renewed: true });
   } catch (error) {
     if (error instanceof NotificationRequestError) return res.status(error.status).json({ error: error.message });

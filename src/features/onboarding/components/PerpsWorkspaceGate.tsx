@@ -23,7 +23,7 @@ export function PerpsWorkspaceGate({ children, enabled, affiliate, onBackToWelco
   if (!enabled) return children;
   if (isConnecting || isReconnecting) return <ContentSkeleton label="Connecting your wallet" />;
   if (!isConnected) return children;
-  if (loading) return <ContentSkeleton label="Checking your workspaces" />;
+  if (loading) return <ContentSkeleton label="Checking your setups" />;
   const workspace = workspaceFor("perps");
   if (!error && (!workspace || ((receipt?.notification === "telegram" || receipt?.transport === "server") && workspace.id === receipt.requestId))) {
     if (onBackToWelcome && affiliate.conflictingCode) return visible ? children : null;
@@ -43,9 +43,9 @@ export function PerpsWorkspaceGate({ children, enabled, affiliate, onBackToWelco
   }
   return <section aria-labelledby="perps-workspace-gate-title" className="rounded-[32px] border border-(--panel-border) bg-(--surface) p-8 max-[720px]:rounded-3xl max-[720px]:p-[21px]">
     <span className="flex size-11 items-center justify-center rounded-xl bg-(--primary-soft) text-(--link)"><Layers size={21} aria-hidden="true" /></span>
-    <h1 id="perps-workspace-gate-title" className="mt-5 text-2xl font-semibold text-(--text)">{workspace ? "You already have a Perps workspace" : "Couldn’t check your workspaces"}</h1>
-    <p className="mt-2 text-sm leading-relaxed text-(--muted)">{workspace ? <>Continue with <strong className="font-medium text-(--text)">{workspace.appName}</strong> to manage your workspace.</> : "Check your connection and try again before continuing."}</p>
-    {workspace ? <div className="mt-6 flex flex-wrap gap-3"><Button asChild className="min-h-11"><a href={workspaceHref(workspace)} onClick={navigateWithinApp}>Open workspace <ArrowRight size={16} aria-hidden="true" /></a></Button>
+    <h1 id="perps-workspace-gate-title" className="mt-5 text-2xl font-semibold text-(--text)">{workspace ? "You already have a Perps setup" : "Couldn’t check your setups"}</h1>
+    <p className="mt-2 text-sm leading-relaxed text-(--muted)">{workspace ? <>Continue with <strong className="font-medium text-(--text)">{workspace.appName}</strong> to manage your setup.</> : "Check your connection and try again before continuing."}</p>
+    {workspace ? <div className="mt-6 flex flex-wrap gap-3"><Button asChild className="min-h-11"><a href={workspaceHref(workspace)} onClick={navigateWithinApp}>View setup <ArrowRight size={16} aria-hidden="true" /></a></Button>
       {suggestion && <Button type="button" variant="secondary" className="min-h-11" onClick={() => openPendingProductLaunch(suggestion.product)}>{suggestion.label}</Button>}
     </div> : <Button type="button" onClick={refresh} className="mt-6 min-h-11">Try again</Button>}
   </section>;

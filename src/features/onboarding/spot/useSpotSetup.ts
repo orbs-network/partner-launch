@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { mockMode } from "@/features/onboarding/mock/mode";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -70,7 +71,7 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
     else writeSpotDraft(draft, scope);
   }, [draft, scope, saved]);
   useEffect(() => {
-    if (window.location.pathname === "/workspaces") return;
+    if (window.location.pathname === SETUPS_PATH) return;
     const field = draft.step === "wallet" ? "spot-fee" : `spot-${draft.step}`;
     focusStepStart(saved || draft.step === "review" ? null : document.getElementById(field), headingRef.current);
     window.scrollTo({ top: 0, behavior: "instant" });

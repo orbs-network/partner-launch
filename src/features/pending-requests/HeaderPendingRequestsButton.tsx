@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { useWorkspaceSuggestion } from "./useWorkspaceSuggestion";
 import type { LaunchProduct } from "../onboarding/pending-product-launch";
 import { ChevronDown, Inbox } from "lucide-react";
@@ -14,7 +15,7 @@ import { isReviewOnlyPerps } from "./request-record";
 let suppressPreview = false;
 
 /**
- * The single entry point to the My workspaces page: a header pill matching the wallet chip, shown once a wallet is
+ * The single entry point to the My setups page: a header pill matching the wallet chip, shown once a wallet is
  * connected. The badge shows the total number of saved setups; phones show the icon with the badge.
  */
 export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled = false }: { active: boolean; onOpen: () => void; onCreate: (product?: LaunchProduct) => void; disabled?: boolean }) {
@@ -50,18 +51,18 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
     window.addEventListener("pointermove", releasePreview);
     return () => window.removeEventListener("pointermove", releasePreview);
   }, []);
-  // Visitors connect with the header's Connect wallet button first; My workspaces appears once connected.
+  // Visitors connect with the header's Connect wallet button first; My setups appears once connected.
   if (!address) return null;
   return (
     <><div ref={root} data-setups-preview className="relative" onPointerEnter={event => { if (event.pointerType === "mouse") { setPreviewMotion(true); cancelClose(); if (!suppressPreview) setPreviewOpen(true); } }} onPointerLeave={event => { if (event.pointerType === "mouse") { cancelClose(); closeTimer.current = setTimeout(() => { closeTimer.current = null; if (!root.current?.contains(document.activeElement)) setPreviewOpen(false); }, 150); } }} onFocus={event => { if (!event.currentTarget.matches(":hover")) setPreviewMotion(false); cancelClose(); if (!suppressPreview) setPreviewOpen(true); }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { setPreviewMotion(false); closePreview(); } }} onKeyDown={event => { if (event.key === "Escape") { setPreviewMotion(false); closePreview(); } }}>
     <Button asChild
       className="relative h-11 min-h-11 gap-2 rounded-full border-0 px-[15px] py-2.5 text-[13px] font-medium max-[767px]:size-11 max-[767px]:min-h-11 max-[767px]:p-0 max-[720px]:min-h-11 max-[720px]:p-0">
-      <a href="/workspaces" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); if (disabled) return; suppressPreview = event.detail !== 0; closePreview(); onOpen(); }} aria-current={active ? "page" : undefined}
+      <a href={SETUPS_PATH} onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); if (disabled) return; suppressPreview = event.detail !== 0; closePreview(); onOpen(); }} aria-current={active ? "page" : undefined}
       aria-disabled={disabled || undefined}
-      aria-label={error ? "My workspaces: check saved requests" : `My workspaces, ${requests.length} total${reviewCounts}${perpsPending ? `, ${perpsPending} Perps pending` : ""}`}
+      aria-label={error ? "My setups: check saved requests" : `My setups, ${requests.length} total${reviewCounts}${perpsPending ? `, ${perpsPending} Perps pending` : ""}`}
       >
       <Inbox size={16} aria-hidden="true" />
-      <span className="max-[767px]:sr-only">My workspaces</span>
+      <span className="max-[767px]:sr-only">My setups</span>
       {requests.length ? <span aria-hidden="true" className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[11px] leading-none font-semibold text-primary tabular-nums max-[767px]:absolute max-[767px]:-top-1 max-[767px]:-right-1 max-[767px]:h-[18px] max-[767px]:min-w-[18px] max-[767px]:px-1">{requests.length}</span> : null}
       {error ? <span aria-hidden="true" className="size-2 rounded-full bg-(--status-danger) ring-1 ring-white max-[767px]:absolute max-[767px]:top-1.5 max-[767px]:right-1.5" /> : null}
       </a>
@@ -71,10 +72,10 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
     </div>
     </div>
     {active && requests.length > 0 ? <DropdownMenu.Root open={mobileOpen} onOpenChange={setMobileOpen}>
-      <DropdownMenu.Trigger asChild><Button type="button" variant="ghost" disabled={disabled} aria-label="Switch workspace" onPointerDown={() => setMobileMotion(true)} onKeyDown={() => setMobileMotion(false)} className="hidden size-11 min-h-11 rounded-[15px] p-0 max-md:inline-flex max-[720px]:p-0">
+      <DropdownMenu.Trigger asChild><Button type="button" variant="ghost" disabled={disabled} aria-label="Switch setup" onPointerDown={() => setMobileMotion(true)} onKeyDown={() => setMobileMotion(false)} className="hidden size-11 min-h-11 rounded-[15px] p-0 max-md:inline-flex max-[720px]:p-0">
         <ChevronDown size={18} aria-hidden="true" />
       </Button></DropdownMenu.Trigger>
-      <DropdownMenu.Portal><DropdownMenu.Content align="end" sideOffset={8} collisionPadding={12} className={`z-50 w-96 max-w-[calc(100vw-24px)] origin-(--radix-dropdown-menu-content-transform-origin) outline-none ${mobileMotion ? "motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:duration-150 motion-safe:ease-[var(--ease-out)]" : ""}`} aria-label="Choose workspace">
+      <DropdownMenu.Portal><DropdownMenu.Content align="end" sideOffset={8} collisionPadding={12} className={`z-50 w-96 max-w-[calc(100vw-24px)] origin-(--radix-dropdown-menu-content-transform-origin) outline-none ${mobileMotion ? "motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:duration-150 motion-safe:ease-[var(--ease-out)]" : ""}`} aria-label="Choose setup">
         <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={mobileOpen} search={search} onSelect={() => setMobileOpen(false)} createLabel={suggestion?.label} onCreate={showCreate ? startSetup : undefined} menu />
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root> : null}</>

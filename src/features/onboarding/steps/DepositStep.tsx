@@ -106,17 +106,17 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
       )}
       <DepositProgressDialog transferDescription={`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC transfer in your wallet.`} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.paid ? actionRef : depositRef} chainId={chainId} />
       <div className="mt-4">
-        <WorkspaceActionCard title="2. Create workspace">
-          <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">Sign your Dex ID registration in your wallet to submit your workspace for review.</p>
+        <WorkspaceActionCard title="2. Submit setup">
+          <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">Sign your Dex ID registration in your wallet to submit your setup for review.</p>
           {(refreshError || workspaceError) && !setup.phase && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-            Couldn’t check your workspaces.
-            <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry workspace check</Button>
+            Couldn’t check your setups.
+            <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry setup check</Button>
           </div>}
           {(canCreateWorkspace("perps") || setup.phase) && (
             <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
               className="w-full rounded-xl whitespace-normal"
               aria-haspopup="dialog" aria-describedby={depositMessage ? "workspace-submit-instructions workspace-deposit-status" : "workspace-submit-instructions"}>
-              {setup.phase ? "View workspace progress" : "Create workspace"}
+              {setup.phase ? "View submission progress" : "Submit setup"}
             </Button>
           )}
           {!check.paid && <p className="text-center text-sm text-(--secondary-text)">Available after deposit</p>}

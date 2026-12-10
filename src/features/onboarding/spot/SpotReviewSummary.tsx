@@ -5,7 +5,7 @@ import { validateDexName } from "../dex-identity";
 import { parseSpotFeePercent, validateSpotFeePercent } from "./spot-fee";
 import { SpotSummary } from "./SpotSummary";
 import { SpotWalletField } from "./SpotWalletField";
-import type { SpotDraft, SpotEditableField } from "./spot-setup";
+import { spotDraftPartnerId, type SpotDraft, type SpotEditableField } from "./spot-setup";
 
 export function SpotReviewSummary({ draft, disabled, update, paymentStarted }: {
   draft: SpotDraft;
@@ -31,6 +31,6 @@ export function SpotReviewSummary({ draft, disabled, update, paymentStarted }: {
         </ReviewFieldDialog>;
     }
   }
-  return <SpotSummary {...draft}
+  return <SpotSummary {...draft} dexId={spotDraftPartnerId(draft)} dexIdLabel="Provisional Dex ID"
     tradingFeeTenthsBps={parseSpotFeePercent(draft.tradingFeePercent) ?? 0} renderEdit={edit} />;
 }

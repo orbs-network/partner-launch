@@ -1,3 +1,4 @@
+import { SETUPS_PATH } from "@/config/routes";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 function subscribeToNavigation(notify: () => void) {
@@ -82,7 +83,7 @@ export function useStepHistory<T extends string | number>(flow: string, step: T 
   useEffect(() => {
     function onPopState(event: PopStateEvent) {
       if (event.state?.portalWelcome || (event.state?.portalHome && !event.state.portalStep)) return;
-      if (window.location.pathname === "/workspaces") return;
+      if (window.location.pathname === SETUPS_PATH) return;
       if (restoringCompletion.current) return;
       const entry = readEntry<T>(event.state, flow);
       const current = stepRef.current;

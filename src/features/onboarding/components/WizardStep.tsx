@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { ContentSkeleton } from "@/components/ContentSkeleton";
+import { generateSubpartnerId } from "../subpartner-registration";
 import type { useReviewAffiliate } from "../hooks/useReviewAffiliate";
 import { useRevenueWallet } from "../hooks/useRevenueWallet";
 import type { DepositCheck } from "../hooks/usePerpsFundingRequirement";
@@ -12,7 +15,7 @@ import { RevenueStep } from "../steps/RevenueStep";
 import { ReviewStep } from "../steps/ReviewStep";
 import { DepositStep } from "../steps/DepositStep";
 import { WelcomeStep } from "../steps/WelcomeStep";
-import { onboardingSteps } from "../onboarding-steps";
+import { BUILD_UI_STEP, TERMS_STEP, onboardingSteps } from "../onboarding-steps";
 
 export function WizardStep({
   step,
@@ -43,11 +46,18 @@ export function WizardStep({
   onSpot: () => void;
 }) {
   const integrationMode = useOnboardingStore(state => state.integrationMode);
+  const proposedDexId = useOnboardingStore(state => state.proposedDexId);
+  useEffect(() => {
+    const draft = useOnboardingStore.getState();
+    if ((step === BUILD_UI_STEP || step === TERMS_STEP) && draft.step === step && !draft.proposedDexId)
+      useOnboardingStore.setState({ proposedDexId: generateSubpartnerId() });
+  }, [step, proposedDexId]);
   useRevenueWallet(step, busy);
   switch (onboardingSteps[step]?.id) {
     case "welcome":
       return <WelcomeStep onCreator={onCreator} onSpot={onSpot} />;
     case "build-ui":
+      if (!proposedDexId) return <ContentSkeleton label="Preparing your setup prompt" />;
       return integrationMode === "api" ? <InlineApiInstructions /> : <>
         <InlineLaunchInstructions compact />
         <div className="mt-5"><AppUrlStep error={stepError} disabled={busy} /></div>

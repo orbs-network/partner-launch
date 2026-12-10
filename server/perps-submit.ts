@@ -70,7 +70,7 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
       } catch (error) {
         if (error instanceof NotificationRequestError) throw error;
         if (error instanceof InvalidDepositTransaction || error instanceof PerpsDepositPending) throw new NotificationRequestError(409, error.message);
-        throw new NotificationRequestError(503, "Couldn’t read your deposit receipt. Try creating your workspace again.");
+        throw new NotificationRequestError(503, "Couldn’t read your deposit receipt. Try submitting your setup again.");
       }
       const explorer = chainById(chainId)!.blockExplorers.default.url;
       const deposit = await verifiedDepositSummary(transaction, chainId, owner, explorer, depositHash);

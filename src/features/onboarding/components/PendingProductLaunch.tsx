@@ -25,11 +25,11 @@ export function PendingProductLaunch({ product, onChoose }: {
   }, [checking, error, product, workspace, onChoose]);
   const step = product === "spot" ? spotSteps[0] : onboardingSteps[INTEGRATION_CHOICE_STEP];
   return <main id="welcome-main" className="mx-auto mt-[38px] mb-8 w-[min(640px,calc(100%-40px))] flex-1 max-[767px]:mt-3">
-    {checking ? <LaunchStepSkeleton product={product} label="Checking your workspaces" onBack={() => window.history.back()} /> : <Card className="p-8 max-[720px]:rounded-3xl max-[720px]:p-[21px]">
+    {checking ? <LaunchStepSkeleton product={product} label="Checking your setups" onBack={() => window.history.back()} /> : <Card className="p-8 max-[720px]:rounded-3xl max-[720px]:p-[21px]">
       <SetupLabel product={product} />
       <h1 className="text-[31px] font-semibold tracking-[-1px] max-[720px]:text-[28px]">{step.title}</h1>
       {error ? <div role="alert" className="mt-5 grid justify-items-start gap-3">
-        <p>Couldn’t check your workspaces.</p>
+        <p>Couldn’t check your setups.</p>
         <Button type="button" onClick={refresh}>Try again</Button>
       </div> : null}
       <Button className="mt-4" type="button" variant="ghost" onClick={() => window.history.back()}>Back</Button>

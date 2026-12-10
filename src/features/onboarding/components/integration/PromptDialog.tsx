@@ -35,7 +35,7 @@ export function PromptDialog({ prompt, onCopy, title, description, trigger, trig
       <DialogDescription className="mt-3 text-sm leading-[1.7] text-(--secondary-text)">{description}</DialogDescription>
       {children}
       <textarea ref={promptRef} aria-label={title} value={prompt} readOnly spellCheck={false} rows={9} className="mt-5 block h-[clamp(220px,40dvh,360px)] w-full resize-y rounded-[14px] border border-(--panel-border) bg-(--control-bg) p-[15px] text-[13px] leading-[1.75] wrap-anywhere text-(--secondary-text) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--link) max-[720px]:text-base max-[720px]:leading-[1.6]" />
-      <Button type="button" className="mt-2.5 w-full" onClick={() => { void onCopy(); }}><Copy size={17} aria-hidden="true" />{copyLabel}</Button>
+      <Button type="button" className="mt-2.5 w-full" onClick={() => { void onCopy().then(copied => { if (!copied) { promptRef.current?.focus(); promptRef.current?.select(); } }); }}><Copy size={17} aria-hidden="true" />{copyLabel}</Button>
     </DialogContent>
   </Dialog>;
 }

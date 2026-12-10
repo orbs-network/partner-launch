@@ -34,36 +34,36 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
   if (!allowAttempt(request)) { response.setHeader("Retry-After", "60"); reply(429, { error: "Too many attempts. Wait a minute and try again." }); return; }
   let body: unknown;
   try { body = await readBody(request); } catch { reply(400, { error: "Send a valid request." }); return; }
-  if (!body || typeof body !== "object" || Array.isArray(body)) { reply(400, { error: "Check your workspace changes." }); return; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) { reply(400, { error: "Check your setup changes." }); return; }
   const value = body as Record<string, unknown>;
   if ((value.address !== undefined && (typeof value.address !== "string" || !isAddress(value.address))) || typeof value.requestId !== "string" ||
       !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value.requestId) ||
-      typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 0 || value.version >= 2147483647) { reply(400, { error: "Check your workspace changes." }); return; }
+      typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 0 || value.version >= 2147483647) { reply(400, { error: "Check your setup changes." }); return; }
   const websiteUrl = value.websiteUrl;
   if (websiteUrl !== undefined && (value.edit !== undefined || typeof websiteUrl !== "string" ||
       websiteUrl !== websiteUrl.trim() || validateDexUrl(websiteUrl, true))) {
     reply(400, { error: "Enter a valid website URL starting with https://." }); return;
   }
   let edit;
-  try { edit = websiteUrl === undefined ? normalizeWorkspaceEdit(value.edit, undefined, true) : undefined; } catch (error) { reply(400, { error: error instanceof Error ? error.message : "Check your workspace changes." }); return; }
+  try { edit = websiteUrl === undefined ? normalizeWorkspaceEdit(value.edit, undefined, true) : undefined; } catch (error) { reply(400, { error: error instanceof Error ? error.message : "Check your setup changes." }); return; }
   let owner: string | undefined;
   try { owner = await authenticate(request, response, value.proof); }
-  catch { reply(503, { error: "Workspace storage is unavailable. Try again." }); return; }
-  if (!owner) { reply(401, { error: "Sign in with your wallet to update this workspace.", signIn: true }); return; }
-  if (typeof value.address === "string" && value.address.toLowerCase() !== owner.toLowerCase()) { reply(403, { error: "Connect the wallet that owns this workspace." }); return; }
+  catch { reply(503, { error: "Setup storage is unavailable. Try again." }); return; }
+  if (!owner) { reply(401, { error: "Sign in with your wallet to update this setup.", signIn: true }); return; }
+  if (typeof value.address === "string" && value.address.toLowerCase() !== owner.toLowerCase()) { reply(403, { error: "Connect the wallet that owns this setup." }); return; }
   const claim = { address: owner, requestId: value.requestId, version: value.version };
   let transaction: PoolClient | undefined;
   try {
     transaction = await (database ?? requestDatabase()).connect(); await transaction.query("BEGIN");
     const result = await transaction.query<{ details: Record<string, unknown>; product: string; partner_id: string | null; affiliate_id: string | null }>("SELECT details, product, partner_id, affiliate_id FROM workspaces WHERE id = $1 AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') FOR UPDATE", [claim.requestId, claim.address]);
     const row = result.rows[0];
-    if (!row || row.product !== (edit?.product ?? "perps") || Number(row.details.workspaceVersion ?? 0) !== claim.version) { await transaction.query("ROLLBACK"); reply(409, { error: "This workspace changed or is unavailable. Refresh and try again." }); return; }
+    if (!row || row.product !== (edit?.product ?? "perps") || Number(row.details.workspaceVersion ?? 0) !== claim.version) { await transaction.query("ROLLBACK"); reply(409, { error: "This setup changed or is unavailable. Refresh and try again." }); return; }
     const partnerId = row.product === "perps" ? row.affiliate_id ?? row.partner_id : row.partner_id ?? (typeof row.details.appName === "string" ? generateSpotAppId(row.details.appName) : undefined);
     let next: Record<string, unknown>;
     let text: string;
     if (typeof websiteUrl === "string") {
       if (row.details.integrationMode === "api" || row.details.pendingEdit) {
-        await transaction.query("ROLLBACK"); reply(409, { error: "Refresh and review your workspace before updating its website." }); return;
+        await transaction.query("ROLLBACK"); reply(409, { error: "Refresh and review your setup before updating its website." }); return;
       }
       next = { ...row.details, appUrl: websiteUrl, appUrlVersion: Number(row.details.appUrlVersion ?? 0) + 1, workspaceVersion: claim.version + 1 };
       text = ["Workspace website updated", `DEX ID: ${partnerId}`, `DEX URL: ${websiteUrl}`, `Owner wallet: ${claim.address}`, `Request ID: ${claim.requestId}`].join("\n");
@@ -102,7 +102,7 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
     reply(200, { submitted: true, request: walletRequestSummary(updated) });
   } catch {
     if (transaction) await transaction.query("ROLLBACK").catch(() => {});
-    reply(503, { error: "Couldn’t confirm the workspace update. Refresh and check its details before retrying." });
+    reply(503, { error: "Couldn’t confirm the setup update. Refresh and check its details before retrying." });
   }
   finally { transaction?.release(); }
 }

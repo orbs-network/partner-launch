@@ -26,10 +26,10 @@ export function walletRequestsOptions(address: Address) {
       // Not tied to unmount (the result is shared), but bounded so a stalled database cannot leave a permanent skeleton.
       const response = await portalFetch(`/api/wallet-requests?${new URLSearchParams({ wallet: address })}`, { signal: withTimeout(undefined, 20_000), cache: "no-store" });
       const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your workspaces are temporarily unavailable.");
-      if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("Your workspaces could not be read.");
+      if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your setups are temporarily unavailable.");
+      if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("We couldn’t load your setups.");
       const requests = body.requests.map(readWalletRequest).filter((value: PendingRequest | null): value is PendingRequest => !!value);
-      if (body.requests.length && !requests.length) throw new Error("Your workspaces could not be read.");
+      if (body.requests.length && !requests.length) throw new Error("We couldn’t load your setups.");
       return { requests, perpsIds: requests.filter(request => request.kind === "perps" && !request.reviewOnly).map(request => request.id) };
     },
   });

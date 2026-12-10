@@ -19,7 +19,7 @@ export async function claimDirectSpotFee(db: PoolClient, requestId: string, owne
   if (existing && ((existing.request_id && existing.request_id !== requestId) || (existing.verified_at && existing.tx_hash !== hash) ||
     !originalSpotCandidate(base, existing.requested_partner_id ?? existing.partner_id) ||
     (existing.partner_id && existing.partner_id !== partnerId.toLowerCase()))) {
-    throw new PaymentRequired("This deployment fee belongs to another workspace. Check My workspaces.");
+    throw new PaymentRequired("This deployment fee belongs to another setup. Check My setups.");
   }
   if (!existing?.partner_id && (await fetchSpotConfigDexKeys()).some(id => id.toLowerCase() === partnerId.toLowerCase()))
     throw new NotificationRequestError(409, "This Spot Dex ID was just assigned.", "spot_app_id_taken");
@@ -31,8 +31,8 @@ export async function claimDirectSpotFee(db: PoolClient, requestId: string, owne
   const expected = existing ?? quotedTransfer();
   const result = await verify(hash, expected);
   if (result.state !== "confirmed") throw new PaymentRequired(result.state === "pending"
-    ? "Your deployment fee is awaiting chain confirmation. Try creating the workspace again shortly."
-    : "This transaction did not pay the deployment fee for this workspace. Check your transaction hash.");
+    ? "Your deployment fee is awaiting chain confirmation. Try submitting your setup again shortly."
+    : "This transaction did not pay the deployment fee for this setup. Check your transaction hash.");
   if (existing) {
     await db.query(`UPDATE spot_deposits SET request_id=$2, partner_id=$3, tx_hash=$4, log_index=$5,
       verified_at=now(), transaction_details=$6 WHERE id=$1`,
