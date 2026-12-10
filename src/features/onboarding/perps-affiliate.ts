@@ -1,4 +1,3 @@
-import { trackOperation } from "../../lib/telemetry/analytics.js";
 import { readPerpsLookup } from "./perps-lookup.js";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Config } from "wagmi";
@@ -6,7 +5,7 @@ import { getAccount, signTypedData, switchChain } from "wagmi/actions";
 import type { Address } from "viem";
 import { readRegistrationConfig, signSubpartnerRegistration, SUBPARTNER_CHAIN_ID } from "./subpartner-registration";
 import { isGeneratedDexId, validateAffiliateId } from "./affiliate-id";
-import { registrationTarget } from "./deposit-target-query";
+import { recordPaymentTarget } from "./deposit-target-query";
 import { existingAffiliateOptions } from "./existing-affiliate-query";
 export { referralTypedData, tradingTypedData } from "./affiliate-authorization";
 
@@ -32,18 +31,16 @@ export async function checkAffiliateAvailability(queryClient: QueryClient, chain
 }
 
 export async function signWorkspaceSubpartner(queryClient: QueryClient, config: Config, payer: Address, fee: number, assertCurrent: () => void, code?: string, onPrompt?: (stage: "switching" | "signing") => void) {
-  const target = await registrationTarget(queryClient, SUBPARTNER_CHAIN_ID);
+  const target = await recordPaymentTarget(queryClient, SUBPARTNER_CHAIN_ID);
   const lane = readRegistrationConfig({ chainId: target.chainId, contractAddress: target.rollup });
   assertCurrent();
   if (getAccount(config).chainId !== lane.chainId) {
     onPrompt?.("switching");
-    await trackOperation("registration-network-switch", "wallet", { product: "perps", chainId: lane.chainId, walletAddress: payer },
-      () => switchChain(config, { chainId: lane.chainId }));
+    await switchChain(config, { chainId: lane.chainId });
   }
   assertCurrent();
   onPrompt?.("signing");
-  const registration = await signSubpartnerRegistration(lane, payer, fee, data => trackOperation("workspace-signature", "wallet",
-    { product: "perps", chainId: lane.chainId, walletAddress: payer, partnerId: code }, () => signTypedData(config, { account: payer, ...data })), code);
+  const registration = await signSubpartnerRegistration(lane, payer, fee, data => signTypedData(config, { account: payer, ...data }), code);
   assertCurrent();
   return registration;
 }

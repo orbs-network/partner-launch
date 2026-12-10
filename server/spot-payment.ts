@@ -1,8 +1,9 @@
+import { recordSpotTransfer } from "./record-spot-transfer.js";
 import { readSpotWalletPayments } from "./spot-wallet-payments.js";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { isAddress, zeroAddress, type Hex } from "viem";
+import { isAddress, isHash, zeroAddress, type Hex } from "viem";
 import { COLLECT_SPOT_FEE, FUNDING_CHAIN_ID, FUNDING_TOKEN_ADDRESS } from "../src/config/funding.js";
 import { requestDatabase } from "./request-database.js";
 import { servingOrigin } from "./request-origin.js";
@@ -13,7 +14,7 @@ import { findSpotDeposit, paidSpotDeposit, spotAttemptTag, type FeeRow } from ".
 import { partnerIdExists } from "./request-repository.js";
 import { allowAttempt } from "./setup-notification.js";
 import { authenticateWallet } from "./wallet-session.js";
-import { submissionToken } from "./spot-fee-claim.js";
+import { PaymentRequired, submissionToken } from "./spot-fee-claim.js";
 import { feeAmount, feeRecipient, locateSpotTransfer, nextFeeBlock, verifyFee } from "./spot-fee-chain.js";
 
 // NULL marks old single-step payments, whose wallets may already have been prompted.
@@ -37,6 +38,19 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
     if (!allowAttempt(req, "spot-wallet-status", 30)) return res.status(429).end();
     try { return await readSpotWalletPayments(dependencies?.database ?? requestDatabase(), address.toLowerCase(), res); }
     catch { return res.status(503).json({ error: "Couldn’t check your existing Spot fee. Try again." }); }
+  }
+  if (action === "record-transfer") {
+    const tag = req.body.tag ?? null;
+    if (typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress || typeof hash !== "string" || !isHash(hash) ||
+      (tag !== null && (typeof tag !== "string" || !isHash(tag))) || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
+      return res.status(400).json({ error: "Invalid fee details." });
+    if (!allowAttempt(req, "spot-record-transfer", 30)) return res.status(429).end();
+    try { return await recordSpotTransfer(dependencies?.database ?? requestDatabase(), res, address.toLowerCase(), partnerId,
+      hash.toLowerCase() as Hex, tag, req.body.quote, dependencies?.verify); }
+    catch (error) {
+      if (error instanceof PaymentRequired) return res.status(400).json({ error: error.message });
+      return res.status(503).json({ error: "Couldn’t record the Spot fee. Check the payment again." });
+    }
   }
   if (!["status", "lookup-fee", "owner-lookup", "owner-status", "start", "reserve", "prompt", "check", "locate", "recover", "release"].includes(action) || typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
     return res.status(400).json({ error: "Invalid fee request." });

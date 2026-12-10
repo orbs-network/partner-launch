@@ -14,7 +14,6 @@ const wallet = signer.address;
 const contractAddress = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 const lane = { chainId: 42161, contractAddress } as const;
 const registration = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data));
-let funded = true, registered = false;
 const body = { affiliateId: registration.code, registration: registration.body, requestId: id, accessToken: token, appName: "Sample DEX", ownerWallet: wallet, revenueWallet: wallet,
   chainIds: [42161], builderFeeTenthsBps: 25, launchPath: "creator", contact: "sample_team",
   policyVersion: TERMS_VERSION, policyAccepted: true };
@@ -22,7 +21,7 @@ const deliveredAt = new Date("2026-12-01T00:00:00Z");
 let delivered = false, acceptNotification = false, failDeliveryWrite = false, notifications = 0;
 let savedDetails: Record<string, unknown> | undefined;
 const commands: string[] = [];
-let durableJob = false, job = false;
+let durableJob = false, job = false, skipped = false;
 
 const transaction = {
   query: async (sql: string, args: unknown[] = []) => {
@@ -33,9 +32,14 @@ const transaction = {
       job = true; return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
     }
     if (sql.startsWith("SELECT pg_advisory") || sql.startsWith("SELECT 1 FROM workspaces")) return { rowCount: 0, rows: [] };
-    if (sql.startsWith("SELECT transaction_hash AS hash")) return { rows: [{ hash, amount: "100000", decimals: 6, recipient: wallet, block: "1", gas: "100" }] };
+    if (sql.startsWith("UPDATE workspaces SET details = details ||")) {
+      assert.match(sql, /"notificationSkipped":true/);
+      skipped = true;
+      return { rowCount: 1, rows: [] };
+    }
     if (sql.startsWith("UPDATE workspaces SET verified_funding")) {
       assert.equal(JSON.parse(String(args[1])).message.code, body.affiliateId);
+      assert.equal(args[2], null);
       return { rowCount: 1, rows: [] };
     }
     if (sql.startsWith("INSERT INTO workspaces")) {
@@ -45,7 +49,7 @@ const transaction = {
       const details = JSON.parse(String(args[3]));
       if (delivered && JSON.stringify(details) !== JSON.stringify(savedDetails)) return { rowCount: 0, rows: [] };
       savedDetails = details;
-      return { rowCount: 1, rows: [{ created_at: deliveredAt, delivered_at: delivered ? deliveredAt : null, notification_state: durableJob ? "sending" : null }] };
+      return { rowCount: 1, rows: [{ created_at: deliveredAt, delivered_at: delivered ? deliveredAt : null, notification_skipped: skipped, notification_state: durableJob ? "sending" : null }] };
     }
     if (sql.startsWith("UPDATE workspaces SET delivered_at")) {
       assert.equal(args[2], 1);
@@ -68,14 +72,7 @@ async function submit(override = {}, url = "/api/perps-submit") {
   let status = 0, payload = "";
   const response = { setHeader(header: string) { assert.notEqual(header.toLowerCase(), "set-cookie"); },
     writeHead(code: number) { status = code; return response; }, end(value: string) { payload = value; } } as unknown as ServerResponse;
-  await perpsSubmitHandler(request, response, { database,
-    referralStatus: async () => ({ registered, creatorAddress: registered ? wallet : undefined }),
-    recordDeposit: async (_db, chain, owner, tx, recheck) => {
-      assert.equal(chain, 42161); assert.equal(owner.toLowerCase(), wallet.toLowerCase());
-      assert.equal(tx, hash); assert.equal(recheck, true);
-    },
-    fundingStatus: async () => ({ hasDeposited: funded, hasBalance: false, verifiedHash: funded ? hash : undefined }),
-  });
+  await perpsSubmitHandler(request, response, { database });
   return { status, payload: JSON.parse(payload) };
 }
 
@@ -91,18 +88,14 @@ globalThis.fetch = async (input, init) => {
   const payload = JSON.parse(String(init?.body));
   assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "Open workspace", url: `https://launch.orbs.network/admin/workspaces/${id}` }]]);
   const sent = payload.text;
-  assert.match(sent, /Verified deposit: 0\.1 USDC/);
+  assert.doesNotMatch(sent, /deposit verified|verified deposit/i);
   assert.match(sent, /<b>Sample DEX · Perps workspace request<\/b>/);
-  assert.match(sent, /View transaction<\/a>/);
   assert.match(sent, /language-json/);
   assert.match(sent, /Contact: @sample_team/);
   return acceptNotification ? Response.json({ ok: true, result: { message_id: 1 } }) : new Response(null, { status: 503 });
 };
 const hash = `0x${"1".repeat(64)}` as const;
 try {
-  funded = false;
-  assert.equal((await submit()).status, 409);
-  funded = true;
   const otherSigner = privateKeyToAccount(generatePrivateKey());
   const wrong = await signSubpartnerRegistration(lane, wallet, 25, data => otherSigner.signTypedData(data), registration.code);
   assert.equal((await submit({ registration: wrong.body })).status, 403);
@@ -135,20 +128,30 @@ try {
   assert.equal(savedDetails.ownerWallet, wallet);
   delivered = false;
   durableJob = false;
-  registered = true;
   const existing = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data), "MYDEX");
   body.affiliateId = existing.code;
   body.registration = existing.body;
-  const conflict = await submit({}, "/api/perps-submit?debug=true");
-  assert.equal(conflict.status, 409);
-  assert.match(conflict.payload.error, /Connect a different wallet/);
-  assert.equal(notifications, 2);
+  assert.equal((await submit({ depositTxHash: hash })).status, 200);
+  assert.equal(notifications, 3);
+  delivered = false;
+  durableJob = false;
   const subpartner = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data), "SP-EXISTING");
   body.affiliateId = subpartner.code;
   body.registration = subpartner.body;
   assert.equal((await submit()).status, 200);
-  assert.equal(notifications, 3);
+  assert.equal(notifications, 4);
   assert.ok(!JSON.stringify(savedDetails).includes("sample_team"));
+  delivered = false;
+  durableJob = false;
+  const silent = "/api/perps-submit?skip-tg=true";
+  assert.equal((await submit({ registration: wrong.body }, silent)).status, 400);
+  assert.equal(skipped, false);
+  const saved = { created: true, delivered: false, notificationSkipped: true, submittedAt: deliveredAt.toISOString() };
+  assert.deepEqual((await submit({}, silent)).payload, saved);
+  assert.equal(skipped, true);
+  assert.equal(durableJob, false);
+  assert.deepEqual((await submit()).payload, saved);
+  assert.equal(notifications, 4);
   const summary = walletRequestSummary({ id, product: "perps", owner_wallet: null, affiliate_id: null, partner_id: null,
     status: "pending", created_at: deliveredAt, details: { appName: "Sample DEX", reviewOnly: true, requestedPartnerId: "SAMPLEDEX" } });
   assert.equal(summary.status, "pending");
@@ -157,7 +160,7 @@ try {
   assert.equal(summary.partnerId, "SAMPLEDEX");
   assert.ok(!("affiliateId" in summary) && !("attemptFingerprint" in summary));
 } finally { globalThis.fetch = previous; }
-console.log("Funded Perps submission, DEX ID signatures, delivery retries and historical review records passed.");
+console.log("Perps submission without funding or referral checks, DEX ID signatures, delivery retries and historical review records passed.");
 
 // A historical balance row has no transaction hash and must not be reported as a paid deposit.
 for (const [row, result] of [

@@ -1,6 +1,7 @@
 import { analyticsPanel } from "@/components/AnalyticsPanels";
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { Download, RefreshCw, ShieldCheck } from "lucide-react";
+import { QueryRefreshButton } from "@/components/QueryRefreshButton";
+import { Download, ShieldCheck } from "lucide-react";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
   const heading = useRef<HTMLHeadingElement>(null);
   const location = useAnalyticsLocation(embedded);
   const { range, view } = location;
-  const { stats } = useAnalytics(session, range, workspace);
+  const { stats, queryKey } = useAnalytics(session, range, workspace);
   const name = workspace?.name || workspace?.partnerId || analyticsPartner.name;
   const networks = workspace === undefined ? analyticsChain.chainName : workspace.chainIds.map((id) => chainById(id)?.name ?? `Network ${id}`).join(", ");
   const error = stats.error;
@@ -48,9 +49,7 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
           <p className="mt-2 max-w-2xl text-sm leading-relaxed wrap-anywhere text-(--muted)">Trading activity and account metrics for {name} on {networks}.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" disabled={busy} aria-busy={busy} onClick={() => { void stats.refetch(); }}>
-            <RefreshCw size={15} aria-hidden="true" className={busy ? "motion-safe:animate-spin" : undefined} />Refresh
-          </Button>
+          <QueryRefreshButton scope={queryKey} label="Refresh analytics" showText />
           <Button variant="secondary" size="sm" disabled={!data || busy} onClick={() => { if (data) downloadPartnerAnalyticsCsv(data); }}>
             <Download size={15} aria-hidden="true" />Export CSV
           </Button>
@@ -73,7 +72,7 @@ export function AnalyticsPage({ session, workspace, embedded = false }: { sessio
             <p className="min-w-0 wrap-anywhere"><span className="font-medium text-(--text)">{name}</span> · {networks}</p>
             {stats.isFetching ? <span aria-label="Updating analytics"><Skeleton className="h-4 w-28" /></span> : <p>Updated <time dateTime={data.updatedAt}>{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.updatedAt))}</time></p>}
           </div>
-          {view === "overview" ? <AnalyticsOverview stats={data} /> : view === "live" ? <AnalyticsLive stats={data} /> : <Suspense fallback={<ContentSkeleton label="Loading charts" />}><AnalyticsCharts stats={data} /></Suspense>}
+          {view === "overview" ? <AnalyticsOverview stats={data} refreshScope={queryKey} /> : view === "live" ? <AnalyticsLive stats={data} /> : <Suspense fallback={<ContentSkeleton label="Loading charts" />}><AnalyticsCharts stats={data} refreshScope={queryKey} /></Suspense>}
           <p className="mt-5 text-xs leading-relaxed text-(--muted)">{view === "live" ? "Live figures use the latest platform snapshots and do not depend on the selected time range. " : "Trading activity covers the selected time range. "}Cumulative fees are trading commissions paid by users, not partner earnings or available payouts.</p>
         </>
       )}

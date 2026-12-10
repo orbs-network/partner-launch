@@ -1,4 +1,5 @@
-import { cp, mkdtemp, rename, rm, symlink } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +39,13 @@ try {
     await cp(join(root, file), join(app, file), { recursive: true });
   }
   await symlink(join(root, "node_modules"), join(app, "node_modules"), "dir");
+  // Only the isolated build trusts this ephemeral signer. The production app has no override.
+  const creditKey = generatePrivateKey();
+  const signerFile = join(app, "src/features/admin/credit-authorization.ts");
+  const signerSource = await readFile(signerFile, "utf8");
+  const productionSigner = "0x50015A452E644F5511fbeeac6B2aD2bf154E40E4";
+  if (!signerSource.includes(productionSigner)) throw new Error("Check the configured credit signer before running the admin fixture.");
+  await writeFile(signerFile, signerSource.replace(productionSigner, privateKeyToAccount(creditKey).address));
   const recordInDb = args.includes("--record-in-db");
   if (recordInDb && args.includes("--keep-db")) throw new Error("Choose one database retention option.");
   const db = recordInDb ? undefined : await localDatabase(join(directory, "db"), await localPort(), root, randomBytes(16).toString("hex"));
@@ -57,7 +65,7 @@ try {
   env.PORTAL_DATABASE_URL = db?.connectionString ?? await createRecordingDatabase(process.env.PORTAL_DATABASE_URL);
   const results = join(directory, "results");
   const testEnv = { ...env, NODE_OPTIONS: "", QA_APP: app, QA_RPC: rpc, QA_ARTIFACTS: results,
-    QA_GOOGLE_PRIVATE: JSON.stringify(issuer.privateKey.export({ format: "jwk" })) };
+    QA_CREDIT_KEY: creditKey, QA_GOOGLE_PRIVATE: JSON.stringify(issuer.privateKey.export({ format: "jwk" })) };
   process.exitCode = await run(process.execPath, [join(suite, "node_modules/@playwright/test/cli.js"), "test", ...args.filter(arg => arg !== "--keep-db" && arg !== "--record-in-db")],
     { cwd: suite, env: testEnv }).exit ?? 1;
   if (process.exitCode === 0 && args.includes("--keep-db")) await saveDatabase(db, join(directory, "db"));

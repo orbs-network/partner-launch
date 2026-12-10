@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { mockMode } from "@/features/onboarding/mock/mode";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -175,15 +176,11 @@ export function useOnboardingWizard(externalBusy = false) {
     const invalid = currentDraft.step === NETWORKS_STEP && currentDraft.chainIds.length !== 1
       ? "Choose one network for this setup." : getStepError(currentDraft.step, currentDraft);
     if (invalid) {
-      setSubmitted(true);
-      requestAnimationFrame(() => {
-        const field =
-          document.querySelector<HTMLElement>('main [aria-invalid="true"]') ??
-          document.querySelector<HTMLElement>(
-            'main form [role="checkbox"], main form input:not([type="hidden"])',
-          );
-        (field ?? headingRef.current)?.focus();
-      });
+      flushSync(() => setSubmitted(true));
+      const form = document.getElementById("onboarding-step");
+      const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        form?.querySelector<HTMLElement>('[role="checkbox"], input:not([type="hidden"])');
+      (field ?? headingRef.current)?.focus();
       return;
     }
     const target = activeOrder[activeOrder.indexOf(currentDraft.step) + 1];

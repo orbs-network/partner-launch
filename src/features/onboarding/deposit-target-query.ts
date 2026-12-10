@@ -17,7 +17,7 @@ export function depositTargetOptions(chainId: number) {
       const target = await targetFor(chainId, withTimeout(signal, 15_000));
       return { ...target, expiresAt };
     },
-    staleTime: ({ state }) => Math.max(0, (state.data?.expiresAt ?? 0) - state.dataUpdatedAt),
+    staleTime: Infinity,
     gcTime: Infinity,
     networkMode: "always",
     retry: false,
@@ -25,22 +25,9 @@ export function depositTargetOptions(chainId: number) {
 }
 
 export async function recordPaymentTarget(client: QueryClient, chainId: number): Promise<RecordedDepositTarget> {
-  const options = depositTargetOptions(chainId);
-  const previous = client.getQueryData(options.queryKey);
-  const target = await client.fetchQuery({ ...options, staleTime: 0 });
-  if (previous && (target.rollup !== previous.rollup || target.token !== previous.token || target.decimals !== previous.decimals)) {
-    throw new Error(`Deposit settings changed. The new contract is ${target.rollup} and the USDC token is ${target.token}. Review these addresses before retrying.`);
-  }
+  const target = await client.fetchQuery(depositTargetOptions(chainId));
+  if (Date.now() >= target.expiresAt) throw new Error("Deposit settings expired. Refresh the page to load the current settings.");
   return target;
-}
-
-export function registrationTarget(client: QueryClient, chainId: number): Promise<DepositTarget> {
-  return client.fetchQuery({
-    queryKey: ["perps-registration-target", chainId],
-    queryFn: ({ signal }) => targetFor(chainId, signal),
-    staleTime: 0,
-    retry: false,
-  });
 }
 
 export async function targetFor(chainId: number, signal: AbortSignal): Promise<DepositTarget> {

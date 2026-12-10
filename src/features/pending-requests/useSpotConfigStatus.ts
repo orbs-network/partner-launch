@@ -6,8 +6,8 @@ import { generateSpotAppId } from "../onboarding/spot/app-id";
 import type { WorkspaceStatus } from "./WorkspaceStatusBadge";
 import type { SpotRequest } from "./request-record";
 
-export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "status"> | undefined, visible = true) {
-  const eligible = !!request && request.notification === "telegram" && !validateDexName(request.appName);
+export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "partnerId" | "notification" | "notificationSkipped" | "status"> | undefined, visible = true) {
+  const eligible = !!request && (request.notification === "telegram" || request.notificationSkipped === true) && !validateDexName(request.appName);
   const query = useQuery<string[]>({
     queryKey: ["spot-config-status"],
     enabled: q => eligible && (visible || q.state.status === "pending"),

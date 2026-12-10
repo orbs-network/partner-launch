@@ -26,13 +26,13 @@ const periodMetrics: readonly SummaryMetric[] = [
   { key: "netFunding", label: "Net funding", format: "currency" },
 ];
 
-export function AnalyticsOverview({ stats }: { stats: PartnerAnalyticsStats }) {
+export function AnalyticsOverview({ stats, refreshScope }: { stats: PartnerAnalyticsStats; refreshScope: readonly unknown[] }) {
   const points = (key: "trades" | "grossOpenInterest" | "netDeposits") => stats.series.map(p => ({ timestamp: Date.parse(p.date), value: p[key] }));
   return (
     <div className="grid gap-4">
       <div className={analyticsColumns}>
         <Suspense fallback={<div role="status" aria-label="Loading executed notional chart"><Skeleton className="h-72 w-full" /></div>}>
-          <MetricChart data={stats.series} metric={volumeMetric} headline={formatCurrency(stats.totals.executedNotional, true)} />
+          <MetricChart refreshScope={refreshScope} data={stats.series} metric={volumeMetric} headline={formatCurrency(stats.totals.executedNotional, true)} />
         </Suspense>
         <div className="grid gap-4">
           <div className="grid grid-cols-2 gap-4">
@@ -41,7 +41,7 @@ export function AnalyticsOverview({ stats }: { stats: PartnerAnalyticsStats }) {
               <TrendBody interactive={false} title="Open interest" value={formatCurrency(stats.totals.grossOpenInterest, true)} points={points("grossOpenInterest")} format={v => formatCurrency(v)} />
             </ChartPreview>
           </div>
-          <AnalyticsTimeline title="Net deposits" total={formatCurrency(stats.totals.netDeposits, true)} points={points("netDeposits")} hourly={stats.range === "24h"} unit="USD" size="compact" />
+          <AnalyticsTimeline refreshScope={refreshScope} title="Net deposits" total={formatCurrency(stats.totals.netDeposits, true)} points={points("netDeposits")} hourly={stats.range === "24h"} unit="USD" size="compact" />
         </div>
       </div>
       <MetricSummary title="Period activity" totals={stats.totals} metrics={periodMetrics} />
@@ -78,11 +78,11 @@ export function AnalyticsOverview({ stats }: { stats: PartnerAnalyticsStats }) {
           )}
         </section>
         <div id="open-interest-chart" tabIndex={-1} className="grid min-w-0">
-          <AnalyticsTimeline title="Open interest" initialType="Area" total={formatCurrency(stats.totals.grossOpenInterest, true)} points={points("grossOpenInterest")} hourly={stats.range === "24h"} unit="USD" />
+          <AnalyticsTimeline refreshScope={refreshScope} title="Open interest" initialType="Area" total={formatCurrency(stats.totals.grossOpenInterest, true)} points={points("grossOpenInterest")} hourly={stats.range === "24h"} unit="USD" />
         </div>
       </div>
       <div id="executed-trades-chart" tabIndex={-1} role="region" aria-label="Full executed trades chart">
-        <AnalyticsTimeline title="Executed trades" size="lead" total={formatNumber(stats.totals.trades)}
+        <AnalyticsTimeline refreshScope={refreshScope} title="Executed trades" size="lead" total={formatNumber(stats.totals.trades)}
           points={points("trades")} hourly={stats.range === "24h"} unit="count" />
       </div>
     </div>

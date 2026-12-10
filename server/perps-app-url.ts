@@ -1,3 +1,4 @@
+import { workspaceSubmitted } from "./request-repository.js";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
@@ -46,7 +47,7 @@ export async function perpsAppUrlHandler(request: IncomingMessage, response: Ser
     await transaction.query("BEGIN");
     const { rows: [workspace] } = await transaction.query<{ details: Record<string, unknown>; website: string | null; dex: string | null; mode: string | null }>(`
       SELECT details, details->>'appUrl' AS website, COALESCE(affiliate_id, partner_id) AS dex, details->>'integrationMode' AS mode
-      FROM workspaces WHERE id = $1 AND product = 'perps' AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL
+      FROM workspaces WHERE id = $1 AND product = 'perps' AND lower(owner_wallet) = lower($2) AND ${workspaceSubmitted}
       AND status IN ('pending', 'approved') AND details->'pendingEdit' IS NULL AND COALESCE((details->>'appUrlVersion')::integer, 0) = $3 FOR UPDATE`,
       [details.requestId, details.address, details.version]);
     if (!workspace) {

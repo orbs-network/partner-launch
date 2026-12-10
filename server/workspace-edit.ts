@@ -1,3 +1,4 @@
+import { workspaceSubmitted } from "./request-repository.js";
 import { deliverWorkspaceEdit } from "./workspace-change.js";
 import { websiteCorsTask } from "./workspace-website-task.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -55,7 +56,7 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
   let transaction: PoolClient | undefined;
   try {
     transaction = await (database ?? requestDatabase()).connect(); await transaction.query("BEGIN");
-    const result = await transaction.query<{ details: Record<string, unknown>; product: string; partner_id: string | null; affiliate_id: string | null }>("SELECT details, product, partner_id, affiliate_id FROM workspaces WHERE id = $1 AND lower(owner_wallet) = lower($2) AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') FOR UPDATE", [claim.requestId, claim.address]);
+    const result = await transaction.query<{ details: Record<string, unknown>; product: string; partner_id: string | null; affiliate_id: string | null }>(`SELECT details, product, partner_id, affiliate_id FROM workspaces WHERE id = $1 AND lower(owner_wallet) = lower($2) AND ${workspaceSubmitted} AND status IN ('pending', 'approved') FOR UPDATE`, [claim.requestId, claim.address]);
     const row = result.rows[0];
     if (!row || row.product !== (edit?.product ?? "perps") || Number(row.details.workspaceVersion ?? 0) !== claim.version) { await transaction.query("ROLLBACK"); reply(409, { error: "This setup changed or is unavailable. Refresh and try again." }); return; }
     const partnerId = row.product === "perps" ? row.affiliate_id ?? row.partner_id : row.partner_id ?? (typeof row.details.appName === "string" ? generateSpotAppId(row.details.appName) : undefined);

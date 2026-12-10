@@ -17,7 +17,6 @@ export interface StoryFields {
   extraTradingFeePercent?: string;
   builderFeeTenthsBps?: number;
   policyAccepted?: boolean;
-  step?: string;
   stage?: string;
   amountUsdc?: string;
   transactionHash?: string;
@@ -26,23 +25,17 @@ export interface StoryFields {
   gasUsed?: string;
   paymentState?: "unpaid" | "pending" | "confirmed" | "invalid";
   notificationDelivered?: boolean;
-  httpMethod?: string;
-  httpStatus?: number;
   reason?: string;
   errorCode?: number;
-  walletConnector?: string;
   errorType?: string;
-  sourceAsset?: string;
-  sourceLine?: number;
-  sourceColumn?: number;
 }
 
 const fields = [
   "product", "launchPath", "policyVersion", "appName", "partnerId", "chainId", "hasDexUrl",
   "feesWallet", "revenueWallet", "walletAddress", "integrationMode", "extraTradingFeePercent",
-  "builderFeeTenthsBps", "policyAccepted", "step", "stage", "amountUsdc", "transactionHash",
+  "builderFeeTenthsBps", "policyAccepted", "stage", "amountUsdc", "transactionHash",
   "approvalHash", "blockNumber", "gasUsed", "paymentState", "notificationDelivered",
-  "httpMethod", "httpStatus", "reason", "errorCode", "walletConnector", "errorType", "sourceAsset", "sourceLine", "sourceColumn",
+  "reason", "errorCode", "errorType",
 ] as const satisfies readonly (keyof StoryFields)[];
 
 export function publicFields(details: StoryFields) {

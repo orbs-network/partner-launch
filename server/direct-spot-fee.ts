@@ -34,7 +34,10 @@ export async function claimDirectSpotFee(db: PoolClient, requestId: string, owne
     ? "Your deployment fee is awaiting chain confirmation. Try submitting your setup again shortly."
     : "This transaction did not pay the deployment fee for this setup. Check your transaction hash.");
   if (existing) {
-    await db.query(`UPDATE spot_deposits SET request_id=$2, partner_id=$3, tx_hash=$4, log_index=$5,
+    // After a direct receipt is claimed, its hash identifies it. Release its draft tag for a later payment.
+    await db.query(`UPDATE spot_deposits SET requested_partner_id=CASE
+      WHEN partner_id IS NULL AND verified_at IS NOT NULL THEN NULL ELSE requested_partner_id END,
+      request_id=$2, partner_id=$3, tx_hash=$4, log_index=$5,
       verified_at=now(), transaction_details=$6 WHERE id=$1`,
       [existing.id, requestId, partnerId.toLowerCase(), hash, result.index, JSON.stringify(result.details)]);
   } else {

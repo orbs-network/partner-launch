@@ -1,3 +1,4 @@
+import { isPaymentCreditId } from "./payment-credit";
 import type { OnboardingDraft } from "./state/types";
 import { isSetupSubmission, setupHash } from "./setup-submission";
 import { subpartnerIdPattern } from "./subpartner-registration";
@@ -12,8 +13,10 @@ export interface SetupRequestReceipt {
   mock: boolean;
   transport?: "local" | "telegram" | "server";
   notification?: "telegram";
+  notificationSkipped?: true;
   verification?: "unsigned" | "signed-registration";
   verifiedDepositHash?: Hash;
+  manualCreditId?: string;
   reviewOnly?: true;
   ownerWallet?: Address;
   affiliateId?: string;
@@ -34,12 +37,14 @@ export function isSetupRequestReceipt(value: unknown, partnerId: string): value 
     receipt.partnerId !== partnerId || (receipt.status !== "pending-review" && receipt.status !== "created") ||
     (!stored && (receipt.transport === "telegram" ? receipt.mock !== false || receipt.notification !== "telegram" : receipt.mock !== true)) ||
     (receipt.transport !== undefined && receipt.transport !== "local" && receipt.transport !== "telegram" && !stored) ||
+    (receipt.notificationSkipped !== undefined && (!stored || receipt.notificationSkipped !== true)) ||
     (receipt.notification !== undefined && receipt.notification !== "telegram") ||
     (receipt.reviewOnly !== undefined && (receipt.reviewOnly !== true || receipt.verification !== "unsigned" ||
       receipt.status !== "pending-review" || receipt.transport !== "telegram" || receipt.affiliateId !== undefined || receipt.subpartnerRegistration !== undefined)) ||
     (receipt.verification !== undefined && !walletReceipt) ||
     (receipt.verification === "signed-registration" && (receipt.status !== "created" || receipt.affiliateId !== partnerId ||
-      typeof receipt.verifiedDepositHash !== "string" || !isHash(receipt.verifiedDepositHash))) ||
+      (!isPaymentCreditId(receipt.manualCreditId) && (typeof receipt.verifiedDepositHash !== "string" || !isHash(receipt.verifiedDepositHash))))) ||
+    (receipt.manualCreditId !== undefined && (!isPaymentCreditId(receipt.manualCreditId) || receipt.verification !== "signed-registration" || receipt.verifiedDepositHash !== undefined)) ||
     (receipt.verifiedDepositHash !== undefined && receipt.verification !== "signed-registration") ||
     (walletReceipt && ((!stored && receipt.notification !== "telegram") || typeof receipt.ownerWallet !== "string" || !isAddress(receipt.ownerWallet) || receipt.ownerWallet.toLowerCase() === zeroAddress)) ||
     (!walletReceipt && receipt.ownerWallet !== undefined) ||

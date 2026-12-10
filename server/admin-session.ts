@@ -6,7 +6,7 @@ import { ADMIN_GOOGLE_CLIENT_ID, ADMIN_GOOGLE_DOMAIN } from "../src/config/admin
 const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 const nonceCookie = "portal_google_nonce";
 const sessionCookie = "portal_google_admin";
-const lifetime = 8 * 60 * 60;
+const lifetime = 7 * 24 * 60 * 60;
 const randomToken = () => randomBytes(32).toString("hex");
 const sessionIssuer = "partner-portal-admin";
 // Previously issued tokens required a live database row and may have been revoked.
@@ -62,16 +62,17 @@ export async function verifyGoogleAdmin(credential: unknown, nonce: string | und
 }
 export async function createGoogleAdminSession(request: IncomingMessage, response: ServerResponse, origin: string, credential: unknown) {
   const identity = await verifyGoogleAdmin(credential, readCookie(request, nonceCookie));
+  const expiration = Math.floor(Date.now() / 1000) + lifetime;
   const token = await new SignJWT({ email: identity.email })
     .setProtectedHeader({ alg: "HS256", typ: sessionType })
     .setJti(randomToken()).setIssuer(sessionIssuer).setAudience(origin).setSubject(identity.subject)
-    .setIssuedAt().setExpirationTime(Math.floor(Date.now() / 1000) + lifetime)
+    .setIssuedAt().setExpirationTime(expiration)
     .sign(sessionKey());
   response.setHeader("Set-Cookie", [cookie(sessionCookie, token, lifetime, origin), cookie(nonceCookie, "", 0, origin)]);
-  return { email: identity.email };
+  return { email: identity.email, expiresAt: expiration * 1000 };
 }
 
-export async function adminEmail(request: IncomingMessage, origin: string) {
+export async function readAdminSession(request: IncomingMessage, origin: string) {
   const token = readCookie(request, sessionCookie);
   if (!token) return null;
   try {
@@ -79,7 +80,8 @@ export async function adminEmail(request: IncomingMessage, origin: string) {
       algorithms: ["HS256"], typ: sessionType, issuer: sessionIssuer, audience: origin,
       requiredClaims: ["sub", "email", "iat", "exp"], maxTokenAge: lifetime,
     });
-    return isWorkspaceEmail(payload.email) ? payload.email : null;
+    return isWorkspaceEmail(payload.email) && typeof payload.exp === "number"
+      ? { email: payload.email, expiresAt: payload.exp * 1000 } : null;
   } catch (error) {
     if (error instanceof errors.JOSEError) return null;
     throw error;

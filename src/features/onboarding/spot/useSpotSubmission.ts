@@ -9,20 +9,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "wagmi";
 import type { Address, Hash } from "viem";
 import { prepareSpotSetup, spotDraftPartnerId } from "./spot-setup";
-import { spotWorkspaceMessage } from "./spot-workspace-signature";
+import { spotWorkspaceMessage, type SpotFeeReference } from "./spot-workspace-signature";
 import { getAccount, signMessage } from "wagmi/actions";
 import { toast } from "sonner";
 import { refreshAfterWorkspaceCreation } from "@/features/pending-requests/wallet-requests-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
-import { trackSetupSubmission, trackOperation } from "@/lib/telemetry/analytics";
+import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
-import { rememberClaimedSpotFee } from "./spot-payment-client";
+import { rememberClaimedSpotFee, type WalletSpotPayments } from "./spot-payment-client";
 import { SpotIdUnavailable, submitSpot } from "./submit-spot";
 import type { RefObject } from "react";
 import type { SpotDraft, SpotSetupSnapshot } from "./spot-setup";
 import { userErrorMessage } from "@/lib/error-message";
 
-interface PaidFee { id: string; tag?: Hash | null; hash: Hash; quote?: SpotFeeQuote }
+type PaidFee = SpotFeeReference & { id: string; tag?: Hash | null; quote?: SpotFeeQuote };
 export type SpotSubmissionPhase = "signing" | "sending";
 
 export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
@@ -44,7 +44,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       const assertCurrent = () => {
         const live = getAccount(config);
         if (!mounted.current || !live.isConnected || live.address?.toLowerCase() !== ownerWallet.toLowerCase() ||
-            live.connector?.uid !== connectorId) throw new Error("Reconnect the wallet that paid the Spot fee and try again.");
+            live.connector?.uid !== connectorId) throw new Error("Reconnect the Spot setup owner wallet and try again.");
       };
       assertCurrent();
       const issuedAt = new Date().toISOString();
@@ -58,15 +58,17 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       }
       if (!payment) throw new Error("Complete the deployment fee before submitting your setup.");
       const message = spotWorkspaceMessage(details, { payer: ownerWallet, partnerId: spotDraftPartnerId(draft),
-        requestId: payment.id, hash: payment.hash, origin: window.location.origin, issuedAt });
-      setPhase("signing");
-      const signature = await trackOperation("workspace-signature", "wallet", { product: "spot", chainId: FUNDING_CHAIN_ID,
-        walletAddress: ownerWallet, partnerId: spotDraftPartnerId(draft) }, () => signMessage(config, { account: ownerWallet, message }));
-      assertCurrent();
-      setPhase("sending");
-      toast.loading("Submitting your Spot setup…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
-      return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), chainId: FUNDING_CHAIN_ID, walletAddress: ownerWallet, transactionHash: payment.hash },
-        () => submitSpot(draft, ownerWallet, { requestId: payment.id, paymentHash: payment.hash, paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature }), result => result.transport === "telegram");
+        ...payment, requestId: payment.id, origin: window.location.origin, issuedAt });
+      return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), chainId: FUNDING_CHAIN_ID,
+        walletAddress: ownerWallet, transactionHash: payment.hash }, async () => {
+        setPhase("signing");
+        const signature = await signMessage(config, { account: ownerWallet, message });
+        assertCurrent();
+        setPhase("sending");
+        toast.loading("Submitting your Spot setup…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
+        return submitSpot(draft, ownerWallet, { requestId: payment.id, manualCreditId: payment.manualCreditId, paymentHash: payment.hash,
+          paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature });
+      }, result => result.transport === "telegram");
     },
   });
   useEffect(() => () => {
@@ -107,7 +109,12 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       // A storage-only retry in this mounted form must not send the message again.
       const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, connectorId: account.connector.uid, payment, toastId: attempt.id });
       if (!mockMode && delivered.current?.scope !== scope) {
-        if (payment) rememberClaimedSpotFee(queryClient, ownerWallet, spotDraftPartnerId(draft), payment);
+        if (payment?.manualCreditId) {
+          queryClient.setQueryData<WalletSpotPayments>(["spot-wallet-payments", ownerWallet.toLowerCase()], wallet =>
+            wallet?.credit && wallet.credit.id === payment.manualCreditId
+              ? { ...wallet, credit: { ...wallet.credit, requestId: payment.id } } : wallet);
+        }
+        else if (payment?.hash) rememberClaimedSpotFee(queryClient, ownerWallet, spotDraftPartnerId(draft), payment);
         void refreshAfterWorkspaceCreation(queryClient, ownerWallet);
       }
       if (!mounted.current) return;

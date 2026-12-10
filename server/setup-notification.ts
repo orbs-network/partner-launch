@@ -137,14 +137,26 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
       // The workspace, payment claim and notification reservation commit together.
       const stored = await saveSetupRequest(transaction, notification.record);
       const deliveredAt = stored.delivered_at;
-      const saved = !!deliveredAt || !!stored.notification_state;
+      const saved = !!deliveredAt || !!stored.notification_state || stored.notification_skipped;
       const verifiedDetails = await options.verifyStoredRequest?.(notification.record, transaction, body, origin, saved);
       if (saved) {
         await transaction.query("COMMIT");
         transaction.release();
         transaction = undefined;
         if (notification.record.product === "spot") setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
-        reply(200, { created: true, delivered: !!deliveredAt, submittedAt: (deliveredAt ?? stored.created_at).toISOString(), ...deliveryStatus });
+        reply(200, { created: true, delivered: !!deliveredAt, ...(stored.notification_skipped ? { notificationSkipped: true } : {}), submittedAt: (deliveredAt ?? stored.created_at).toISOString(), ...deliveryStatus });
+        return;
+      }
+      if (verifiedDetails) notification.text += "\n" + verifiedDetails;
+      const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body, notification.text);
+      if (operatorDetails) { notification.text = operatorDetails.html; parseMode = "HTML"; }
+      if (new URL(request.url ?? "/", "http://localhost").searchParams.get("skip-tg") === "true") {
+        await transaction.query(`UPDATE workspaces SET details = details || '{"notificationSkipped":true}'::jsonb WHERE id = $1`, [notification.record.id]);
+        await transaction.query("COMMIT");
+        transaction.release();
+        transaction = undefined;
+        if (notification.record.product === "spot") setRemovalCookie(request, response, notification.record.id, notification.record.accessToken);
+        reply(200, { created: true, delivered: false, notificationSkipped: true, submittedAt: stored.created_at.toISOString() });
         return;
       }
       const reservation = await transaction.query<{ notification_attempts: number }>(
@@ -153,9 +165,6 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
          RETURNING notification_attempts`, [notification.record.id]);
       if (!reservation.rowCount) throw new NotificationRequestError(409, "Your setup is saved. The team can check its notification before you retry.");
       attempt = reservation.rows[0].notification_attempts;
-      if (verifiedDetails) notification.text += "\n" + verifiedDetails;
-      const operatorDetails = await options.verifyNewRequest?.(notification.record, transaction, body, notification.text);
-      if (operatorDetails) { notification.text = operatorDetails.html; parseMode = "HTML"; }
       await transaction.query("COMMIT");
       createdAt = stored.created_at;
       transaction.release();

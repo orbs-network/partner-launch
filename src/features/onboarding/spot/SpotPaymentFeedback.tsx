@@ -6,6 +6,7 @@ import { fundingError } from "../funding";
 import type { Hash } from "viem";
 import { arbitrum } from "viem/chains";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { safeStorage } from "../state/storage";
 import { SpotDepositSummary } from "./SpotDepositSummary";
 import { spotDepositLoadingMessage, type useSpotDeploymentFee } from "./useSpotDeploymentFee";
@@ -33,7 +34,9 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
   const submitted = pending && !!payment.hash;
   const confirming = !needsWallet && pending && (submitted || !fee.busy) &&
     !statusError;
-  const depositBusy = fee.busy || fee.checking || confirming;
+  const checkingStatus = !needsWallet && !fee.busy && !statusError &&
+    ((!payment && fee.checking) || payment?.state === "checking");
+  const depositBusy = fee.busy || confirming;
   const mounted = useMountedRef();
   const attemptErrorToast = useRef<string | number>(undefined);
   const confirmingHash = useRef<Hash | undefined>(undefined);
@@ -82,12 +85,14 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
       if (mounted.current) attemptErrorToast.current = toast.error(depositErrorMessage(cause), { duration: 6000 });
     }
   }
-  return <SpotDepositSummary paid={paid && !needsWallet}>
-    <Button type="button" className="w-full rounded-xl"
+  return <SpotDepositSummary amountUsdc={fee.amountUsdc} credited={!!payment?.manualCreditId} paid={paid && !needsWallet}>
+    {checkingStatus ? <div role="status" aria-label="Checking payment status" aria-busy="true">
+      <Skeleton className="h-11 w-full rounded-xl" />
+    </div> : <Button type="button" className="w-full rounded-xl"
       onClick={needsWallet ? connect : handleDeposit}
-      aria-busy={depositBusy} disabled={needsWallet ? !connect : depositBusy || (pending && !statusError)}>
+      aria-busy={depositBusy} disabled={needsWallet ? !connect : depositBusy || fee.checking || (pending && !statusError)}>
       {needsWallet ? "Connect wallet" : depositBusy ? "Payment in progress…" : "Submit fee"}
       {depositBusy && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-    </Button>
+    </Button>}
   </SpotDepositSummary>;
 }

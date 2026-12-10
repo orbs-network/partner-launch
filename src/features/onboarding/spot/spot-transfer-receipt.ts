@@ -83,6 +83,7 @@ export async function readSpotTransfer(rpc: PublicClient, owner: Address, target
     }
     cursor.block = to < head ? to + 1n : head > start + 8n ? head - 8n : start;
   }
-  if (hash || saved === "prompt" || (target.previousPrompt && !reverted) || (tag && to < head)) return { ...base, state: "pending", hash: hash || undefined };
+  if (hash || saved === "prompt" || (target.previousPrompt && !reverted)) return { ...base, state: "pending", hash: hash || undefined };
+  if (tag && to < head) return { ...base, state: "checking" };
   return { ...base, state: "unpaid" };
 }

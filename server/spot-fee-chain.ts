@@ -8,7 +8,7 @@ import { SPOT_DEPLOYMENT_FEE_AMOUNT, FUNDING_TOKEN_ADDRESS, FUNDING_TOKEN_DECIMA
 
 export const feeAmount = parseUnits(SPOT_DEPLOYMENT_FEE_AMOUNT, FUNDING_TOKEN_DECIMALS);
 export function feeRecipient() {
-  const value = process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT?.trim() ?? "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1";
+  const value = process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT?.trim() ?? "0x4677bE1D35103D5A0c5951Ad75A2caaaaB67E4eE";
   if (!value || !isAddress(value) || getAddress(value) === zeroAddress || getAddress(value) === getAddress(FUNDING_TOKEN_ADDRESS))
     throw new Error("Spot deployment fee collection is not configured.");
   return getAddress(value);

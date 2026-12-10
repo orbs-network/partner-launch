@@ -26,8 +26,8 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
   const selectedChain = useOnboardingStore(state => state.chainIds[0]);
   const wallet = useAccount();
   const transaction = useMutation({ mutationKey: ["perps-deposit", selectedChain, wallet.address?.toLowerCase()], mutationFn: depositToTradingAccount, retry: false, networkMode: "always", gcTime: 0 });
-  const [mockSigning, setMockSigning] = useState(false);
-  const busy = transaction.isPending || mockSigning;
+  const [checking, setChecking] = useState(false);
+  const busy = transaction.isPending || checking;
   const [phase, setPhase] = useState("");
   const inFlight = useRef(false);
   const attemptId = useRef<string | undefined>(undefined);
@@ -44,8 +44,6 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
       return;
     }
     const address = account.address, revision = draft.revision;
-    const saved = draft.perpsDeposit;
-    const savedHash = saved?.chainId === chainId && saved.payer.toLowerCase() === address.toLowerCase() ? saved.hash : undefined;
     useOnboardingStore.getState().setPerpsBalanceSkip(undefined);
     if (!getStorageAvailable()) { toast.error("Browser storage is unavailable. Enable it before depositing."); return; }
     const assertCurrent = () => {
@@ -56,9 +54,9 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
     attemptId.current = id;
     inFlight.current = true; setPhase("Checking deposit…");
     progress.start({ step: "checking", approvalRequired: false });
+    setChecking(true);
     try {
       if (mockMode) {
-        setMockSigning(true);
         progress.setProgress({ step: "deposit-sign", approvalRequired: false });
         await signMockAction(config, address, "perps", "Deposit", draft.partnerName, chainId);
         assertCurrent();
@@ -66,16 +64,19 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
         progress.setProgress(null);
         return;
       }
-      const receipt = await transaction.mutateAsync({ config, chainId, payer: address, savedHash, assertCurrent, setupDetails: perpsStoryDetails(draft),
+      const receipt = await transaction.mutateAsync({ config, chainId, payer: address, assertCurrent, setupDetails: perpsStoryDetails(draft),
+        getStatus: () => client.fetchQuery(perpsDepositStatusOptions(chainId, address)),
         getPreflight: async () => {
           const [referral, preflight] = await Promise.all([
             client.fetchQuery(existingAffiliateOptions(address)),
-            fetchDepositPreflight(client, config, chainId, address, "payment"),
+            fetchDepositPreflight(client, config, chainId, address),
           ]);
           if (blocksPerpsWorkspace(referral, window.location.search)) throw new Error(existingReferralMessage);
           return preflight;
         },
         onProgress: value => { if (mounted.current) progress.setProgress(value); }, setPhase: value => { if (mounted.current) setPhase(value); } });
+      const verified = { hasDeposited: true, verifiedHash: receipt.transactionHash };
+      client.setQueryData(perpsDepositStatusOptions(chainId, address).queryKey, verified);
       assertCurrent();
       useOnboardingStore.getState().setPerpsDeposit({ hash: receipt.transactionHash, payer: address, chainId, receipt });
       progress.setProgress(null);
@@ -83,8 +84,7 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
     } catch (error) {
       if (mounted.current) { progress.setProgress(null); toast.error(fundingError(error), { id, duration: 6000, dismissible: true, closeButton: true, action: undefined }); }
     } finally {
-      if (mockMode && mounted.current) setMockSigning(false);
-      if (!mockMode) void client.invalidateQueries({ queryKey: perpsDepositStatusOptions(chainId, address).queryKey.slice(0, 3) }, { cancelRefetch: false });
+      if (mounted.current) setChecking(false);
       inFlight.current = false;
       if (mounted.current) setPhase("");
     }

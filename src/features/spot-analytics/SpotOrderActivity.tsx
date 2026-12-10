@@ -18,7 +18,7 @@ const formatted = (amount: number) => (amount < 1000 ? usd : compact).format(amo
 export function SpotOrderActivity({ source }: { source: AnalyticsSource<OrderActivity> }) {
   function card(key: string, title: string, render: (data: OrderActivity, type: ChartType) => ReactNode, chart?: ChartType) {
     const size = chart ? "lead" : "compact";
-    return <AnalyticsRangeCard size={size} periodKey={key} title={title} source={source} chart={chart}>{(data, _range, type) => render(data, type)}</AnalyticsRangeCard>;
+    return <AnalyticsRangeCard size={size} periodKey={key} title={title} source={source} chart={chart} refreshable={!!chart || key === "outcomes"}>{(data, _range, type) => render(data, type)}</AnalyticsRangeCard>;
   }
   return <div className="grid gap-6">
     <AnalyticsSection title="Order activity">

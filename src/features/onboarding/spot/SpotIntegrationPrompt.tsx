@@ -1,3 +1,4 @@
+import { SpotNetworksDialog } from "./SpotNetworksDialog";
 import type { ReactElement, ReactNode } from "react";
 import { usePromptClipboard } from "../hooks/usePromptClipboard";
 import { PromptDialog } from "../components/integration/PromptDialog";
@@ -10,10 +11,12 @@ export function SpotIntegrationPrompt({ setup, disabled = false, trigger, trigge
   const isApp = setup.integrationMode === "ui";
   const { copyPrompt } = usePromptClipboard(prompt, "Prompt copied", "spot-integration-prompt-copy");
   if (isApp) return <BuildDexDialog trigger={trigger} disabled={disabled}>
-    <InlinePromptCard summary={spotPromptSummary(setup)} prompt={prompt} onCopy={copyPrompt} disabled={disabled}>{children}</InlinePromptCard>
+    <InlinePromptCard summary={spotPromptSummary(setup)}
+      networksAction={<SpotNetworksDialog label="View networks" networks={setup.spotNetworks} disabled={disabled} />} prompt={prompt} onCopy={copyPrompt} disabled={disabled}>{children}</InlinePromptCard>
   </BuildDexDialog>;
   if (guided) return <BuildDexDialog trigger={trigger} disabled={disabled} title="Spot API integration" description="Use your personalized instructions to add Spot trading to your DEX.">
-    <InlinePromptCard integration summary={spotPromptSummary(setup)} prompt={prompt} onCopy={copyPrompt} disabled={disabled}>{children}</InlinePromptCard>
+    <InlinePromptCard integration summary={spotPromptSummary(setup)}
+      networksAction={<SpotNetworksDialog label="View networks" networks={setup.spotNetworks} disabled={disabled} />} prompt={prompt} onCopy={copyPrompt} disabled={disabled}>{children}</InlinePromptCard>
   </BuildDexDialog>;
   return <PromptDialog prompt={prompt} onCopy={copyPrompt} disabled={disabled} trigger={trigger} triggerLabel={triggerLabel ?? (isApp ? "Build your DEX" : "API integration prompt")}
     title={isApp ? "Build your Spot DEX" : "Your Spot integration prompt"}

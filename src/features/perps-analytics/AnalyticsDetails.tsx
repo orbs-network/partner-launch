@@ -46,7 +46,7 @@ function interestHeadline(data: InterestMetrics, range: PerpsAnalyticsRange) {
 
 export function AnalyticsDetails({ source, interestSource, affiliate, lane }: { lane: { partnerId: string; chainIds: string[] }; source: AnalyticsSource<PerpsAnalytics>; interestSource: AnalyticsSource<InterestMetrics>; affiliate: string | undefined }) {
   function card(key: string, title: string | ((data?: PerpsAnalytics) => string), render: (data: PerpsAnalytics, range: PerpsAnalyticsRange, type: ChartType) => ReactNode, chart?: ChartType | ((data?: PerpsAnalytics) => ChartType)) {
-    return <AnalyticsRangeCard source={source} size={key === "revenue" ? "compact" : key === "trades" ? "trades" : "chart"} periodKey={key} title={title} chart={chart} selectableStyle={key === "volume"}>{render}</AnalyticsRangeCard>;
+    return <AnalyticsRangeCard source={source} size={key === "revenue" ? "compact" : key === "trades" ? "trades" : "chart"} periodKey={key} title={title} chart={chart} selectableStyle={key === "volume"} refreshable={key === "volume" || key === "revenue"}>{render}</AnalyticsRangeCard>;
   }
   const params = new URLSearchParams(useSearchLocation());
   const base = parsePerpsAnalyticsRange(params.get("range"));
@@ -97,7 +97,7 @@ export function AnalyticsDetails({ source, interestSource, affiliate, lane }: { 
       <div className={analyticsColumns}>
         {card("markets", "Top markets by volume", (d,r) => <MarketVolume activity={d.activity} hourly={analyticsWindow(r, d.updatedAt).days === 1} />)}
         <div id="open-interest-chart" tabIndex={-1} className="grid min-w-0">
-          <AnalyticsRangeCard source={interestSource} periodKey="history" title="Open interest" chart="Area">{(d, r, type) => {
+          <AnalyticsRangeCard source={interestSource} periodKey="history" title="Open interest" chart="Area" refreshable>{(d, r, type) => {
             const headline = interestHeadline(d, r);
             return <TimelineBody title="Open interest" type={type} total={<span title={headline.detail || undefined}>{value(headline.amount, true)}</span>} points={d.interestHistory}
               hourly={analyticsWindow(r, d.updatedAt).days === 1} unit="USD"

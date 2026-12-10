@@ -28,7 +28,7 @@ export function SetupComplete({ onOpenSetups, busy = false }: {
         <span className="flex size-12 shrink-0 items-center justify-center rounded-[18px] bg-(--friendly-mint-bg) text-(--friendly-mint) max-[720px]:size-[42px]"><Check size={25} aria-hidden="true" /></span>
         <div className="min-w-0">
           <h1 id="complete-title" className="m-0 text-[27px] leading-[1.3] font-semibold tracking-[-0.85px] focus:outline-none max-[720px]:text-2xl max-[370px]:text-[22px]" ref={headingRef} tabIndex={-1}>Setup submitted</h1>
-          {draft.setupRequestReceipt?.transport === "server" && <p role="status">Your setup is saved. Team notification is pending.</p>}
+          {draft.setupRequestReceipt?.transport === "server" && !draft.setupRequestReceipt.notificationSkipped && <p role="status">Your setup is saved. Team notification is pending.</p>}
         </div>
       </header>
       <ActivationChecklist draft={draft} receipt={receipt} />

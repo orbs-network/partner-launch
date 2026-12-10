@@ -1,3 +1,4 @@
+import { walletPaymentCredit } from "./manual-payment-credits.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, isHash, zeroAddress } from "viem";
 import { chainById } from "../src/config/supported-chains.js";
@@ -39,7 +40,8 @@ export async function perpsDepositsHandler(request: IncomingMessage, response: S
       reply(200, { recorded: true });
     } else {
       const funding = await verifiedPerpsFunding(requestDatabase(), chainId, address, hash);
-      reply(200, funding);
+      const credit = !funding.hasDeposited && !hash ? await walletPaymentCredit(requestDatabase(), "perps", address, chainId) : undefined;
+      reply(200, { ...funding, ...(credit && !credit.requestId ? { manualCreditId: credit.id } : {}) });
     }
   }
   catch (error) {

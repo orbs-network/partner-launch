@@ -14,8 +14,9 @@ export function useAnalytics(identity: AnalyticsIdentity, range: AnalyticsRange,
   const retry = (attempt: number, error: Error) =>
     !(error instanceof AnalyticsRequestError && error.status < 500) && attempt < 1;
   // The stats endpoint independently checks access for every request.
+  const queryKey = [...walletKey, "stats", range];
   const stats = useQuery({
-    queryKey: [...walletKey, "stats", range],
+    queryKey,
     queryFn: ({ signal }) => fetchAnalytics(identity, range, workspace, signal),
     gcTime: 5 * 60_000,
     staleTime: 0,
@@ -23,5 +24,5 @@ export function useAnalytics(identity: AnalyticsIdentity, range: AnalyticsRange,
     refetchInterval: query => query.state.error instanceof AnalyticsRequestError && query.state.error.status < 500 ? false : 60_000,
     retry,
   });
-  return { stats };
+  return { stats, queryKey };
 }

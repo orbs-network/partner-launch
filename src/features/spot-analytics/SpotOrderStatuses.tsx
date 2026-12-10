@@ -1,3 +1,4 @@
+import { Table } from "@/components/ui/table";
 import type { OrderActivity } from "./order-activity";
 import type { SpotOrderStatus } from "./order-status";
 
@@ -20,34 +21,32 @@ export function SpotOrderStatuses({ counts, valuesByStatus, total }: Pick<OrderA
     <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-(--soft)" aria-hidden="true">
       {total > 0 ? shown.map(({ key, color }) => counts[key] > 0 ? <span key={key} className="h-full border-r-2 border-(--surface) last:border-r-0" style={{ width: `${(counts[key] / total) * 100}%`, background: color }} /> : null) : null}
     </div>
-    <div className="mt-3 overflow-x-auto">
-      <table aria-label="Order outcomes by count and placed value" className="w-full border-collapse text-right text-[13px] leading-5 tabular-nums">
-        <thead className="text-xs text-(--muted)">
-          <tr className="border-b border-(--edge) [&>th]:py-2 [&>th]:font-medium">
-            <th scope="col" className="text-left">Outcome</th>
-            <th scope="col" className="pl-2">Orders</th>
-            <th scope="col" className="pl-2">Share</th>
-            <th scope="col" className="pl-2">Value (USD)</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-(--edge)">
-          {shown.map(({ key, label, color }) => {
-            const count = counts[key];
-            const value = valuesByStatus[key];
-            return <tr key={key}>
-              <th scope="row" className="py-2 text-left font-medium">
-                <span className="flex items-center gap-2"><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: color }} />{label}</span>
-              </th>
-              <td className="py-2 pl-2">{integer.format(count)}</td>
-              <td className="py-2 pl-2 text-(--muted)">{total ? percent.format(count / total) : "—"}</td>
-              <td className="py-2 pl-2 font-medium">
-                {value || count === 0 ? currency.format(value?.usd ?? 0) : <span className="font-normal text-(--muted)">Unpriced</span>}
-                {value && value.priced < count && <span className="block text-xs font-normal text-(--muted)">{integer.format(value.priced)} of {integer.format(count)} priced</span>}
-              </td>
-            </tr>;
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Table containerClassName="mt-3" aria-label="Order outcomes by count and placed value" className="text-right leading-5 tabular-nums">
+      <thead className="text-(--muted)">
+        <tr className="border-b border-(--edge) [&>th]:py-2 [&>th]:font-medium">
+          <th scope="col" className="text-left">Outcome</th>
+          <th scope="col" className="pl-2">Orders</th>
+          <th scope="col" className="pl-2">Share</th>
+          <th scope="col" className="pl-2">Value (USD)</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-(--edge)">
+        {shown.map(({ key, label, color }) => {
+          const count = counts[key];
+          const value = valuesByStatus[key];
+          return <tr key={key}>
+            <th scope="row" className="py-2 text-left font-medium">
+              <span className="flex items-center gap-2"><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: color }} />{label}</span>
+            </th>
+            <td className="py-2 pl-2">{integer.format(count)}</td>
+            <td className="py-2 pl-2 text-(--muted)">{total ? percent.format(count / total) : "—"}</td>
+            <td className="py-2 pl-2 font-medium">
+              {value || count === 0 ? currency.format(value?.usd ?? 0) : <span className="font-normal text-(--muted)">Unpriced</span>}
+              {value && value.priced < count && <span className="block font-normal text-(--muted)">{integer.format(value.priced)} of {integer.format(count)} priced</span>}
+            </td>
+          </tr>;
+        })}
+      </tbody>
+    </Table>
   </>;
 }

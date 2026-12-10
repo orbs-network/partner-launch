@@ -15,8 +15,8 @@ async function checkOrigin(origin: string, signal: AbortSignal): Promise<boolean
   return data.allowed;
 }
 
-export function useRegistryStatus(request: Pick<PerpsRequest, "partnerId" | "affiliateId" | "integrationMode" | "appUrl" | "chainIds" | "notification" | "ownerWallets"> | undefined, visible = true) {
-  const eligible = request?.notification === "telegram";
+export function useRegistryStatus(request: Pick<PerpsRequest, "partnerId" | "affiliateId" | "integrationMode" | "appUrl" | "chainIds" | "notification" | "notificationSkipped" | "ownerWallets"> | undefined, visible = true) {
+  const eligible = request?.notification === "telegram" || request?.notificationSkipped === true;
   const origin = request?.integrationMode !== "api" && request?.appUrl ? new URL(request.appUrl).origin : undefined;
   // Registration and website approval can arrive in either order.
   const query = useQuery({

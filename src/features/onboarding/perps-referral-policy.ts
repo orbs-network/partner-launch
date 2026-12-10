@@ -12,8 +12,9 @@ export function blocksPerpsWorkspace(code: string | null | undefined, search: st
 
 /** Carry the opt-in through setup navigation and the Perps submission request. */
 export function withReferralDebug(path: string): string {
-  if (!referralDebugEnabled(window.location.search)) return withMockMode(path);
+  const search = window.location.search;
   const url = new URL(path, window.location.origin);
-  url.searchParams.set("debug", "true");
+  if (referralDebugEnabled(search)) url.searchParams.set("debug", "true");
+  if (new URLSearchParams(search).get("skip-tg") === "true") url.searchParams.set("skip-tg", "true");
   return withMockMode(url.pathname + url.search + url.hash);
 }

@@ -6,7 +6,7 @@ type Database = Pool | PoolClient;
 
 export async function verifiedPerpsFunding(database: Database, chainId: number, payer: Address, hash?: Hash) {
   const stored = await database.query<{ transaction_hash: Hash | null }>(
-    `SELECT transaction_hash FROM perps_deposits WHERE chain_id = $1 AND owner_wallet = $2
+    `SELECT transaction_hash FROM perps_deposits WHERE credit_grant_id IS NULL AND verified_at IS NOT NULL AND chain_id = $1 AND owner_wallet = $2
      AND ($3::text IS NULL OR transaction_hash = $3) ORDER BY (transaction_hash IS NOT NULL) DESC, verified_at DESC LIMIT 1`,
     [chainId, payer.toLowerCase(), hash?.toLowerCase() ?? null],
   );
@@ -31,9 +31,9 @@ export async function verifiedDepositSummary(db: Database, chainId: number, paye
     `Block: ${telegramText(row.block)} · Gas used: ${telegramText(row.gas)}`].join("\n");
 }
 
-/** Polling can reuse a stored receipt. Submission rechecks its canonical block. */
-export async function recordPerpsDeposit(database: Database, chainId: number, payer: Address, hash: Hash, recheck = false) {
-  if (!recheck && (await verifiedPerpsFunding(database, chainId, payer, hash)).hasDeposited) return;
+/** Verify a new deposit on-chain before storing it. */
+export async function recordPerpsDeposit(database: Database, chainId: number, payer: Address, hash: Hash) {
+  if ((await verifiedPerpsFunding(database, chainId, payer, hash)).hasDeposited) return;
   const { verifyPerpsDepositReceipt } = await import("./perps-deposit-receipt.js");
   const details = await verifyPerpsDepositReceipt(chainId, payer, hash);
   await database.query(

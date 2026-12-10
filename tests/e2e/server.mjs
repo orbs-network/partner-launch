@@ -26,8 +26,8 @@ export async function waitUntilReady(url, childExit, init = {}) {
 // Every browser case gets the normal production rate limits and a fresh process-local cache.
 export async function localOrigin({}, use) {
   const port = await localPort(), url = "http://127.0.0.1:" + port;
-  const { QA_GOOGLE_PRIVATE: privateKey, ...env } = process.env;
-  if (!privateKey || !env.QA_APP) throw new Error("Start the suite with npm run test:e2e.");
+  const { QA_GOOGLE_PRIVATE: privateKey, QA_CREDIT_KEY: creditKey, ...env } = process.env;
+  if (!privateKey || !creditKey || !env.QA_APP) throw new Error("Start the suite with npm run test:e2e.");
   const upstreams = fileURLToPath(new URL("./upstreams.cjs", import.meta.url));
   const child = spawn(process.execPath, [join(env.QA_APP, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: env.QA_APP, env: { ...env, NODE_OPTIONS: "--require=" + JSON.stringify(upstreams) }, stdio: ["ignore", "ignore", "inherit"],

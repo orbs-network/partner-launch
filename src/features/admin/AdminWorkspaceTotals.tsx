@@ -1,5 +1,6 @@
 import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { useQuery } from "@tanstack/react-query";
+import { AdminTableCell } from "./AdminTable";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminWorkspace } from "./admin-workspace";
 
@@ -20,12 +21,11 @@ export function AdminWorkspaceTotals({ workspace, email }: { workspace: AdminWor
   return <>{(["fees", "volume"] as const).map(key => {
     const label = key === "fees" ? "Platform fees" : "Total volume";
     const value = totals.data?.[key];
-    return <td key={key} className="align-middle tabular-nums">
-      <span className="block text-(--muted) lg:hidden">{label}</span>
+    return <AdminTableCell label={label} key={key} className="tabular-nums">
       {totals.isPending ? <Skeleton className="inline-block h-3 w-14" aria-label={`Loading ${label.toLowerCase()}`} /> :
         value == null || value === 0 ? "0" :
         key === "volume" ? usdVolume.format(value) :
         workspace.product === "perps" ? usdc.format(value) + " USDC" : usdFees.format(value)}
-    </td>;
+    </AdminTableCell>;
   })}</>;
 }

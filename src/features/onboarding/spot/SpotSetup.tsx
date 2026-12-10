@@ -1,5 +1,3 @@
-import { useInitialPaymentLoading } from "../hooks/useInitialPaymentLoading";
-import { useStoryStep } from "../hooks/useStoryStep";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
@@ -18,6 +16,7 @@ import { StartOverButton } from "../components/StartOverButton";
 import { SetupActions } from "../components/completion/SetupActions";
 import { SharePreviewDialog } from "../components/completion/SharePreviewDialog";
 import { WizardIntro } from "../components/WizardIntro";
+import { useInitialPaymentLoading } from "../hooks/useInitialPaymentLoading";
 import { SetupLabel } from "../components/SetupLabel";
 import { getStorageAvailable } from "../state/storage";
 import { RevenueWalletNotice } from "../components/RevenueWalletNotice";
@@ -58,7 +57,6 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
     walletStatus: ReturnType<typeof useAccount>["status"];
   }) {
   const { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, back, busy, submitting, submissionPhase, waitingForId, appIdUnavailable, retryAppId, fee, feePaid, deposit, paymentStarted } = useSpotSetup(externalBusy, connectedAddress, walletStatus === "disconnected", scope);
-  useStoryStep("spot", saved ? "complete" : draft.step);
   const { openConnectModal } = useConnectModal();
   const finalStep = !saved && draft.step === "deposit";
   const needsWallet = (draft.step === "wallet" || finalStep) && !connectedAddress;
@@ -68,11 +66,9 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
   const createRef = useRef<HTMLButtonElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
   const storageAvailable = getStorageAvailable();
-  const loadingDeposit = useInitialPaymentLoading(finalStep && (
-    walletConnecting || (waitingForId && !appIdUnavailable) || (!needsWallet && fee.checking && !fee.payment && !fee.statusError)
-  ));
   const loadingPrompt = !saved && draft.step === "build" && waitingForId && !appIdUnavailable;
-  const loadingStep = loadingDeposit || loadingPrompt;
+  const loadingPayment = useInitialPaymentLoading(finalStep && (walletConnecting || fee.loadingWalletPayments));
+  const loadingStep = loadingPrompt || loadingPayment;
   const showLaunchHeading = !saved && draft.step === "build" && draft.integrationMode === "ui";
   const heading = saved ? "Setup submitted" : step.title;
   function advance() {
@@ -87,7 +83,7 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
     <OnboardingLayout headerActions={renderHeaderActions?.(busy)} notice={notice} hideDisconnectedWallet homeDisabled={busy} onHome={saved ? resetSubmittedForHome : undefined}>
       <main id="main" className="mx-auto mt-[38px] mb-8 w-[min(640px,calc(100%-40px))] flex-1 max-[767px]:mt-3 max-[767px]:mb-0 max-[767px]:flex max-[767px]:flex-col max-[720px]:w-[calc(100%-24px)] max-[370px]:w-[calc(100%-20px)]">
         {!storageAvailable && !saved ? <p role="alert" className="mb-5 shrink-0 text-sm text-(--warning-text)">We can’t save progress in this browser. Keep this tab open until you’re done.</p> : null}
-        {loadingStep && <ContentSkeleton label={loadingPrompt ? "Checking Spot Dex ID" : "Checking payment status"} className="max-[767px]:flex-1" />}
+        {loadingStep && <ContentSkeleton label={loadingPayment ? "Checking payment status" : "Checking Spot Dex ID"} className="max-[767px]:flex-1" />}
         <Card className={cn("block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl", loadingStep && "hidden")} aria-label="Spot setup">
           {!saved ? <WizardProgress steps={progress} step={index} onNavigate={navigate} /> : null}
           {(finalStep || showLaunchHeading) && <WizardIntro id={finalStep ? "funding" : "build-ui"} product="spot" title={heading} intro={step.intro} headingRef={headingRef} />}
@@ -112,11 +108,8 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
             ) : (
               <form className={finalStep ? undefined : draft.step === "build" ? "mt-4" : "mt-6"} noValidate aria-busy={submitting || walletConnecting || fee.busy} onSubmit={(event) => { event.preventDefault(); advance(); }}>
                 <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
-                  {draft.step === "build" && draft.paymentPartnerId && <p role="status" className="mb-3 text-sm text-(--secondary-text)">
-                    Your fee payment was recovered. Use the updated integration prompt.
-                  </p>}
                   {(!waitingForId || draft.step === "review") && <SpotFields paymentStarted={paymentStarted} draft={draft} error={error} update={update} selectIntegration={selectIntegration} acceptPolicy={acceptPolicy} disabled={busy} />}
-                  {waitingForId && !loadingStep && (appIdUnavailable ? (
+                  {waitingForId && !loadingPrompt && (appIdUnavailable ? (
                     <div role="alert"><p className="text-sm text-(--secondary-text)">We couldn’t check your Spot Dex ID.</p>
                       <Button type="button" variant="secondary" className="mt-3" onClick={retryAppId}>Try again</Button>
                     </div>
@@ -128,7 +121,7 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
                 {finalStep && !waitingForId && <div aria-disabled={!feePaid && !submissionPhase} className="mt-4">
                   <SpotWorkspaceActionCard title="2. Submit setup">
                     <p id="spot-create-description" className="text-sm leading-relaxed text-(--muted)">Sign in your wallet to submit your Spot setup for review.</p>
-                    <Button ref={createRef} type="submit" className="w-full rounded-xl whitespace-normal" aria-haspopup="dialog"
+                    <Button ref={createRef} type="submit" aria-busy={submitting} className="w-full rounded-xl whitespace-normal" aria-haspopup="dialog"
                       aria-describedby={feePaid ? "spot-create-description" : "spot-create-locked"} disabled={!submissionPhase && nextDisabled}>
                       {submissionPhase ? "View submission progress" : "Submit setup"}
                       {submitting && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
@@ -142,7 +135,7 @@ function SpotSetupForm({ onExit, onStartOver, onPendingRequests, renderHeaderAct
                     {needsWallet ? "Connect wallet" : "Next"}<ArrowRight size={18} aria-hidden="true" />
                   </Button>}
                 </div>
-                <p role="status" className="sr-only">{submissionPhase === "signing" ? "Confirm the signature in the wallet that paid the fee." : submitting ? "Submitting your Spot setup." : fee.busy ? "Follow the payment prompt in your wallet." : ""}</p>
+                <p role="status" className="sr-only">{submissionPhase === "signing" ? "Confirm the signature in the setup owner wallet." : submitting ? "Submitting your Spot setup." : fee.busy ? "Follow the payment prompt in your wallet." : ""}</p>
               </form>
             )}
           </div>

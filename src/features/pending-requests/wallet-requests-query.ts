@@ -9,7 +9,7 @@ import { readRequest, type PendingRequest } from "./request-record";
 export function readWalletRequest(value: unknown) {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
-  return readRequest({ ...item, notification: item.deliveryPending ? undefined : "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
+  return readRequest({ ...item, notification: item.deliveryPending || item.notificationSkipped === true ? undefined : "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
 }
 
 export function walletRequestsOptions(address: Address) {

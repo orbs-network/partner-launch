@@ -32,7 +32,7 @@ import { refreshAfterWorkspaceCreation, walletRequestsOptions } from "@/features
 export type SubmissionPhase = { stage: "checking" | "connecting" | "sending" }
   | { stage: "switching" | "signing"; code: string; fee: number; depositNetwork: string };
 
-export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComplete }: { confirmedHash?: Hash; onSubmittingChange: (busy: boolean) => void; onComplete: () => void }) {
+export function useSetupSubmission({ confirmedHash, manualCreditId, onSubmittingChange, onComplete }: { manualCreditId?: string; confirmedHash?: Hash; onSubmittingChange: (busy: boolean) => void; onComplete: () => void }) {
   const config = useConfig();
   const queryClient = useQueryClient();
   const wallet = useAccount();
@@ -41,7 +41,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
   const toastId = useId();
   const loadingToast = useRef(false);
   const inFlight = useRef(false);
-  const delivered = useRef<{ scope: string; notified: boolean; depositHash: Hash; submittedAt: string; code: string; registered: boolean; requestId: string } | null>(null);
+  const delivered = useRef<{ scope: string; notified: boolean; notificationSkipped: boolean; depositHash?: Hash; creditId?: string; submittedAt: string; code: string; registered: boolean; requestId: string } | null>(null);
   const attemptHash = useRef("");
   useEffect(() => () => onSubmittingChange(false), [onSubmittingChange]);
   useEffect(() => () => {
@@ -87,7 +87,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       }
       const attemptScope = (hash: string) => JSON.stringify([hash, address.toLowerCase(), draft.contact, draft.integrationMode, draft.appUrl]);
       const scope = attemptScope(expectedHash);
-      function saveReceipt(requestId: string, submittedAt: string, code: string, registered: boolean, depositHash: Hash, notified: boolean) {
+      function saveReceipt(requestId: string, submittedAt: string, code: string, registered: boolean, depositHash: Hash | undefined, notified: boolean, notificationSkipped: boolean, creditId?: string) {
         const current = useOnboardingStore.getState();
         current.setPartnerName(code, registered ? "wallet" : "generated", "lookup");
         const finalDraft = useOnboardingStore.getState();
@@ -95,12 +95,13 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
         finalDraft.setSetupRequestReceipt({
           requestId, partnerId: code, status: "created", mock: false,
           transport: notified ? "telegram" : "server", setupHash: setupHash(finalDraft), receivedAt: submittedAt,
-          ...(notified ? { notification: "telegram" as const } : {}), verification: "signed-registration", verifiedDepositHash: depositHash, ownerWallet: address, affiliateId: code,
+          ...(notificationSkipped ? { notificationSkipped: true as const } : {}),
+          ...(notified ? { notification: "telegram" as const } : {}), verification: "signed-registration", ...(creditId ? { manualCreditId: creditId } : { verifiedDepositHash: depositHash }), ownerWallet: address, affiliateId: code,
           ...(!registered ? { subpartnerRegistration: true as const } : {}),
         });
       }
       if (delivered.current?.scope === scope) {
-        saveReceipt(delivered.current.requestId, delivered.current.submittedAt, delivered.current.code, delivered.current.registered, delivered.current.depositHash, delivered.current.notified);
+        saveReceipt(delivered.current.requestId, delivered.current.submittedAt, delivered.current.code, delivered.current.registered, delivered.current.depositHash, delivered.current.notified, delivered.current.notificationSkipped, delivered.current.creditId);
         return;
       }
       const request = perpsRequestAttempt(scope);
@@ -121,41 +122,42 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       const prior = workspaces.requests.find(item => item.id === request.requestId && item.kind === "perps");
       const deliveredCode = prior?.kind === "perps" ? prior.affiliateId : undefined;
       const depositTxHash = prior?.kind === "perps" && prior.depositTxHash && isHash(prior.depositTxHash) ? prior.depositTxHash : confirmedHash;
-      if (!depositTxHash) throw new Error("Wait for your deposit to be verified before submitting your setup.");
-      let registration: Awaited<ReturnType<typeof signWorkspaceSubpartner>> | undefined;
-      if (!deliveredCode) {
-        if (blocksPerpsWorkspace(ownedCode, window.location.search)) throw new Error(existingReferralMessage);
-        if (draft.builderFeeTenthsBps == null) throw new Error("Choose your trading fee share before signing.");
-        // A retry after a lost acknowledgement must use the same workspace details.
-        const code = ownedCode ?? draft.proposedDexId ?? ("SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase());
-        const fee = draft.builderFeeTenthsBps;
-        registration = await signWorkspaceSubpartner(queryClient, config, address, fee, assertCurrent, code,
-          stage => setPhase({ stage, code, fee, depositNetwork: selectedChain.name }));
-      }
-      const code = deliveredCode ?? registration?.code;
+      const creditId = depositTxHash ? undefined : manualCreditId;
+      if (!depositTxHash && !creditId) throw new Error("Wait for your deposit to be verified before submitting your setup.");
+      // Reuse the exact Dex ID when recovering an earlier submission.
+      const code = deliveredCode ?? ownedCode ?? draft.proposedDexId ?? ("SP-" + keccak256(stringToHex(request.requestId)).slice(2, 26).toUpperCase());
       if (!code) throw new Error("Could not confirm your Dex ID. Try again.");
       const submittedDraft = { ...draft, partnerName: code };
-      assertCurrent();
-      setPhase({ stage: "sending" });
       const delivery = await trackSetupSubmission(
-        { product: "perps", ...perpsStoryDetails(submittedDraft), walletAddress: address, transactionHash: depositTxHash },
-        () => submitPerps(submittedDraft, address, depositTxHash, assertCurrent, request, registration?.body).catch(error => {
-          if (error instanceof AffiliateIdError) {
-            assertCurrent();
-            clearPerpsRequestAttempt();
-            if (!ownedCode && draft.proposedDexId === code) {
-              useOnboardingStore.setState({ proposedDexId: undefined });
-              useOnboardingStore.getState().setStep(BUILD_UI_STEP);
-              throw new Error("That Dex ID is taken. Copy the updated setup prompt before continuing.");
-            }
+        { product: "perps", ...perpsStoryDetails(submittedDraft), walletAddress: address, transactionHash: depositTxHash }, async () => {
+          let registration: Awaited<ReturnType<typeof signWorkspaceSubpartner>> | undefined;
+          if (!deliveredCode) {
+            if (blocksPerpsWorkspace(ownedCode, window.location.search)) throw new Error(existingReferralMessage);
+            if (draft.builderFeeTenthsBps == null) throw new Error("Choose your trading fee share before signing.");
+            const fee = draft.builderFeeTenthsBps;
+            registration = await signWorkspaceSubpartner(queryClient, config, address, fee, assertCurrent, code,
+              stage => setPhase({ stage, code, fee, depositNetwork: selectedChain.name }));
           }
-          throw error;
-        }), result => result.delivered);
+          assertCurrent();
+          setPhase({ stage: "sending" });
+          return submitPerps(submittedDraft, address, depositTxHash, assertCurrent, request, registration?.body, creditId).catch(error => {
+            if (error instanceof AffiliateIdError) {
+              assertCurrent();
+              clearPerpsRequestAttempt();
+              if (!ownedCode && draft.proposedDexId === code) {
+                useOnboardingStore.setState({ proposedDexId: undefined });
+                useOnboardingStore.getState().setStep(BUILD_UI_STEP);
+                throw new Error("That Dex ID is taken. Copy the updated setup prompt before continuing.");
+              }
+            }
+            throw error;
+          });
+        }, result => result.delivered);
       const registered = deliveredCode ? !subpartnerIdPattern.test(deliveredCode) : !!ownedCode;
-      delivered.current = { scope, notified: delivery.delivered, depositHash: depositTxHash, submittedAt: delivery.submittedAt, code, registered, requestId: request.requestId };
+      delivered.current = { scope, notified: delivery.delivered, notificationSkipped: delivery.notificationSkipped, depositHash: depositTxHash, creditId, submittedAt: delivery.submittedAt, code, registered, requestId: request.requestId };
       void refreshAfterWorkspaceCreation(queryClient, address);
       assertCurrent();
-      saveReceipt(request.requestId, delivery.submittedAt, code, registered, depositTxHash, delivery.delivered);
+      saveReceipt(request.requestId, delivery.submittedAt, code, registered, depositTxHash, delivery.delivered, delivery.notificationSkipped, creditId);
       delivered.current.scope = attemptScope(setupHash(useOnboardingStore.getState()));
     },
     onSuccess: async () => {

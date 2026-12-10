@@ -41,10 +41,10 @@ export async function installContracts(rpcUrl) {
     event Transfer(address indexed from, address indexed to, uint256 value);
     function symbol() external pure returns (string memory) { return "USDC"; }
     function decimals() external pure returns (uint8) { return 6; }
-    function balanceOf(address) external pure returns (uint256) { return 100000; }
+    function balanceOf(address) external pure returns (uint256) { return 1000000; }
     function allowance(address, address) external pure returns (uint256) { return 100000; }
     function transfer(address to, uint256 amount) external returns (bool) {
-      require(amount == 100000); emit Transfer(msg.sender, to, amount); return true;
+      require(amount == 1000000); emit Transfer(msg.sender, to, amount); return true;
     }
   }
   contract TestMulticall {

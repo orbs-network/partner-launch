@@ -1,3 +1,4 @@
+import { withReferralDebug } from "../perps-referral-policy";
 import { portalFetch } from "../../../lib/telemetry/portal-fetch.js";
 import type { SpotFeeQuote } from "./spot-fee-quote";
 import type { Hash } from "viem";
@@ -10,12 +11,12 @@ import { spotDraftPartnerId, type SpotDraft, type SpotSetupSnapshot } from "./sp
 
 export class SpotIdUnavailable extends Error {}
 
-export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; paymentHash: Hash; paymentTag?: Hash | null; paymentQuote?: SpotFeeQuote }, proof: SpotWorkspaceProof): Promise<SpotSetupSnapshot> {
+export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; manualCreditId?: string; paymentHash?: Hash; paymentTag?: Hash | null; paymentQuote?: SpotFeeQuote }, proof: SpotWorkspaceProof): Promise<SpotSetupSnapshot> {
   const partnerId = spotDraftPartnerId(draft);
   let response: Response;
   let result: unknown;
   try {
-    response = await portalFetch("/api/spot-submit", {
+    response = await portalFetch(withReferralDebug("/api/spot-submit"), {
       method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ partnerId, integrationMode: draft.integrationMode, appName: draft.appName, contact: draft.contact, dexUrl: draft.dexUrl, feesWallet: draft.feesWallet, tradingFeePercent: draft.tradingFeePercent,
         ...(isLocalTestPartner(draft.appName) && draft.localTestPartnerId ? { localTestPartnerId: draft.localTestPartnerId } : {}), policyAccepted: draft.policyAccepted, policyVersion: draft.policyVersion, ownerWallet, ...attempt, proof }),
@@ -34,5 +35,5 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
   return { kind: "spot", partnerId, ...(draft.integrationMode ? { integrationMode: draft.integrationMode } : {}), appName: draft.appName.trim(), feesWallet: draft.feesWallet.trim(), tradingFeeTenthsBps: parseSpotFeePercent(draft.tradingFeePercent)!, ownerWallets: [],
     ...(draft.contact.trim() ? { contact: normalizeContact(draft.contact) } : {}),
     ...(draft.dexUrl.trim() ? { dexUrl: draft.dexUrl.trim() } : {}),
-    policy: { version: draft.policyVersion, acceptedAt: result.submittedAt }, transport: result.delivered ? "telegram" : "server", ...(result.delivered ? {} : { deliveryPending: true }) };
+    policy: { version: draft.policyVersion, acceptedAt: result.submittedAt }, transport: result.delivered ? "telegram" : "server", ...(result.delivered || result.notificationSkipped === true ? {} : { deliveryPending: true }) };
 }

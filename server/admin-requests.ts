@@ -1,8 +1,12 @@
+import { listAdminDeposits } from "./admin-deposits.js";
+import { grantPaymentCredits } from "./manual-payment-credits.js";
+import { NotificationRequestError } from "./setup-notification.js";
+import { creditAddressError, maxCreditAddresses } from "../src/features/admin/admin-deposit.js";
 import { randomUUID } from "node:crypto";
 import { servingOrigin } from "./request-origin.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { AdminServiceError, AdminLoginError, adminEmail, createGoogleAdminSession, endAdminSession, signInChallenge } from "./admin-session.js";
+import { AdminServiceError, AdminLoginError, readAdminSession, createGoogleAdminSession, endAdminSession, signInChallenge } from "./admin-session.js";
 import { requestDatabase } from "./request-database.js";
 import { retryQueuedWorkspaceNotification } from "./retry-workspace-notification.js";
 import { approveSetupRequest } from "./request-repository.js";
@@ -50,9 +54,31 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
       endAdminSession(response, origin);
       reply(200, { signedOut: true }); return;
     }
-    const admin = await adminEmail(request, origin);
-    if (data.action === "session") { reply(200, admin ? { email: admin } : signInChallenge(request, response, origin)); return; }
+    const session = await readAdminSession(request, origin);
+    if (data.action === "session") { reply(200, session ?? signInChallenge(request, response, origin)); return; }
+    const admin = session?.email;
     if (!admin) { reply(401, { error: "Sign in with your Orbs Google Workspace account." }); return; }
+    if (data.action === "grantCredits") {
+      const { product, addresses } = data;
+      if ((product !== "spot" && product !== "perps") || !Array.isArray(addresses) || !addresses.length || addresses.length > maxCreditAddresses ||
+        !addresses.every((address, i) => typeof address === "string" && !creditAddressError(address, addresses.slice(0, i)))) {
+        reply(400, { error: "Choose a product and enter distinct, valid wallet addresses." }); return;
+      }
+      reply(200, await grantPaymentCredits(database ?? requestDatabase(), {
+        product, addresses: addresses.map(address => address.trim().toLowerCase()), email: admin, origin,
+      }, data));
+      return;
+    }
+    if (data.action === "deposits") {
+      if (typeof data.page !== "number" || !Number.isSafeInteger(data.page) || data.page < 0 || data.page > 2147483647) {
+        reply(400, { error: "Invalid deposits page." }); return;
+      }
+      const search = data.search === undefined ? "" : data.search;
+      if (typeof search !== "string" || search.length > 160 || search.includes("\0")) {
+        reply(400, { error: "Invalid deposits search." }); return;
+      }
+      reply(200, await listAdminDeposits(database ?? requestDatabase(), data.page, search.trim())); return;
+    }
     if (data.action === "retryQueued" || data.action === "approve" || data.action === "confirmDelivery" || data.action === "allowRetry") {
       if (typeof data.id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(data.id) || !Number.isSafeInteger(data.version)) {
         reply(400, { error: "Invalid workspace review." }); return;
@@ -91,6 +117,10 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
       typeof data.search !== "string" || data.search.length > 160) { reply(400, { error: "Invalid workspace filters." }); return; }
     reply(200, await listAdminWorkspaces(database ?? requestDatabase(), data.page, data.search.trim()));
   } catch (error) {
+    if (error instanceof NotificationRequestError) { reply(error.status, { error: error.message }); return; }
+    if (data.action === "deposits" || data.action === "grantCredits") {
+      reply(503, { error: "Deposit storage is unavailable. Try again." }); return;
+    }
     if (error instanceof AdminLoginError) { reply(403, { error: error.message }); return; }
     if (["session", "login", "logout"].includes(String(data.action))) {
       const requestId = randomUUID();

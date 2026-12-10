@@ -70,6 +70,7 @@ export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceD
       ["Connected wallet (unverified)", copyValue("connected wallet", w.claimedWallet)],
       ["Owner wallets", w.reviewOnly ? null : owners.length ? owners.map(owner => <div key={owner}>{copyValue("owner wallet", owner)}</div>) : "Unavailable"],
       ["Revenue wallet", copyValue("revenue wallet", w.revenueWallet)], ["Platform fee", w.fee == null ? "Not specified" : `${w.fee / 1000}%`],
+      ["Funding", w.manualCredit ? "Manual credit applied" : null],
       ["Deposit transaction", copyValue("deposit transaction", w.depositHash)],
       ["Deposit network", w.depositChain && <span className="inline-flex items-center gap-2">
         {chainById(w.depositChain) && <img src={chainLogo(w.depositChain)} alt="" width={20} height={20} className="size-5 shrink-0 rounded-full object-contain" />}
@@ -86,7 +87,7 @@ export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceD
         : <p className="mt-3 text-sm text-(--muted)">No signed registration was saved for this workspace.</p>}
     </section>}
     <Section title="Activity" horizontal rows={[
-      ["Created", date.format(new Date(w.createdAt))], ["Submitted", w.deliveredAt ? date.format(new Date(w.deliveredAt)) : "Delivery unconfirmed"],
+      ["Created", date.format(new Date(w.createdAt))], ["Submitted", w.deliveredAt ? date.format(new Date(w.deliveredAt)) : w.notificationState === "skipped" ? "Telegram skipped" : "Delivery unconfirmed"],
       ["Approved", w.approvedAt && date.format(new Date(w.approvedAt))], ["Approved by", w.approvedBy], ["Policy version", w.policyVersion],
     ]} />
     {w.notificationState === "queued" && <Button disabled={decision.isPending}

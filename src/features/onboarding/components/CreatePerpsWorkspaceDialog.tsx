@@ -5,7 +5,7 @@ import { WalletProgressDialog } from "./WalletProgressDialog";
 function describePhase(phase: SubmissionPhase) {
   switch (phase.stage) {
     case "switching":
-      return { heading: "Switch to Arbitrum One", description: `Register your Dex ID on Arbitrum One. Your deposit is on ${phase.depositNetwork}.`, status: "Switching network…" };
+      return { heading: "Switch to Arbitrum One", description: `Register your Dex ID on Arbitrum One.`, status: "Switching network…" };
     case "signing":
       return { heading: "Sign Dex ID registration", status: "Signing…" };
     case "sending":

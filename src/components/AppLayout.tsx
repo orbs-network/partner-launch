@@ -1,6 +1,5 @@
-import { mockMode, withMockMode } from "@/features/onboarding/mock/mode";
-import { useEffect, type ReactNode } from "react";
-import { trackAppVisit } from "@/lib/telemetry/analytics";
+import { withMockMode } from "@/features/onboarding/mock/mode";
+import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { SUPPORT_GROUP_URL } from "@/config/links";
 import { WalletButton } from "./WalletButton";
@@ -10,23 +9,23 @@ export interface AppLayoutProps {
   children: ReactNode;
   mainId?: string;
   headerActions?: ReactNode;
+  headerBrand?: ReactNode;
+  headerNavigation?: ReactNode;
   notice?: ReactNode;
   /** Hide "Connect wallet" only while a returning wallet reconnects; it shows once the state is known. */
   hideDisconnectedWallet?: boolean;
   showWallet?: boolean;
   homeDisabled?: boolean;
   homeHref?: string;
-  reportVisits?: boolean;
   onHome?: () => void;
 }
 
-export function AppLayout({ children, mainId = "main", headerActions, notice, hideDisconnectedWallet, showWallet = true, homeDisabled = false, homeHref = withMockMode("/"), reportVisits = !mockMode, onHome }: AppLayoutProps) {
-  useEffect(() => { if (reportVisits) trackAppVisit(); }, [reportVisits]);
+export function AppLayout({ children, mainId = "main", headerActions, headerBrand, headerNavigation, notice, hideDisconnectedWallet, showWallet = true, homeDisabled = false, homeHref = withMockMode("/"), onHome }: AppLayoutProps) {
   return (
     <div className="flex min-h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] bg-[radial-gradient(ellipse_850px_500px_at_50%_0,var(--friendly-halo),transparent_75%)]">
       <a className="fixed -top-[70px] left-5 z-[99] rounded-[14px] bg-primary px-[18px] py-[13px] text-primary-foreground focus:top-3" href={`#${mainId}`}>Skip to main content</a>
-      <header data-has-login={!!headerActions} className="group/header sticky top-0 z-30 flex h-[calc(var(--app-header-height)+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-5 border-b border-(--edge) bg-(--bg) pt-[env(safe-area-inset-top)] px-9 min-[1500px]:px-12 max-[720px]:gap-2.5 max-[720px]:px-[19px] max-[370px]:gap-2 max-[370px]:px-[13px] max-[370px]:data-[has-login=true]:gap-[7px] max-[370px]:data-[has-login=true]:px-3">
-        <a href={homeHref} onClick={event => {
+      <header data-has-login={!!headerActions} data-navigation={!!headerNavigation} className="group/header max-md:data-[navigation=true]:h-auto max-md:data-[navigation=true]:flex-wrap max-md:data-[navigation=true]:gap-y-0 max-md:data-[navigation=true]:pt-[calc(6px+env(safe-area-inset-top))] sticky top-0 z-30 flex h-[calc(var(--app-header-height)+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-5 border-b border-(--edge) bg-(--bg) pt-[env(safe-area-inset-top)] px-9 min-[1500px]:px-12 max-[720px]:gap-2.5 max-[720px]:px-[19px] max-[370px]:gap-2 max-[370px]:px-[13px] max-[370px]:data-[has-login=true]:gap-[7px] max-[370px]:data-[has-login=true]:px-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><a href={homeHref} onClick={event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           if (homeDisabled) return;
@@ -40,7 +39,8 @@ export function AppLayout({ children, mainId = "main", headerActions, notice, hi
             <img src="/orbs/orbs-mark.svg" alt="" width={42} height={41} className="size-[1.4em] shrink-0" />
             <span>Orbs</span>
           </span>
-        </a>
+        </a>{headerBrand}</div>
+        {headerNavigation}
         <div className="flex min-w-0 items-center gap-2.5 max-[720px]:gap-[7px] max-[720px]:group-data-[has-login=true]/header:gap-1.5 max-[370px]:gap-[5px]">
           <ThemeToggle />
           {showWallet && <WalletButton hideWhileConnecting={hideDisconnectedWallet} />}

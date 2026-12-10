@@ -26,14 +26,14 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
   const missingId = !draft.partnerId && !draft.localTestPartnerId;
   const paymentPartnerId = (draft.recoveredFeeToken ? draft.partnerId : draft.paymentPartnerId) ?? spotDraftPartnerId(draft);
   const finalStep = draft.step === "deposit";
-  const fee = useSpotDeploymentFee(draft.localTestPartnerId ?? generateSpotAppId(appName), paymentPartnerId, paymentId, !saved, finalStep, !!draft.recoveredFeeToken);
+  const fee = useSpotDeploymentFee(draft.localTestPartnerId ?? generateSpotAppId(appName), paymentPartnerId, paymentId, !saved, !!draft.recoveredFeeToken);
   const feePaid = fee.payment?.state === "paid" && !fee.statusError && !!connectedAddress;
   const assignedId = fee.payment?.assignedPartnerId;
   if (!saved && assignedId && assignedId !== draft.partnerId) {
     setDraft({ ...draft, partnerId: assignedId, paymentPartnerId,
       ...(finalStep || draft.step === "review" ? { step: "build", policyAccepted: false } as const : {}) });
   }
-  const paymentStarted = !saved && (fee.payment?.state === "pending" || fee.payment?.state === "paid");
+  const paymentStarted = !saved && !!fee.payment && fee.payment.state !== "unpaid";
   const [rejected, setRejected] = useState<{ partnerId: string; paymentId: string } | null>(null);
   const rejectedId = rejected && rejected.paymentId === paymentId && rejected.partnerId === draft.partnerId ? rejected.partnerId : undefined;
   const needsId = !saved && !!paymentId && (missingId || !!rejectedId);
@@ -132,8 +132,11 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
     }
     if (!feePaid || !fee.payment) return;
     if (mockMode) await submit(draft);
-    else if (paymentId && fee.payment.id && fee.payment.hash) {
-      const idTaken = await submit(draft, { id: fee.payment.id, tag: fee.payment.tag, hash: fee.payment.hash, quote: fee.payment.quote });
+    else if (paymentId && fee.payment.id) {
+      const { id, tag, hash, quote, manualCreditId } = fee.payment;
+      const reference = hash ? { id, hash, tag, quote } : manualCreditId ? { id, manualCreditId } : undefined;
+      if (!reference) return;
+      const idTaken = await submit(draft, reference);
       if (idTaken) setRejected({ partnerId: spotDraftPartnerId(draft), paymentId });
     }
   }

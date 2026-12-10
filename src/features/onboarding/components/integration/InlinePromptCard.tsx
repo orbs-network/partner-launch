@@ -11,9 +11,9 @@ export interface PromptSummary {
   networks?: readonly { id: number; name: string; logo?: string }[];
 }
 
-export function InlinePromptCard({ prompt, onCopy, summary, integration = false, disabled = false, children }: {
+export function InlinePromptCard({ prompt, onCopy, summary, integration = false, disabled = false, networksAction, children }: {
   prompt: string; onCopy: () => Promise<boolean>; summary: PromptSummary;
-  integration?: boolean; disabled?: boolean; children?: ReactNode;
+  integration?: boolean; disabled?: boolean; networksAction?: ReactNode; children?: ReactNode;
 }) {
   const previewButton = useRef<HTMLButtonElement>(null);
   async function copy() {
@@ -35,7 +35,10 @@ export function InlinePromptCard({ prompt, onCopy, summary, integration = false,
         <dt className="text-[13px] text-(--muted)">{summary.idLabel ?? "Dex ID"}</dt>
         <dd className="m-0 text-right font-mono text-sm wrap-anywhere">{summary.id || "Available after submission"}</dd>
       </>
-      {!!summary.networks?.length && <>
+      {networksAction ? <>
+        <dt className="text-[13px] text-(--muted)">Networks</dt>
+        <dd className="m-0 flex justify-end">{networksAction}</dd>
+      </> : !!summary.networks?.length && <>
         <dt className="text-[13px] text-(--muted)">{summary.networks.length === 1 ? "Network" : "Networks"}</dt>
         <dd className="m-0 text-right flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm font-medium">{summary.networks.map(network =>
           <span key={network.id} className="inline-flex items-center gap-1.5">{network.logo && <img src={network.logo} className="size-[18px] shrink-0 rounded-full object-cover" alt="" width={18} height={18} />}{network.name}</span>)}</dd>

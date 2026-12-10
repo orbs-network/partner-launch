@@ -5,18 +5,16 @@ import { depositTargetOptions } from "../deposit-target-query";
 import { selectablePerpsChainId } from "@/config/supported-chains";
 import { confirmedPerpsChainId } from "../state/draft";
 import type { Hash } from "viem";
-import { DepositHashMissingError } from "../perps-deposit-status";
 import { useAccount } from "wagmi";
 import { useOnboardingStore } from "../store";
 import { FUNDING_STEP, WELCOME_STEP } from "../onboarding-steps";
-import { clearLegacyDeposit, legacyDeposit } from "../stored-deposit-receipt";
+import { clearLegacyDeposit } from "../stored-deposit-receipt";
 import { usePerpsDeposits } from "./usePerpsDeposits";
 
 export interface DepositCheck {
   paid: boolean;
+  manualCreditId?: string;
   confirmedHash?: Hash;
-  missingHash: boolean;
-  verificationPending: boolean;
   canDeposit: boolean;
   checking: boolean;
   balanceFetching: boolean;
@@ -32,19 +30,14 @@ export function usePerpsFundingRequirement(busy: boolean) {
   }, [client, selectedChainId]);
   const { address, isConnected } = useAccount();
   const chainId = confirmedPerpsChainId(draft);
-  const saved = draft.perpsDeposit;
-  const savedHash = chainId && saved?.chainId === chainId && saved.payer.toLowerCase() === address?.toLowerCase() ? saved.hash : undefined;
   const scope = draft.perpsDepositScope ?? draft.partnerName;
-  const legacy = !mockMode && chainId && address ? legacyDeposit(chainId, address, scope) : null;
-  const status = usePerpsDeposits(chainId, draft.step !== WELCOME_STEP && !draft.completed, savedHash ?? legacy?.hash ?? undefined);
+  const status = usePerpsDeposits(chainId, draft.step !== WELCOME_STEP && !draft.completed);
   const funded = isConnected && status.data?.hasDeposited === true;
   const invalidDeposit = !!status.data?.invalidHash;
-  const mined = isConnected && !!savedHash && !!saved?.receipt && savedHash !== status.data?.invalidHash;
-  const confirmedHash = funded ? status.data?.verifiedHash : mined ? savedHash : undefined;
-  const verifying = !confirmedHash && !!status.data?.pendingHash;
-  const missingHash = !confirmedHash && status.error instanceof DepositHashMissingError;
-  const canDeposit = !funded && !mined && !verifying && !missingHash && !status.isPending && !status.isFetching;
-  const checking = !!chainId && isConnected && !mined && status.isLoading;
+  const confirmedHash = funded ? status.data?.verifiedHash : undefined;
+  const manualCreditId = isConnected && !confirmedHash ? status.data?.manualCreditId : undefined;
+  const canDeposit = !manualCreditId && !funded && !status.isPending && !status.isFetching;
+  const checking = !!chainId && isConnected && status.isLoading;
   useEffect(() => {
     if (!mockMode && funded && chainId && address) clearLegacyDeposit(chainId, address, scope);
   }, [address, chainId, funded, scope]);
@@ -59,10 +52,9 @@ export function usePerpsFundingRequirement(busy: boolean) {
     }
   }, [address, busy, chainId, checking, draft, funded, isConnected]);
   const depositCheck: DepositCheck = {
-    paid: !!confirmedHash || (mockMode && funded),
+    manualCreditId,
+    paid: !!manualCreditId || !!confirmedHash || (mockMode && funded),
     confirmedHash,
-    missingHash,
-    verificationPending: verifying,
     canDeposit,
     checking,
     balanceFetching: status.isFetching,

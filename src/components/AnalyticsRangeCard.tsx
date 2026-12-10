@@ -1,7 +1,6 @@
 import { ChartHelp } from "./ChartHelp";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { QueryRefreshButton } from "./QueryRefreshButton";
 import { replaceSearchParam, useSearchLocation } from "@/hooks/useSearchLocation";
 import { isPreset, parseAnalyticsRange, type AnalyticsRange as Range } from "@/lib/analytics-range";
 import { usePeriodData, type AnalyticsSource } from "@/hooks/useAnalyticsPeriodData";
@@ -16,20 +15,15 @@ import { userErrorMessage } from "@/lib/error-message";
 const refreshedAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function AnalyticsRefresh({ scope }: { scope: readonly unknown[] }) {
-  const client = useQueryClient();
-  const fetching = useIsFetching({ queryKey: scope }) > 0;
-  return <button type="button" aria-label="Refresh analytics" title="Refresh analytics" disabled={fetching} aria-busy={fetching}
-    onClick={() => void client.refetchQueries({ queryKey: scope, type: "active" })}
-    className="grid size-11 appearance-none place-items-center rounded-lg border-0 bg-transparent text-(--muted) hover:bg-(--soft) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-(--focus-ring) disabled:opacity-50">
-    <RefreshCw className={fetching ? "motion-safe:animate-spin" : undefined} size={15} aria-hidden="true" />
-  </button>;
+  return <QueryRefreshButton scope={scope} label="Refresh analytics" />;
 }
 
-export function AnalyticsRangeCard<T>({ source, periodKey, title, chart, selectableStyle = false, expandable = true, size = "chart", children }: {
+export function AnalyticsRangeCard<T>({ source, periodKey, title, chart, selectableStyle = false, expandable = true, refreshable = false, size = "chart", children }: {
   source: AnalyticsSource<T>; periodKey: string; title: string | ((data?: T) => string);
   size?: keyof typeof analyticsBodyHeight;
   selectableStyle?: boolean;
   expandable?: boolean;
+  refreshable?: boolean;
   chart?: ChartType | ((data?: T) => ChartType);
   children: (data: T, range: Range, type: ChartType) => ReactNode;
 }) {
@@ -57,6 +51,7 @@ export function AnalyticsRangeCard<T>({ source, periodKey, title, chart, selecta
   const controls = <>
     {selectableStyle && <ChartStyles title={heading} value={type} onChange={setChoice} />}
     <ChartPeriods title={heading} range={range} onChange={value => replaceSearchParam(param, value)} />
+    {refreshable && <QueryRefreshButton scope={[...source.key, range]} label={`Refresh ${heading.toLowerCase()}`} />}
   </>;
   const body = <>
     {!isPreset(range) && <p className="mb-2 text-right text-xs text-(--muted)">{range.replace("..", " – ")} UTC</p>}

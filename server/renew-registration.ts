@@ -1,3 +1,4 @@
+import { hasPerpsFundingForReview, workspaceSubmitted } from "./request-repository.js";
 import type { Pool } from "pg";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { servingOrigin } from "./request-origin.js";
@@ -18,12 +19,12 @@ export async function renewRegistrationHandler(req: NextApiRequest, res: NextApi
   if (!allowAttempt(req)) return res.status(429).json({ error: "Wait a minute before trying again." });
   try {
     const db = database ?? requestDatabase();
-    const eligible = "product = 'perps' AND status <> 'cancelled' AND verified_funding = 'deposit' AND dex_registration_proof IS NOT NULL AND delivered_at IS NOT NULL";
+    const eligible = `product = 'perps' AND status <> 'cancelled' AND ${hasPerpsFundingForReview} AND dex_registration_proof IS NOT NULL AND ${workspaceSubmitted}`;
     const { rows } = await db.query(`SELECT owner_wallet, affiliate_id, details->'builderFeeTenthsBps' AS fee FROM workspaces WHERE id = $1 AND ${eligible}`, [id]);
     if (!rows[0]) return res.status(404).json({ error: "This setup has no registration to renew." });
     const { owner_wallet, affiliate_id, fee } = rows[0];
     const { proof } = await subpartnerNotification(registration, undefined, { ownerWallet: owner_wallet, affiliateId: affiliate_id, builderFeeTenthsBps: fee },
-      { registered: true, summaryHtml: "" });
+      { summaryHtml: "" });
     const updated = await db.query(`UPDATE workspaces SET dex_registration_proof = $2::jsonb
       WHERE id=$1 AND ${eligible} AND owner_wallet=$3 AND affiliate_id=$4 AND details->'builderFeeTenthsBps'=to_jsonb($5::integer)
         AND (dex_registration_proof = $2::jsonb OR (dex_registration_proof->'message'->>'timestamp')::bigint < $6)

@@ -11,7 +11,7 @@ export function CurrencyValue({ amount, interactive = true }: { amount: number |
   return <Tooltip.Provider delayDuration={150}>
     <Tooltip.Root>
       <Tooltip.Trigger asChild><span tabIndex={0} aria-label={full} className="cursor-default rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)">{compact.format(amount)}</span></Tooltip.Trigger>
-      <Tooltip.Portal><Tooltip.Content side="top" sideOffset={6} className="z-50 rounded-lg border border-(--edge) bg-(--surface) px-3 py-2 text-[13px] font-medium text-(--text) shadow-[0_8px_24px_var(--dialog-shadow)]">{full}</Tooltip.Content></Tooltip.Portal>
+      <Tooltip.Portal><Tooltip.Content side="top" sideOffset={6} className="z-50 rounded-lg border border-(--edge) bg-(--surface) px-3 py-2 text-sm font-medium text-(--text) shadow-[0_8px_24px_var(--dialog-shadow)]">{full}</Tooltip.Content></Tooltip.Portal>
     </Tooltip.Root>
   </Tooltip.Provider>;
 }

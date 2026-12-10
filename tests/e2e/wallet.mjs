@@ -6,8 +6,8 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 const rollupAbi = [{ type: "function", name: "depositForAccount", stateMutability: "nonpayable", inputs: [
   { type: "bytes32", name: "account" }, { type: "uint256", name: "amount" }], outputs: [] }];
 
-export async function installWallet(context) {
-  const account = privateKeyToAccount(generatePrivateKey());
+export async function installWallet(context, privateKey = generatePrivateKey()) {
+  const account = privateKeyToAccount(privateKey);
   const rpc = new URL(process.env.QA_RPC);
   assert.equal(rpc.hostname, "127.0.0.1");
   const wallet = createWalletClient({ account, chain: arbitrum, transport: http(rpc.href) });
@@ -49,8 +49,9 @@ export async function installWallet(context) {
       if (!spot) assert.equal(to.toLowerCase(), process.env.QA_ROLLUP);
       const decoded = decodeFunctionData({ abi: spot ? erc20Abi : rollupAbi, data });
       assert.equal(decoded.functionName, spot ? "transfer" : "depositForAccount");
-      assert.equal(decoded.args[1], 100000n);
-      if (!spot) assert.equal(decoded.args[0].toLowerCase(), padHex(account.address).toLowerCase());
+      assert.equal(decoded.args[1], spot ? 1000000n : 100000n);
+      if (spot) assert.equal(decoded.args[0].toLowerCase(), "0x4677be1d35103d5a0c5951ad75a2caaaab67e4ee");
+      else assert.equal(decoded.args[0].toLowerCase(), padHex(account.address).toLowerCase());
       const hash = await wallet.sendTransaction({ to, data });
       transactions.push({ hash, kind: spot ? "spot" : "perps" });
       return hash;

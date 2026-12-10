@@ -1,3 +1,5 @@
+import { QueryRefreshButton } from "./QueryRefreshButton";
+import { Table } from "@/components/ui/table";
 import { ChartHelp } from "./ChartHelp";
 import { useCallback, useState, type ReactNode } from "react";
 import type { ChartType } from "./AnalyticsChartTools";
@@ -68,19 +70,20 @@ export function TimelineBody({ title, total, points, hourly, unit, emptyMessage,
         </ComposedChart>
       </ResponsiveContainer>
       </div>
-      <div className="sr-only top-0 left-0"><table><caption>{period} {title.toLowerCase()}, UTC</caption><thead><tr><th scope="col">Date</th><th scope="col">{title}</th></tr></thead>
+      <div className="sr-only top-0 left-0"><Table><caption>{period} {title.toLowerCase()}, UTC</caption><thead><tr><th scope="col">Date</th><th scope="col">{title}</th></tr></thead>
         <tbody>{points.map(point => <tr key={point.timestamp}><th scope="row">{fullDate.format(point.timestamp)}</th><td>{point.value == null ? "Unavailable" : format.format(point.value)}</td></tr>)}</tbody>
-      </table></div>
+      </Table></div>
     </div>}
   </>;
 }
 
-export function AnalyticsTimeline({ initialType = "Bar", ...props }: Parameters<typeof TimelineBody>[0] & { initialType?: ChartType }) {
+export function AnalyticsTimeline({ initialType = "Bar", refreshScope, ...props }: Parameters<typeof TimelineBody>[0] & { initialType?: ChartType; refreshScope: readonly unknown[] }) {
   const body = <TimelineBody {...props} type={initialType} />;
+  const refresh = <QueryRefreshButton scope={refreshScope} label={`Refresh ${props.title.toLowerCase()}`} />;
   return <section aria-label={props.title} className={cn(analyticsPanel, "flex flex-col")}>
     <header className="mb-2 flex items-center justify-between gap-2">
       <div className="flex items-center"><h3 className="text-sm text-(--secondary-text)">{props.title}</h3><ChartHelp title={props.title} /></div>
-      <FullscreenChart title={props.title}>{body}</FullscreenChart>
+      <div className="flex items-center gap-1">{refresh}<FullscreenChart title={props.title} controls={refresh}>{body}</FullscreenChart></div>
     </header>
     {body}
   </section>;

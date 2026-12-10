@@ -1,5 +1,4 @@
 import { useInitialPaymentLoading } from "./hooks/useInitialPaymentLoading";
-import { useStoryStep } from "./hooks/useStoryStep";
 import { Check } from "lucide-react";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -58,7 +57,6 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     closeReset,
     reset,
   } = useOnboardingWizard(externalBusy);
-  useStoryStep(step === WELCOME_STEP && !showCompletion ? undefined : "perps", showCompletion ? "complete" : activeStep.id);
   // Fetch the completion screen while the user reviews, so Finish shows it without a gap.
   useEffect(() => {
     if (step === TERMS_STEP || step === FUNDING_STEP) void loadSetupComplete();

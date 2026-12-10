@@ -12,7 +12,7 @@ const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T",
 
 export async function subpartnerNotification(body: unknown, site: unknown, setup: {
   ownerWallet: string; affiliateId: string; builderFeeTenthsBps: number; contact?: string; websiteUrl?: string;
-}, workspace?: { registered: boolean; summaryHtml: string }) {
+}, workspace?: { summaryHtml: string }) {
   if (site !== undefined && (typeof site !== "string" || validateDexUrl(site)))
     throw new NotificationRequestError(400, "The supplied site URL is invalid.");
   const origin = site?.trim() ? new URL(site).origin : undefined;
@@ -21,7 +21,7 @@ export async function subpartnerNotification(body: unknown, site: unknown, setup
   try { data = JSON.parse(body); } catch { throw new NotificationRequestError(400, "Send a valid signed registration body."); }
   if (!isRecord(data) || typeof data.user !== "string" || data.user.toLowerCase() !== setup.ownerWallet.toLowerCase() ||
     data.partnerId !== "global" || typeof data.code !== "string" || data.code !== setup.affiliateId ||
-    (!workspace?.registered && !subpartnerIdPattern.test(data.code)) ||
+    (!workspace && !subpartnerIdPattern.test(data.code)) ||
     typeof data.feeTenthsBps !== "number" || data.feeTenthsBps !== setup.builderFeeTenthsBps ||
     !Number.isInteger(data.feeTenthsBps) || data.feeTenthsBps < 0 || data.feeTenthsBps > 100 ||
     typeof data.timestamp !== "number" || !Number.isSafeInteger(data.timestamp) ||
@@ -48,7 +48,7 @@ export async function subpartnerNotification(body: unknown, site: unknown, setup
     heading,
     ...(task ? ["", `<b>Website access</b>\n${telegramText(task)}`] : []),
     "",
-    `<b>${workspace?.registered ? "Existing DEX ID" : "New DEX ID"} · Signed registration</b>`,
+    `<b>DEX ID · Signed registration</b>`,
     `Lane: ${telegramCode(SUBPARTNER_LANE)}`,
     ...(origin && !setup.websiteUrl ? [`Site: ${telegramText(origin)}`] : []),
     `Signed: ${utc(timestamp)}`,

@@ -15,15 +15,15 @@ export function perpsSubmissionDetails(draft: OnboardingDraft, ownerWallet: Addr
 
 export async function submitPerps(
   draft: OnboardingDraft, ownerWallet: Address, depositTxHash: Hash | undefined,
-  assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, registration?: string,
-): Promise<{ submittedAt: string; delivered: boolean }> {
+  assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, registration?: string, manualCreditId?: string,
+): Promise<{ submittedAt: string; delivered: boolean; notificationSkipped: boolean }> {
   assertCurrent();
   const details = perpsSubmissionDetails(draft, ownerWallet);
   let response: Response;
   try {
     response = await portalFetch(withReferralDebug("/api/perps-submit"), {
       method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...details, ...attempt, registration, ...(depositTxHash ? { depositTxHash } : {}) }),
+      body: JSON.stringify({ ...details, ...attempt, registration, manualCreditId, ...(depositTxHash ? { depositTxHash } : {}) }),
     });
   } catch (cause) {
     throw new Error(userErrorMessage(cause, "Couldn’t confirm submission. Check your connection and try again."));
@@ -36,5 +36,5 @@ export async function submitPerps(
   }
   if (!isRecord(result) || (result.delivered !== true && !(result.created === true && result.delivered === false)) || typeof result.submittedAt !== "string" ||
     !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm your submission. Please try again.");
-  return { submittedAt: result.submittedAt, delivered: result.delivered === true };
+  return { submittedAt: result.submittedAt, delivered: result.delivered === true, notificationSkipped: result.notificationSkipped === true && result.delivered === false };
 }

@@ -1,7 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { perpsDepositStatusOptions } from "../hooks/usePerpsDeposits";
 import { useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import type { DepositCheck } from "../hooks/usePerpsFundingRequirement";
@@ -9,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { useWalletRequests } from "@/features/pending-requests/wallet-requests-context";
 import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { CreatePerpsWorkspaceDialog } from "../components/CreatePerpsWorkspaceDialog";
-import { RecoverDepositDialog } from "../components/RecoverDepositDialog";
 import { DepositedBadge } from "../components/DepositedBadge";
 import { WorkspaceActionCard } from "../components/WorkspaceActionCard";
 import { DepositSummary } from "../components/DepositSummary";
@@ -26,14 +23,13 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
   onBack?: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const queryClient = useQueryClient();
   const actionRef = useRef<HTMLButtonElement>(null);
   const depositRef = useRef<HTMLButtonElement>(null);
   const chainIds = useOnboardingStore(state => state.chainIds);
   const chainId = chainIds.length === 1 ? chainIds[0] : null;
   const deposit = usePerpsDepositStep(onBusyChange);
   const [createOpen, setCreateOpen] = useState(false);
-  const setup = useSetupSubmission({ confirmedHash: check.confirmedHash, onSubmittingChange, onComplete: () => {
+  const setup = useSetupSubmission({ manualCreditId: check.manualCreditId, confirmedHash: check.confirmedHash, onSubmittingChange, onComplete: () => {
     setCreateOpen(false);
     onComplete();
   } });
@@ -46,6 +42,7 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
   const loadingData = restoringWallet || checkingWorkspaces || (!needsWallet && check.checking);
   const controlsDisabled = disabled || deposit.busy || setup.busy;
   const { canReopen } = deposit.progress;
+  const submitting = setup.submitting || !!setup.phase;
   const createDisabled = !check.paid || controlsDisabled || loadingData || needsWallet;
   function handleCreateWorkspace() {
     if (setup.phase) { setCreateOpen(true); return; }
@@ -59,34 +56,23 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
     if (needsWallet) { openConnectModal?.(); return; }
     if (check.canDeposit) void deposit.deposit();
   }
-  const depositLabel = canReopen ? "View deposit progress" : needsWallet ? "Connect wallet" :
-    check.verificationPending ? "Verifying deposit…" : "Deposit";
+  const depositLabel = canReopen ? "View deposit progress" : needsWallet ? "Connect wallet" : "Deposit";
 
   const confirming = deposit.busy && deposit.progress.progress?.step === "deposit-confirm";
-  const verifying = confirming || check.verificationPending;
   const depositMessage = needsWallet || check.paid ? undefined :
-    verifying ? "Waiting for your deposit to be confirmed." :
+    confirming ? "Waiting for your deposit to be confirmed." :
     check.invalidDeposit ? "The transaction did not complete this deposit. You can try again." : undefined;
 
   return (
     <>
       <DepositSummary chainId={chainId}>
         {check.paid ? (
-          <DepositedBadge />
-        ) : (check.missingHash || check.verificationPending) && address && chainId ? (
-          <RecoverDepositDialog key={chainId + address} chainId={chainId} payer={address} disabled={controlsDisabled} onRecover={hash => {
-            // Recovery verifies a different hash from the one still being polled.
-            // Cancel that read before publishing the verified result to the shared cache.
-            void queryClient.cancelQueries({ queryKey: perpsDepositStatusOptions(chainId, address).queryKey.slice(0, 3) });
-            const result = { hasDeposited: true, verifiedHash: hash };
-            queryClient.setQueryData(perpsDepositStatusOptions(chainId, address, hash).queryKey, result);
-            queryClient.setQueryData(perpsDepositStatusOptions(chainId, address).queryKey, result);
-            useOnboardingStore.getState().setPerpsDeposit({ chainId, payer: address, hash });
-          }} />
+          <DepositedBadge label={check.manualCreditId ? "Deposit covered by credit" : undefined} />
         ) : (
-          <Button ref={depositRef} type="button" className="w-full rounded-xl" onClick={handleDeposit}
+          <Button ref={depositRef} type="button" className="w-full rounded-xl" onClick={handleDeposit} aria-busy={deposit.busy}
             disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.canDeposit))}>
             {depositLabel}
+            {deposit.busy && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           </Button>
         )}
       </DepositSummary>
@@ -104,8 +90,9 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
           {(canCreateWorkspace("perps") || setup.phase) && (
             <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
               className="w-full rounded-xl whitespace-normal"
-              aria-haspopup="dialog" aria-describedby={depositMessage ? "workspace-submit-instructions workspace-deposit-status" : "workspace-submit-instructions"}>
+              aria-haspopup="dialog" aria-busy={submitting} aria-describedby={depositMessage ? "workspace-submit-instructions workspace-deposit-status" : "workspace-submit-instructions"}>
               {setup.phase ? "View submission progress" : "Submit setup"}
+              {submitting && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             </Button>
           )}
           {!check.paid && <p className="text-center text-sm text-(--secondary-text)">Available after deposit</p>}

@@ -11,7 +11,7 @@ export function PortalMetadata({ route }: { route: string }) {
   const path = usePathLocation(route);
   const search = useSearchLocation();
   const setups = path === SETUPS_PATH || path === "/workspaces";
-  const admin = path === "/admin" || path.startsWith("/admin/") || path.startsWith("/workspaces/") || new URLSearchParams(search).get("admin") === "true";
+  const admin = path === "/deposits" || path === "/admin" || path.startsWith("/admin/") || path.startsWith("/workspaces/") || new URLSearchParams(search).get("admin") === "true";
   const title = setups ? "My setups | Orbs Partner Portal" : metadata.homeTitle;
   const description = setups
     ? "Connect your wallet to view your Spot and Perps setups, check their status, and manage your integrations."

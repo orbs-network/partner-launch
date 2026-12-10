@@ -1,7 +1,8 @@
+import { workspaceSubmitted } from "./request-repository.js";
 import type { Pool } from "pg";
 import { ADMIN_PAGE_SIZE, type AdminWorkspace, type AdminWorkspaceDetail, type AdminWorkspacePage } from "../src/features/admin/admin-workspace.js";
 
-const reviewable = "(delivered_at IS NOT NULL OR notification_state IS NOT NULL)";
+const reviewable = `(${workspaceSubmitted} OR notification_state IS NOT NULL)`;
 
 const directoryColumns = `id, product, COALESCE(NULLIF(details->>'appName', ''), 'Unnamed DEX') AS name,
        status, details @> '{"reviewOnly":true}' AS "reviewOnly",
@@ -28,7 +29,7 @@ export async function getAdminWorkspace(database: Pool, id: string): Promise<Adm
   const { rows } = await database.query<AdminWorkspaceDetail>(
     `SELECT ${directoryColumns}, delivered_at AS "deliveredAt", COALESCE((details->>'workspaceVersion')::integer, 0) AS version,
        notification_attempts AS "notificationAttempt",
-       notification_state AS "notificationState",
+       CASE WHEN details @> '{"notificationSkipped":true}' THEN 'skipped' ELSE notification_state END AS "notificationState",
        (notification_started_at < now() - interval '1 minute') AS "canReconcile", approved_at AS "approvedAt", approved_by AS "approvedBy",
        COALESCE(details->>'feesWallet', details->>'revenueWallet') AS "revenueWallet",
        COALESCE(details->'ownerWallets', '[]'::jsonb) AS owners, details->'spotNetworks' AS "spotNetworks",
@@ -38,6 +39,7 @@ export async function getAdminWorkspace(database: Pool, id: string): Promise<Adm
            'partnerId', dex_registration_proof->'message'->'partnerId', 'code', dex_registration_proof->'message'->'code',
            'feeTenthsBps', dex_registration_proof->'message'->'feeTenthsBps', 'timestamp', dex_registration_proof->'message'->'timestamp',
            'signature', dex_registration_proof->'signature') END AS registration,
+       details->>'manualCreditId' IS NOT NULL AS "manualCredit",
        COALESCE(payment.tx_hash, details->>'depositTxHash', details->>'reportedDepositTxHash') AS "depositHash",
        COALESCE(to_jsonb(payment.chain_id), details->'depositChainId') AS "depositChain",
        COALESCE(payment.amount_raw / 1000000.0, perps.amount)::text AS "depositAmountUsdc"

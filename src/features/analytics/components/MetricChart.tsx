@@ -1,3 +1,5 @@
+import { QueryRefreshButton } from "@/components/QueryRefreshButton";
+import { Table } from "@/components/ui/table";
 import { ChartHelp } from "@/components/ChartHelp";
 import { analyticsPanel, analyticsValue } from "@/components/AnalyticsPanels";
 import { FullscreenChart } from "@/components/FullscreenChart";
@@ -52,7 +54,7 @@ function MetricPlot({ data, metric, fullscreen = false }: { data: AnalyticsPoint
   );
 }
 
-export function MetricChart({ data, metric, headline }: { data: AnalyticsPoint[]; metric: ChartMetric; headline?: string }) {
+export function MetricChart({ data, metric, headline, refreshScope }: { data: AnalyticsPoint[]; metric: ChartMetric; headline?: string; refreshScope: readonly unknown[] }) {
   return (
     <Card className={`${analyticsPanel} shadow-none`}>
       <div className="mb-2 flex items-start justify-between gap-3">
@@ -60,17 +62,16 @@ export function MetricChart({ data, metric, headline }: { data: AnalyticsPoint[]
           <div className="flex items-center"><h2 className="text-sm font-medium">{metric.label}</h2><ChartHelp title={metric.label} caption={metric.caption} /></div>
           {headline && <p className={analyticsValue}>{headline}</p>}
         </div>
-        <FullscreenChart title={metric.label} description={metric.caption} caption={metric.caption}>
+        <FullscreenChart title={metric.label} description={metric.caption} caption={metric.caption}
+          controls={<QueryRefreshButton scope={refreshScope} label={`Refresh ${metric.label.toLowerCase()}`} />}>
           <MetricPlot data={data} metric={metric} fullscreen />
           <details className="mt-3 text-xs">
             <summary className="cursor-pointer rounded-sm text-(--link)">View chart data</summary>
-            <div className="mt-3 max-h-64 overflow-auto rounded-xl border border-(--edge)">
-              <table className="w-full text-left text-[11px]">
-                <caption className="sr-only">{metric.label} values by interval, UTC</caption>
-                <thead className="sticky top-0 bg-(--surface)"><tr><th scope="col" className="px-3 py-2 font-medium">Date (UTC)</th><th scope="col" className="px-3 py-2 text-right font-medium">{metric.label}</th></tr></thead>
-                <tbody>{data.map((point) => <tr key={point.date} className="border-t border-(--edge)"><th scope="row" className="px-3 py-2 font-normal">{formatDay(point.date)}</th><td className="px-3 py-2 text-right tabular-nums">{point[metric.key].toLocaleString("en-US", { maximumFractionDigits: 6 })}</td></tr>)}</tbody>
-              </table>
-            </div>
+            <Table containerClassName="mt-3 max-h-64 overflow-auto rounded-xl border border-(--edge)" className="text-left">
+              <caption className="sr-only">{metric.label} values by interval, UTC</caption>
+              <thead className="sticky top-0 bg-(--surface)"><tr><th scope="col" className="px-3 py-2 font-medium">Date (UTC)</th><th scope="col" className="px-3 py-2 text-right font-medium">{metric.label}</th></tr></thead>
+              <tbody>{data.map((point) => <tr key={point.date} className="border-t border-(--edge)"><th scope="row" className="px-3 py-2 font-normal">{formatDay(point.date)}</th><td className="px-3 py-2 text-right tabular-nums">{point[metric.key].toLocaleString("en-US", { maximumFractionDigits: 6 })}</td></tr>)}</tbody>
+            </Table>
           </details>
         </FullscreenChart>
       </div>

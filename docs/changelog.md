@@ -4,6 +4,24 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-10 | Focus invalid Perps fields during submission | Correcting a Dex name and moving to Contact keeps focus in the selected field. |
+| 2026-12-10 | Correct submission feedback and credit caching | Perps distinguishes skipped notification delivery from pending delivery. Spot updates a claimed credit in the wallet cache. My setups checks activation for silently submitted setups. |
+| 2026-12-10 | Support `skip-tg=true` on Spot setup submission | A signed, funded Spot setup is saved without queuing a Telegram notification. |
+| 2026-12-10 | Cache the Perps deposit target on network selection | Deposit attempts and Dex ID signing reuse one successful lookup per chain per page load. |
+| 2026-12-10 | Allow silent Perps submissions with `skip-tg=true` | The signed setup remains visible in My setups and admin. Retries preserve the decision to skip Telegram. |
+| 2026-12-10 | Remove referral eligibility and deposit checks from Perps submission | Signed setups can be submitted without a receipt. Approval and registration renewal still require recorded funding. |
+| 2026-12-10 | Reuse verified Perps deposits at setup submission | A supplied hash must match a verified receipt for the owner and network. Deposit recording performs the on-chain check. |
+| 2026-12-10 | Show progress inside payment and submission buttons | Spot and Perps indicate the active action with a spinner that respects reduced motion. |
+| 2026-12-10 | Require fresh payment attempts | When a wallet has no recorded payment or credit, Spot and Perps request a new transfer and record only its confirmed receipt. |
+| 2026-12-10 | Remove the Perps recovery dialog | Deposit handles a saved transaction directly. A wallet prompt interrupted before a hash was saved can be retried with Deposit. |
+| 2026-12-10 | Open Spot networks from the prompt summary | View networks opens the saved network list in the shared responsive dialog. |
+| 2026-12-10 | Link payment receipts in My setups | The setup overview shows the first and last eight characters of the Spot fee or Perps deposit hash. The full hash is available on hover and in the explorer link. Help beside each label explains the Spot fee or Perps collateral deposit. |
+| 2026-12-10 | Update the Spot deployment fee and recipient | New Spot fees send 1 USDC on Arbitrum to 0x4677bE1D35103D5A0c5951Ad75A2caaaaB67E4eE. Submit fee and Deposit also resume interrupted transfers. Spot shows only Submit fee when the user needs to try again. |
+| 2026-12-10 | Reuse wallet payment status on click | Spot and Perps use the loaded status for the selected wallet and retry a missing result. Confirmed transfers are still recorded. |
+| 2026-12-10 | Open Spot fee progress on click | Submit fee shows the checking dialog while the portal looks for a credit or an earlier payment. |
+| 2026-12-10 | Keep the payment step skeleton during reload | Spot and Perps show the full-step skeleton until the initial database lookup settles. Browser tests hold each response open and verify that payment and setup controls appear after it returns. |
+| 2026-12-10 | Store signed credit grants on deposits | Each credited Spot or Perps deposit carries its batch ID and signature. Migration 042 copies existing proofs and preserves credit IDs and workspace claims. |
+| 2026-12-10 | Keep the Admin header link local | The public portal reads the last verified admin session’s expiry from browser storage. Opening the admin console verifies the signed cookie. Sign-out clears the link across tabs. |
 | 2026-12-10 | Remove manual payment-check prompts | Spot keeps Submit fee and Perps keeps Deposit after a failed background lookup. The payment action obtains the details it needs in the same click. |
 | 2026-12-10 | Update the Contact us destination | The portal footer and the Spot and Perps network dialogs link to the new Telegram support group. |
 | 2026-12-10 | Shorten the Perps submission instructions | The final step asks partners to sign their Dex ID registration to submit their setup. |

@@ -11,7 +11,7 @@ export async function retryQueuedWorkspaceNotification(db: Pool, id: string, att
   if (!reserved.rowCount) return false;
   const row = reserved.rows[0];
   try {
-    await send(`${row.product === "spot" ? "Spot" : "Perps"} workspace request · ${row.affiliate_id}\nOpen the workspace to review the verified payment and workspace details.`, id);
+    await send(`${row.product === "spot" ? "Spot" : "Perps"} workspace request · ${row.affiliate_id}\nOpen the workspace to review the funding and workspace details.`, id);
   } catch (cause) {
     if (cause instanceof WorkspaceNotificationRejected) {
       await db.query(`UPDATE workspaces SET notification_state='queued'

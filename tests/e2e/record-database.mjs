@@ -33,8 +33,10 @@ export async function createRecordingDatabase(connectionString) {
       await client.query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`);
     }
     // LIKE omits foreign keys. The receipt must reference a workspace in this run.
-    await client.query(`ALTER TABLE ${schema}.spot_deposits
-      ADD FOREIGN KEY (request_id) REFERENCES ${schema}.workspaces(id)`);
+    for (const table of ["spot_deposits", "perps_deposits"]) {
+      await client.query(`ALTER TABLE ${schema}.${table}
+        ADD FOREIGN KEY (request_id) REFERENCES ${schema}.workspaces(id)`);
+    }
     await client.query(`CREATE VIEW ${schema}.workspace_deposits AS
       SELECT w.id AS workspace_id, w.details->>'appName' AS app_name, w.product, w.status, w.owner_wallet,
         coalesce(s.tx_hash,p.transaction_hash) AS local_tx_hash,

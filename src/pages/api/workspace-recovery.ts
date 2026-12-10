@@ -1,3 +1,4 @@
+import { workspaceSubmitted } from "../../../server/request-repository.js";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { requestDatabase } from "../../../server/request-database";
 import { servingOrigin } from "../../../server/request-origin";
@@ -22,7 +23,7 @@ export default async function workspaceRecovery(req: NextApiRequest, res: NextAp
       if (typeof req.body.requestId !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(req.body.requestId))
         return res.status(400).json({ error: "Check your setup link." });
       const result = await db.query(`SELECT (details->'pendingEdit') - 'contact' AS edit, COALESCE(details->>'workspaceVersion','0') AS version
-        FROM workspaces WHERE lower(owner_wallet)=$1 AND id=$2 AND delivered_at IS NOT NULL AND status <> 'cancelled'`, [owner.toLowerCase(), req.body.requestId]);
+        FROM workspaces WHERE lower(owner_wallet)=$1 AND id=$2 AND ${workspaceSubmitted} AND status <> 'cancelled'`, [owner.toLowerCase(), req.body.requestId]);
       if (!result.rows.length) return res.status(404).json({ error: "Setup unavailable." });
       return res.json(result.rows[0]);
     }

@@ -1,3 +1,4 @@
+import { workspaceSubmitted } from "./request-repository.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool, PoolClient } from "pg";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
@@ -32,7 +33,7 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         const deleted = await transaction.query(
           `SELECT status, partner_id, affiliate_id, details FROM workspaces WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
            AND ($4::boolean OR (access_token_hash = $5 AND COALESCE(details->>'unsignedSubmission', 'false') <> 'true'))
-           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved', 'cancelled') AND details->>'appName' = $6 FOR UPDATE`,
+           AND ${workspaceSubmitted} AND status IN ('pending', 'approved', 'cancelled') AND details->>'appName' = $6 FOR UPDATE`,
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;
         const row = deleted.rows[0];

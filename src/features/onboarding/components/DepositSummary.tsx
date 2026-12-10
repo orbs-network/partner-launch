@@ -5,8 +5,8 @@ import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { DepositNetworkRow } from "./DepositNetworkRow";
 import { WorkspaceActionCard } from "./WorkspaceActionCard";
 
-export function DepositSummary({ chainId, children, product = "perps" }: {
-  chainId: number | null; children: ReactNode; product?: "spot" | "perps";
+export function DepositSummary({ chainId, children, product = "perps", amountUsdc }: {
+  chainId: number | null; children: ReactNode; product?: "spot" | "perps"; amountUsdc?: string;
 }) {
   const spot = product === "spot";
   const chain = chainById(chainId);
@@ -18,7 +18,7 @@ export function DepositSummary({ chainId, children, product = "perps" }: {
       <div className="flex shrink-0 items-end gap-2 max-[370px]:gap-1">
         <img src="/usdc.svg" alt="" width={44} height={44} className="size-11 max-[370px]:size-8" />
         <span className="inline-flex items-baseline gap-2 max-[370px]:gap-1">
-          <strong className="text-2xl font-semibold tabular-nums">{spot ? SPOT_DEPLOYMENT_FEE_AMOUNT : PERPS_DEPOSIT_AMOUNT}</strong>
+          <strong className="text-2xl font-semibold tabular-nums">{amountUsdc ?? (spot ? SPOT_DEPLOYMENT_FEE_AMOUNT : PERPS_DEPOSIT_AMOUNT)}</strong>
           <span className="text-base text-(--secondary-text)">USDC</span>
         </span>
       </div>

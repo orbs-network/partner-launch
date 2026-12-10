@@ -34,11 +34,12 @@ export interface AdminWorkspaceDetail extends AdminWorkspace {
   spotNetworks: { id: number; name: string }[] | null;
   deliveredAt: string | null;
   version: number;
-  notificationState: "queued" | "sending" | "delivered" | null;
+  notificationState: "skipped" | "queued" | "sending" | "delivered" | null;
   canReconcile: boolean;
   notificationAttempt: number | null;
   approvedAt: string | null;
   approvedBy: string | null;
+  manualCredit: boolean;
   depositHash: string | null;
   depositChain: number | null;
   depositAmountUsdc: string | null;

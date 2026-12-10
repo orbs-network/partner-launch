@@ -1,6 +1,6 @@
 import { isStoredAffiliateId } from "../onboarding/affiliate-id";
 import { isSpotFee } from "../onboarding/spot/spot-fee";
-import { isAddress, zeroAddress } from "viem";
+import { isAddress, isHash, zeroAddress } from "viem";
 import { normalizeWorkspaceEdit, type WorkspaceEdit } from "./workspace-edit";
 import { isStoredDexUrl } from "../../lib/dex-url";
 
@@ -13,6 +13,7 @@ interface RequestBase {
   workspaceVersion?: number;
   approvalRevision?: number;
   deliveryPending?: true;
+  notificationSkipped?: true;
   hasPendingEdit?: true;
   pendingEdit?: WorkspaceEdit;
 }
@@ -21,6 +22,7 @@ export interface SpotRequest extends RequestBase {
   integrationMode?: "ui" | "existing";
   partnerId?: string;
   feesWallet: string;
+  feeTxHash?: string;
   spotNetworks?: { id: number; name: string }[];
   tradingFeeTenthsBps?: number;
   dexUrl?: string;
@@ -59,7 +61,7 @@ export function readRequest(value: unknown): PendingRequest | null {
   if (row.reviewOnly !== undefined && (row.reviewOnly !== true || row.kind !== "perps" || row.status !== "pending")) return null;
   if (!text(row.id, 220) || !text(row.appName, 80) || !text(row.savedAt, 30) ||
     !Number.isFinite(Date.parse(row.savedAt)) || (row.status !== "pending" && row.status !== "ready" && row.status !== "approved" && !(row.kind === "perps" && row.status === "created")) ||
-    (row.status === "ready" && (row.kind !== "perps" || row.notification !== "telegram"))) return null;
+    (row.status === "ready" && (row.kind !== "perps" || (row.notification !== "telegram" && row.notificationSkipped !== true)))) return null;
   if (row.ownerWallets !== undefined && (!Array.isArray(row.ownerWallets) || row.ownerWallets.length > 11 || !row.ownerWallets.every(wallet))) return null;
   let pendingEdit: WorkspaceEdit | undefined;
   const savedPerpsId = row.kind === "perps" ? row.affiliateId ?? row.partnerId : undefined;
@@ -69,6 +71,7 @@ export function readRequest(value: unknown): PendingRequest | null {
   if (row.workspaceVersion !== undefined && (!Number.isSafeInteger(row.workspaceVersion) || (row.workspaceVersion as number) < 0)) return null;
   if (row.approvalRevision !== undefined && (!Number.isSafeInteger(row.approvalRevision) || (row.approvalRevision as number) < 0)) return null;
   const base: RequestBase = { id: row.id, appName: row.appName, savedAt: row.savedAt, status: row.status,
+    ...(row.notificationSkipped === true ? { notificationSkipped: true } : {}),
     ...(Array.isArray(row.ownerWallets) ? { ownerWallets: row.ownerWallets as string[] } : {}),
     ...(typeof row.workspaceVersion === "number" ? { workspaceVersion: row.workspaceVersion } : {}), ...(typeof row.approvalRevision === "number" ? { approvalRevision: row.approvalRevision } : {}), ...(row.deliveryPending === true ? { deliveryPending: true as const } : {}), ...(row.hasPendingEdit === true ? { hasPendingEdit: true as const } : {}), ...(pendingEdit ? { pendingEdit } : {}) };
   if (row.kind === "spot" && wallet(row.feesWallet) &&
@@ -77,6 +80,7 @@ export function readRequest(value: unknown): PendingRequest | null {
     (row.partnerId === undefined || text(row.partnerId, 80)) &&
     (row.tradingFeeTenthsBps === undefined || isSpotFee(row.tradingFeeTenthsBps)) &&
     (row.dexUrl === undefined || (typeof row.dexUrl === "string" && isStoredDexUrl(row.dexUrl)))) return { ...base, kind: "spot", feesWallet: row.feesWallet,
+    ...(typeof row.feeTxHash === "string" && isHash(row.feeTxHash) ? { feeTxHash: row.feeTxHash } : {}),
     ...(row.integrationMode === "ui" || row.integrationMode === "existing" ? { integrationMode: row.integrationMode } : {}),
     ...(Array.isArray(row.spotNetworks) ? { spotNetworks: row.spotNetworks.map(item => ({ id: item.id as number, name: item.name as string })) } : {}),
     ...(isSpotFee(row.tradingFeeTenthsBps) ? { tradingFeeTenthsBps: row.tradingFeeTenthsBps } : {}),

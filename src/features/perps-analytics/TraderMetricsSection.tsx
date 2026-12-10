@@ -27,7 +27,7 @@ export function TraderMetricsSection({ partnerId, chainId, affiliateId, querySco
         <AnalyticsSeriesPlot key={r} rows={d.days} type={type} unit="First-time trading wallets" secondaryUnit="Cumulative wallets"
           series={[{ key: "newUsers", name: "Daily new users" }, { key: "cumulative", name: "Cumulative new users", secondary: true }]} />}
       </AnalyticsRangeCard>
-      <AnalyticsRangeCard source={source} expandable={false} periodKey="top-users" title="Top users by volume">{(d,r) =>
+      <AnalyticsRangeCard source={source} expandable={false} refreshable periodKey="top-users" title="Top users by volume">{(d,r) =>
         <TopUsersByVolume key={r} chainId={chainId} users={d.users} totalUsers={d.totalUsers}/>}
       </AnalyticsRangeCard>
     </div>

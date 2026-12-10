@@ -13,7 +13,7 @@ export interface FeeRow {
 export function findSpotDeposit(db: Pool, partnerId: string, tag: Hex | null, owner: string, signedOwner: boolean) {
   return db.query<FeeRow>(`SELECT * FROM spot_deposits
     WHERE partner_id=$1 OR (requested_partner_id IS NOT NULL AND attempt_tag=$2)
-       OR ($3::boolean AND owner_wallet=$4 AND lower(requested_partner_id)=$1 AND verified_at IS NOT NULL AND request_id IS NULL)
+       OR ($3::boolean AND owner_wallet=$4 AND lower(requested_partner_id)=$1 AND partner_id IS NOT NULL AND verified_at IS NOT NULL AND request_id IS NULL)
     ORDER BY CASE WHEN attempt_tag=$2 THEN 0 WHEN $3::boolean AND owner_wallet=$4 THEN 1 ELSE 2 END, id LIMIT 1`,
     [partnerId.toLowerCase(), tag, signedOwner, owner]);
 }

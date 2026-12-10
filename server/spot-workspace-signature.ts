@@ -1,3 +1,6 @@
+import { claimPaymentCredit } from "./manual-payment-credits.js";
+import { fetchSpotConfigDexKeys } from "./spot-config-status.js";
+import { isPaymentCreditId } from "../src/features/onboarding/payment-credit.js";
 import type { PoolClient } from "pg";
 import { claimDirectSpotFee } from "./direct-spot-fee.js";
 import { generateSpotAppId } from "../src/features/onboarding/spot/app-id.js";
@@ -16,7 +19,7 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
   origin: string, alreadyDelivered: boolean, verify?: typeof verifyFee) {
   const proof = isRecord(body) && isRecord(body.proof) ? body.proof : undefined;
   if (!proof || typeof proof.issuedAt !== "string" || !isHex(proof.signature)) {
-    throw new NotificationRequestError(403, "Sign with the wallet that paid the Spot deployment fee.");
+    throw new NotificationRequestError(403, "Sign with the Spot setup owner wallet.");
   }
   const issued = Date.parse(proof.issuedAt);
   const age = Date.now() - issued;
@@ -31,6 +34,22 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
   }
   let fee: Pick<FeeRow, "owner_wallet" | "tx_hash"> | undefined;
   const directHash = isRecord(body) && typeof body.paymentHash === "string" && isHash(body.paymentHash) ? body.paymentHash.toLowerCase() as Hash : undefined;
+  if (isPaymentCreditId(record.details.manualCreditId)) {
+    const creditId = record.details.manualCreditId;
+    const owner = record.ownerWallet.toLowerCase();
+    const message = spotWorkspaceMessage({ appName, feesWallet, integrationMode, tradingFeeTenthsBps, dexUrl, ownerWallets: record.ownerWallets ?? [] },
+      { payer: owner, partnerId: record.partnerId, requestId: record.id, manualCreditId: creditId, origin, issuedAt: proof.issuedAt });
+    if (!isAddress(owner) || !await verifyWalletMessage(owner, message, proof.signature, FUNDING_CHAIN_ID))
+      throw new NotificationRequestError(403, "Sign the setup details with the wallet that holds the fee credit.");
+    if (!alreadyDelivered) {
+      const partner = record.partnerId.toLowerCase();
+      const reserved = await db.query("SELECT 1 FROM spot_deposits WHERE partner_id=$1", [partner]);
+      if (reserved.rowCount || (await fetchSpotConfigDexKeys()).some(id => id.toLowerCase() === partner))
+        throw new NotificationRequestError(409, "This Spot Dex ID was just assigned.", "spot_app_id_taken");
+    }
+    await claimPaymentCredit(db, "spot", owner, FUNDING_CHAIN_ID, creditId, record.id);
+    return;
+  }
   if (alreadyDelivered) {
     // An acknowledged retry uses the original claim without collecting or sending again.
     const result = await db.query<Pick<FeeRow, "owner_wallet" | "tx_hash">>(

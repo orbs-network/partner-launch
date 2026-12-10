@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { matchesSpotTransferCall } from "../server/spot-transfer-call";
-import { concatHex, encodeFunctionData, encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type Hash, type TransactionReceipt } from "viem";
+import { concatHex, createPublicClient, custom, encodeFunctionData, encodeAbiParameters, encodeEventTopics, erc20Abi, parseUnits, type Address, type Hash, type TransactionReceipt } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { IncomingMessage } from "node:http";
 import { spotWorkspaceMessage } from "../src/features/onboarding/spot/spot-workspace-signature";
 import { spotFeeRecoveryMessage } from "../src/features/onboarding/spot/spot-fee-recovery-message";
+import { readSpotTransfer, type SpotTransferTarget } from "../src/features/onboarding/spot/spot-transfer-receipt";
 import type { PoolClient } from "pg";
 import { quoteSpotFee, verifySpotFeeQuote } from "../server/spot-fee-quote";
 import { feeRecipient, matchingFeeLog } from "../server/spot-fee-chain";
@@ -13,7 +14,7 @@ import { FUNDING_TOKEN_ADDRESS } from "../src/config/funding";
 
 const payer = privateKeyToAccount(generatePrivateKey());
 const owner = payer.address;
-const recipient = "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1" as Address;
+const recipient = "0x4677bE1D35103D5A0c5951Ad75A2caaaaB67E4eE" as Address;
 const other = "0x1111111111111111111111111111111111111111" as Address;
 delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
 assert.equal(feeRecipient(), recipient);
@@ -26,6 +27,17 @@ function receipt(from: Address, to: Address, amount: bigint, token = FUNDING_TOK
     data: encodeAbiParameters([{ type: "uint256" }], [amount]), logIndex: 2, removed: false }] } as unknown as TransactionReceipt;
 }
 const amount = parseUnits("0.1", 6);
+// A scan spanning two block ranges must finish before offering another transfer.
+const historyRpc = createPublicClient({ transport: custom({ async request({ method }) {
+  if (method === "eth_blockNumber") return "0x1770";
+  assert.equal(method, "eth_getLogs");
+  return [];
+} }) });
+const historyTarget: SpotTransferTarget = { id: "history", tag: "0x01", recipient, amount, verified: false,
+  firstBlock: 0n, cursor: {}, previousPrompt: false, usedHashes: new Set() };
+assert.equal((await readSpotTransfer(historyRpc, owner, historyTarget)).state, "checking");
+assert.equal((await readSpotTransfer(historyRpc, owner, historyTarget)).state, "unpaid");
+assert.equal((await readSpotTransfer(historyRpc, owner, { ...historyTarget, previousPrompt: true })).state, "pending");
 assert.equal(matchingFeeLog(receipt(owner, recipient, amount), expected), 2);
 assert.equal(matchingFeeLog(receipt(owner, recipient, parseUnits("100", 6)), expected), undefined);
 assert.equal(matchingFeeLog(receipt(other, recipient, amount), expected), undefined);
@@ -37,6 +49,7 @@ assert.equal(matchingFeeLog(receipt(owner, recipient, parseUnits("100", 6)), { .
 
 process.env.SPOT_PAYMENT_RECEIPT_KEY = "a".repeat(64);
 const originalQuote = quoteSpotFee(owner);
+assert.equal(originalQuote.amount, "1000000");
 process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT = other;
 assert.deepEqual(verifySpotFeeQuote(owner, originalQuote), originalQuote);
 assert.throws(() => verifySpotFeeQuote(other, originalQuote), PaymentRequired);
@@ -124,6 +137,20 @@ assert.equal(deliveries, 1);
 assert.ok(confirmedCommands.includes("COMMIT"));
 assert.ok(confirmedCommands.findIndex(sql => sql.startsWith("UPDATE spot_deposits")) < confirmedCommands.findIndex(sql => sql.startsWith("UPDATE workspaces SET delivered_at")));
 console.log("Verified Spot payments are claimed before acknowledged delivery.");
+
+const silentRequest = submissionRequest();
+silentRequest.url += "?skip-tg=true";
+confirmedCommands.length = 0;
+deliveries = 0;
+globalThis.fetch = async () => { deliveries++; throw new Error("Unexpected delivery"); };
+try { await spotSubmitHandler(silentRequest, response, confirmedDatabase, verify); } finally { globalThis.fetch = oldFetch; }
+assert.equal(status, 200, responseBody);
+assert.equal(JSON.parse(responseBody).notificationSkipped, true);
+assert.equal(JSON.parse(responseBody).delivered, false);
+assert.ok(confirmedCommands.some(sql => sql.startsWith("UPDATE spot_deposits")));
+assert.ok(confirmedCommands.includes("COMMIT"));
+assert.ok(!confirmedCommands.some(sql => sql.includes("SET notification_state")));
+assert.equal(deliveries, 0);
 
 const wrongWallet = privateKeyToAccount(generatePrivateKey());
 const recoveryMessage = spotFeeRecoveryMessage({ address: owner, origin: payment.origin, partnerId: payment.partnerId, hash: payment.hash,

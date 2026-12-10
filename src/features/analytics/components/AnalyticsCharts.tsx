@@ -17,11 +17,11 @@ const metrics: readonly ChartMetric[] = [
   { key: "marginUsed", label: "Margin used", caption: "Position margin in the latest interval snapshot", kind: "line" },
 ];
 
-export function AnalyticsCharts({ stats }: { stats: PartnerAnalyticsStats }) {
+export function AnalyticsCharts({ stats, refreshScope }: { stats: PartnerAnalyticsStats; refreshScope: readonly unknown[] }) {
   return (
     <div className="grid gap-4">
       <p className="text-xs leading-relaxed text-(--muted)">{stats.range === "24h" ? "Hourly" : "Daily"} intervals in UTC. Snapshot charts use the latest value in each interval; activity charts show completed events.</p>
-      <div className="grid min-w-0 gap-4 min-[780px]:grid-cols-2">{metrics.map((metric) => <MetricChart key={metric.key} data={stats.series} metric={metric} />)}</div>
+      <div className="grid min-w-0 gap-4 min-[780px]:grid-cols-2">{metrics.map((metric) => <MetricChart refreshScope={refreshScope} key={metric.key} data={stats.series} metric={metric} />)}</div>
     </div>
   );
 }

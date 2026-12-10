@@ -67,7 +67,7 @@ export function AdminWorkspaceDetails({ id, email }: { id: string; email: string
         event.preventDefault();
         window.history.back();
       } else navigateWithinApp(event);
-    }} className="inline-flex min-h-11 items-center justify-self-start text-sm text-(--link) hover:underline">← All workspaces</a>
+    }} className="inline-flex min-h-11 items-center justify-self-start text-sm text-(--link) hover:underline">← All setups</a>
     {query.isPending ? <ContentSkeleton label="Loading workspace details" /> : query.isError ?
       <div role="alert">{userErrorMessage(query.error, "Couldn’t load this workspace.")} <Button variant="ghost" onClick={() => void query.refetch()}>Try again</Button></div>
       : query.data ? <WorkspaceRecord workspace={query.data} /> : <p role="status">Workspace not found.</p>}
