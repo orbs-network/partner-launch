@@ -1,4 +1,5 @@
 import { SETUPS_PATH } from "@/config/routes";
+import metadata from "@/config/portal-metadata.json";
 import Head from "next/head";
 import { usePathLocation, useSearchLocation } from "../hooks/useSearchLocation";
 
@@ -11,7 +12,7 @@ export function PortalMetadata({ route }: { route: string }) {
   const search = useSearchLocation();
   const setups = path === SETUPS_PATH || path === "/workspaces";
   const admin = path === "/admin" || path.startsWith("/admin/") || path.startsWith("/workspaces/") || new URLSearchParams(search).get("admin") === "true";
-  const title = setups ? "My setups | Orbs Partner Portal" : "Launch a Spot or Perps DEX | Orbs Partner Portal";
+  const title = setups ? "My setups | Orbs Partner Portal" : metadata.homeTitle;
   const description = setups
     ? "Connect your wallet to view your Spot and Perps setups, check their status, and manage your integrations."
     : "Launch a branded Spot or Perps DEX with Orbs. Start with a ready-made trading interface or integrate trading into your existing app.";

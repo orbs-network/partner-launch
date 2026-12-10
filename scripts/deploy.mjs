@@ -65,9 +65,7 @@ async function confirmProduction(target) {
 }
 
 export function deploymentErrorMessage(error) {
-  return typeof error.status === 'number'
-    ? `Deployment command failed (exit ${error.status})`
-    : error.message;
+  return error instanceof Error ? error.message : String(error);
 }
 
 export async function deployPartnerPortal(argv, {
@@ -119,10 +117,27 @@ export async function deployPartnerPortal(argv, {
         try { await cp(path.join(root, file), path.join(stage, file)); }
         catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
-      const vercel = (args, capture = false, childEnv = commandEnv) => run('vercel', args, {
-        cwd: stage, env: childEnv,
-        ...(capture ? { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] } : { stdio: 'inherit' }),
-      });
+      const vercel = (args, capture = false, childEnv = commandEnv) => {
+        try {
+          return run('vercel', args, {
+            cwd: stage, env: childEnv,
+            ...(capture ? { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] } : { stdio: 'inherit' }),
+          });
+        } catch (error) {
+          let detail;
+          if (capture && error.stdout) {
+            try {
+              const result = JSON.parse(error.stdout);
+              if (typeof result.error?.message === 'string') detail = result.error.message;
+            } catch { /* Vercel also prints diagnostics directly to stderr. */ }
+          }
+          for (const value of Object.values(portalEnv)) {
+            if (detail && value) detail = detail.replaceAll(value, '[redacted]');
+          }
+          const reason = error.signal ?? error.code ?? `exit ${error.status}`;
+          throw new Error(`vercel ${args[0]} failed (${reason}). ${detail || 'See the command output above.'}`);
+        }
+      };
       const pullProject = async () => {
         vercel(['pull', '--yes', '--environment=production']);
         const project = JSON.parse(await readFile(path.join(stage, '.vercel/project.json'), 'utf8'));
@@ -142,8 +157,8 @@ export async function deployPartnerPortal(argv, {
         if (!hasPortalSettings(project))
           throw new Error(`Partner Portal settings readback failed: expected rootDirectory=null and framework=nextjs, got ${describeSettings(project)}.`);
       }
-      const expectedTitle = pageTitle(await readFile(path.join(stage, 'src/pages/_app.tsx'), 'utf8'));
-      if (!expectedTitle) throw new Error('Partner Portal source page is missing its page title.');
+      const { homeTitle: expectedTitle } = JSON.parse(await readFile(path.join(stage, 'src/config/portal-metadata.json'), 'utf8'));
+      if (!expectedTitle) throw new Error('Partner Portal metadata is missing its home page title.');
       vercel(['build', '--prod'], false, appCommandEnv);
       const output = path.join(stage, '.vercel/output');
       const config = JSON.parse(await readFile(path.join(output, 'config.json'), 'utf8'));
@@ -197,5 +212,5 @@ export async function deployPartnerPortal(argv, {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { await deployPartnerPortal(process.argv.slice(2)); }
-  catch (error) { console.error(deploymentErrorMessage(error)); process.exitCode = 1; }
+  catch (error) { console.error(`Partner Portal deployment failed: ${deploymentErrorMessage(error)}`); process.exitCode = 1; }
 }
