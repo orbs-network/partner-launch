@@ -2,12 +2,12 @@ import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ChevronRight, Globe, TriangleAlert } from "lucide-react";
-import { chainLogo, selectablePerpsChains } from "@/config/chains";
+import { chainLogo, isSelectablePerpsChain, perpsNetworkOptions } from "@/config/chains";
 import { SupportedNetworksDialog } from "../components/SupportedNetworksDialog";
 import { IntegrationChoice } from "../components/IntegrationChoice";
 import { useOnboardingStore } from "../store";
 
-const networks = selectablePerpsChains.map(({ id, name }) => ({ id, name, logo: chainLogo(id) }));
+const networks = perpsNetworkOptions.map(({ id, name }) => ({ id, name, logo: chainLogo(id), comingSoon: !isSelectablePerpsChain(id) }));
 
 export function IntegrationChoiceStep({ error, disabled, conflictingCode }: { error: string; disabled: boolean; conflictingCode?: string | null }) {
   const { address } = useAccount();
@@ -33,8 +33,8 @@ export function IntegrationChoiceStep({ error, disabled, conflictingCode }: { er
     <IntegrationChoice product="Perps" selected={selected === "api" ? "existing" : selected} onSelect={value => select(value === "existing" ? "api" : value)} error={error} disabled={disabled} />
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
       <Globe size={20} className="shrink-0 text-(--link)" aria-hidden="true" />
-      <p className="flex-1 text-sm font-semibold">{networks.length} supported networks</p>
-      <SupportedNetworksDialog product="Perps" networks={networks} label="View networks" disabled={disabled} />
+      <p className="flex-1 text-sm font-semibold">Available on Arbitrum One</p>
+      <SupportedNetworksDialog product="Perps" networks={networks} label="View networks" title="Perps networks" description="Arbitrum One is available for new setups." disabled={disabled} />
     </div>
   </>;
 }

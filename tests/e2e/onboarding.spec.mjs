@@ -11,8 +11,16 @@ function dexName(product) {
 async function details(page, name, product, readyMade) {
   await page.goto("/");
   await page.getByRole("button", { name: product === "Spot" ? "Launch spot" : "Launch perpetuals" }).click();
-  await expect(page.getByText(/0\.1 USDC/)).toBeVisible();
+  await expect(page.getByRole("group", { name: `Choose how to add ${product}` })).toBeVisible();
+  await expect(page.getByText(/0\.1 USDC/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share setup", exact: true })).toHaveCount(0);
+  if (product === "Perps") {
+    await page.getByRole("button", { name: "View networks" }).click();
+    const dialog = page.getByRole("dialog", { name: "Perps networks" });
+    await expect(dialog.getByRole("listitem")).toHaveCount(6);
+    await expect(dialog.getByText("Coming soon", { exact: true })).toHaveCount(5);
+    await page.keyboard.press("Escape");
+  }
   await page.getByText(readyMade ? "Use a ready-made UI" : product === "Spot" ? "Add Spot to my DEX with API" : "Integrate the trading API", { exact: true }).click();
   if (product === "Perps") await connect(page);
   else await next(page).click();
@@ -41,8 +49,12 @@ async function details(page, name, product, readyMade) {
   await contact.fill("qa@example.test");
   await next(page).click();
   if (product === "Perps") {
-    await page.getByRole("radio", { name: /Arbitrum/ }).press("Space");
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(next(page)).toBeDisabled();
+    await expect(page.getByRole("radio", { disabled: false })).toHaveCount(1);
+    await expect(page.getByRole("radio", { name: /Coming soon/, disabled: true })).toHaveCount(5);
+    await expect(page.getByRole("radio", { name: /Plasma|Monad|Sonic/ })).toHaveCount(0);
+    await page.getByRole("radio", { name: "Arbitrum One" }).press("Space");
+    await next(page).click();
   }
   await expect(page.getByRole("heading", { name: "Set your platform fee" })).toBeVisible();
   if (product === "Spot") {
@@ -97,12 +109,13 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
     }
     const lookups = [];
     page.on("request", request => { if (new URL(request.url()).pathname === "/api/spot-payment") lookups.push(request.postDataJSON()); });
-    let failLookup = product === "Spot" && readyMade;
-    if (failLookup) {
+    if (product === "Spot" && readyMade) {
       audit.set("/api/spot-payment", [503]);
-      await page.route("**/api/spot-payment", route => failLookup && route.request().postDataJSON().action === "wallet-status"
-        ? route.fulfill({ status: 503, json: { error: "Payment lookup unavailable" } })
-        : route.continue());
+      await page.route("**/api/spot-payment", route => route.fulfill({ status: 503, json: { error: "Payment lookup unavailable" } }), { times: 1 });
+    }
+    if (product === "Perps" && readyMade) {
+      audit.set("/api/perps-deposits", [500]);
+      await page.route("**/api/perps-deposits?*", route => route.fulfill({ status: 500, json: { error: "Deposit history unavailable" } }), { times: 1 });
     }
     const promptDexId = await details(page, name, product, readyMade);
     if (product === "Spot") expect(lookups).toEqual([{ action: "wallet-status", address: wallet.address }]);
@@ -123,10 +136,9 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       await expect(create).toHaveAccessibleDescription("Available after payment");
     }
     const deposit = page.getByRole("button", { name: product === "Spot" ? "Submit fee" : "Deposit", exact: true });
-    if (failLookup) {
-      await expect(page.getByText(/We couldn’t verify your payment/)).toBeVisible();
-      failLookup = false;
-      await page.getByRole("button", { name: "Check payment", exact: true }).click();
+    if (readyMade) {
+      await expect(page.getByText(/We couldn’t verify your payment/)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Check payment|Retry deposit check/ })).toHaveCount(0);
       await expect(deposit).toBeEnabled();
       expect(wallet.transactions).toHaveLength(0);
     }
@@ -159,7 +171,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
     }
     const beforeReload = lookups.length;
     if (product === "Spot") {
-      expect(beforeReload).toBe(readyMade ? 2 : 1); // One lookup, plus the explicit error retry.
+      expect(beforeReload).toBe(readyMade ? 2 : 1); // Submit fee also obtains the quote if the first lookup failed.
       const db = new Client({ connectionString: process.env.PORTAL_DATABASE_URL });
       await db.connect();
       try {

@@ -2,14 +2,14 @@ import { perpsPromptIdentity } from "./hooks/useIntegrationPrompt";
 import { DexUrlField } from "./steps/AppUrlStep";
 import { validateDexUrl, withUrlScheme } from "@/lib/dex-url";
 import { validateContact } from "@/lib/contact";
-import { selectablePerpsChains } from "@/config/chains";
+import { selectablePerpsChainId } from "@/config/chains";
 import { useOnboardingStore } from "./store";
 import { validateDexName } from "./dex-identity";
 import { validateBuilderFee } from "./builder-fee";
 import { SetupSummary, type SummaryField } from "./components/SetupSummary";
 import { ReviewFieldDialog } from "./components/ReviewFieldDialog";
 import { ContactField, DexNameField } from "./components/DexIdentityFields";
-import { NetworkField } from "./steps/ChainStep";
+import { NetworkField } from "./components/NetworkField";
 import { PlatformFeeField } from "./components/PlatformFeeField";
 
 export function ReviewSummary({ disabled }: {
@@ -33,7 +33,7 @@ export function ReviewSummary({ disabled }: {
         </ReviewFieldDialog>;
       case "network":
         return <ReviewFieldDialog {...props} value={draft.chainIds} onSave={draft.setChainIds}
-          validate={ids => ids.length === 1 && selectablePerpsChains.some(chain => chain.id === ids[0]) ? undefined : "Choose a network."}>
+          validate={ids => selectablePerpsChainId(ids) !== undefined ? undefined : "Choose a network."}>
           {(selected, change, error) => <NetworkField {...{ selected, error, disabled }} onSelect={id => change([id])} />}
         </ReviewFieldDialog>;
       case "platform fee":

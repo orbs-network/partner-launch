@@ -209,14 +209,15 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   const depositStepConfirmations = sanitizeDepositStepConfirmations(value.depositStepConfirmations);
   if (depositStepConfirmations) draft.depositStepConfirmations = depositStepConfirmations;
   const order = launchStepOrder(draft.integrationMode);
+  const stepError = (step: number) => getStepError(step, draft, value.completed === true ? "saved" : "new");
   if (draft.integrationMode === "api" && !order.includes(draft.step)) draft.step = TERMS_STEP;
   for (const step of order.slice(0, order.indexOf(draft.step))) {
-    if (getStepError(step, draft)) {
+    if (stepError(step)) {
       draft.step = step;
       break;
     }
   }
-  if (order.slice(0, order.indexOf(TERMS_STEP)).some((step) => step !== FUNDING_STEP && getStepError(step, draft))) {
+  if (order.slice(0, order.indexOf(TERMS_STEP)).some((step) => step !== FUNDING_STEP && stepError(step))) {
     draft.termsAcceptedVersion = null;
     draft.termsSignatures = {};
     delete draft.setupRequestReceipt;
@@ -224,16 +225,16 @@ export function sanitizeDraft(value: unknown): SavedDraft {
   draft.completed =
     value.completed === true &&
     !(value.setupSubmission && !draft.setupSubmission) &&
-    !order.some((step) => getStepError(step, draft));
+    !order.some(stepError);
   if (value.completed === true && !draft.completed) {
-    const invalidStep = order.find((step) => !!getStepError(step, draft));
+    const invalidStep = order.find(stepError);
     draft.step = invalidStep ?? TERMS_STEP;
   }
   const pending = getPendingDeposit(draft);
   if (pending && !draft.setupSubmission) {
     draft.chainId = pending.chainId;
     draft.networkSelectionPending = false;
-    draft.step = order.slice(0, order.indexOf(FUNDING_STEP)).find(step => getStepError(step, draft)) ?? FUNDING_STEP;
+    draft.step = order.slice(0, order.indexOf(FUNDING_STEP)).find(stepError) ?? FUNDING_STEP;
     draft.completed = false;
   }
   return selectDraft(draft);

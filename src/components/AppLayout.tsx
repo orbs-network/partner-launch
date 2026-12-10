@@ -2,6 +2,7 @@ import { mockMode, withMockMode } from "@/features/onboarding/mock/mode";
 import { useEffect, type ReactNode } from "react";
 import { trackAppVisit } from "@/lib/telemetry/analytics";
 import { ArrowUpRight } from "lucide-react";
+import { SUPPORT_GROUP_URL } from "@/config/links";
 import { WalletButton } from "./WalletButton";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -55,7 +56,7 @@ export function AppLayout({ children, mainId = "main", headerActions, notice, hi
         <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href="https://perps.orbs.network/terms" target="_blank" rel="noreferrer">
           Terms of Use<ArrowUpRight size={12} aria-hidden="true" />
         </a>
-        <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href="https://t.me/shawnOD" target="_blank" rel="noreferrer">
+        <a className="inline-flex min-h-11 items-center gap-[5px] hover:text-(--link)" href={SUPPORT_GROUP_URL} target="_blank" rel="noreferrer">
           Contact us<ArrowUpRight size={12} aria-hidden="true" />
         </a>
       </footer>

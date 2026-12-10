@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { perpsDepositStatusOptions } from "../hooks/usePerpsDeposits";
-import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
@@ -45,15 +44,6 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
   const needsWallet = !isConnected || !address;
   const restoringWallet = isConnecting || isReconnecting;
   const loadingData = restoringWallet || checkingWorkspaces || (!needsWallet && check.checking);
-  const verificationToastId = useId();
-  const { verificationFailed, retrying, retry } = check;
-  useEffect(() => {
-    if (needsWallet || !verificationFailed || retrying) return;
-    toast.error("Couldn’t verify your deposit.", {
-      id: verificationToastId, duration: Infinity, action: { label: "Retry", onClick: retry },
-    });
-    return () => { toast.dismiss(verificationToastId); };
-  }, [address, chainId, needsWallet, verificationFailed, retrying, retry, verificationToastId]);
   const controlsDisabled = disabled || deposit.busy || setup.busy;
   const { canReopen } = deposit.progress;
   const createDisabled = !check.paid || controlsDisabled || loadingData || needsWallet;
@@ -67,15 +57,14 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
     if (canReopen) { deposit.progress.reopen(); return; }
     if (controlsDisabled || loadingData) return;
     if (needsWallet) { openConnectModal?.(); return; }
-    if (verificationFailed) { retry(); return; }
-    if (check.requiresDeposit) void deposit.deposit();
+    if (check.canDeposit) void deposit.deposit();
   }
   const depositLabel = canReopen ? "View deposit progress" : needsWallet ? "Connect wallet" :
-    verificationFailed ? "Retry deposit check" : check.verificationPending ? "Verifying deposit…" : "Deposit";
+    check.verificationPending ? "Verifying deposit…" : "Deposit";
 
   const confirming = deposit.busy && deposit.progress.progress?.step === "deposit-confirm";
   const verifying = confirming || check.verificationPending;
-  const depositMessage = needsWallet || verificationFailed || check.paid ? undefined :
+  const depositMessage = needsWallet || check.paid ? undefined :
     verifying ? "Waiting for your deposit to be confirmed." :
     check.invalidDeposit ? "The transaction did not complete this deposit. You can try again." : undefined;
 
@@ -96,7 +85,7 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
           }} />
         ) : (
           <Button ref={depositRef} type="button" className="w-full rounded-xl" onClick={handleDeposit}
-            disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.requiresDeposit && (!verificationFailed || retrying)))}>
+            disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.canDeposit))}>
             {depositLabel}
           </Button>
         )}
@@ -107,7 +96,7 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
       <DepositProgressDialog transferDescription={`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC transfer in your wallet.`} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.paid ? actionRef : depositRef} chainId={chainId} />
       <div className="mt-4">
         <WorkspaceActionCard title="2. Submit setup">
-          <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">Sign your Dex ID registration in your wallet to submit your setup for review.</p>
+          <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">Sign your Dex ID registration in your wallet to submit your setup.</p>
           {(refreshError || workspaceError) && !setup.phase && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
             Couldn’t check your setups.
             <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry setup check</Button>

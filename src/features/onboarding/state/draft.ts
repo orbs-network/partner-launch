@@ -1,4 +1,4 @@
-import { supportedChains } from "../../../config/chains";
+import { selectablePerpsChainId, supportedChains } from "../../../config/chains";
 import { DEFAULT_BRAND_COLOR } from "../dex-identity";
 import { DEFAULT_CREATOR_SHARE_BPS } from "../creator-revenue";
 import { DEFAULT_BUILDER_FEE_TENTHS_BPS } from "../builder-fee";
@@ -42,7 +42,7 @@ export const initialDraft: OnboardingDraft = {
 
 /** Wallet-specific funding and referral checks wait for network confirmation. */
 export function confirmedPerpsChainId(draft: Pick<OnboardingDraft, "networkSelectionPending" | "chainIds">) {
-  return !draft.networkSelectionPending && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
+  return draft.networkSelectionPending ? undefined : selectablePerpsChainId(draft.chainIds);
 }
 
 export function getChainFunding(

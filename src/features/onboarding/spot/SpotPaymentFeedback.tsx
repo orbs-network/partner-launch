@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { fundingError } from "../funding";
@@ -28,15 +28,12 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
   connect?: () => void; needsWallet: boolean;
 }) {
   const { payment, statusError } = fee;
-  const retryHintId = useId();
   const pending = payment?.state === "pending";
   const paid = payment?.state === "paid" && !statusError;
-  const retry = !!statusError;
   const submitted = pending && !!payment.hash;
   const confirming = !needsWallet && pending && (submitted || !fee.busy) &&
     !statusError;
   const depositBusy = fee.busy || fee.checking || confirming;
-  const showRetryHint = retry && !needsWallet && !confirming;
   const mounted = useMountedRef();
   const attemptErrorToast = useRef<string | number>(undefined);
   const confirmingHash = useRef<Hash | undefined>(undefined);
@@ -54,9 +51,6 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
     const receiptHash = transactionHash ?? previousHash;
     if (payment?.revertedHash && !needsWallet && !statusError) {
       toast.error("The transfer failed. You can try paying again.", { id: toastId, description: explorerLink(payment.revertedHash),
-        duration: 6000, dismissible: true, closeButton: true });
-    } else if (statusError && !needsWallet) {
-      toast.error(depositErrorMessage(statusError), { id: toastId, description: explorerLink(transactionHash ?? previousHash),
         duration: 6000, dismissible: true, closeButton: true });
     } else if (paid && !needsWallet && receiptHash) {
       const key = `partner-portal-spot-receipt-dismissed:${receiptHash.toLowerCase()}`;
@@ -82,10 +76,6 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
   async function handleDeposit() {
     dismissAttemptError();
     toast.dismiss(toastId);
-    if (retry) {
-      await fee.retry();
-      return;
-    }
     try { await onDeposit(); }
     catch (cause) {
       // A status refresh can dismiss its own toast while the wallet error is being shown.
@@ -94,13 +84,10 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
   }
   return <SpotDepositSummary paid={paid && !needsWallet}>
     <Button type="button" className="w-full rounded-xl"
-      onClick={needsWallet ? connect : handleDeposit} aria-describedby={showRetryHint ? retryHintId : undefined}
-      aria-busy={depositBusy} disabled={needsWallet ? !connect : depositBusy || (pending && !retry)}>
-      {needsWallet ? "Connect wallet" : retry ? "Check payment" : depositBusy ? "Payment in progress…" : "Submit fee"}
+      onClick={needsWallet ? connect : handleDeposit}
+      aria-busy={depositBusy} disabled={needsWallet ? !connect : depositBusy || (pending && !statusError)}>
+      {needsWallet ? "Connect wallet" : depositBusy ? "Payment in progress…" : "Submit fee"}
       {depositBusy && <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
     </Button>
-    {showRetryHint && <p id={retryHintId} role="status" className="w-full text-sm text-(--warning-text)">
-      We couldn’t verify your payment. Check its status again before paying.
-    </p>}
   </SpotDepositSummary>;
 }

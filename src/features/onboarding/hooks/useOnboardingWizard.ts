@@ -12,7 +12,7 @@ import { getStepError } from "../validation";
 import { getSetupCompletionError } from "../completion-validation";
 import { launchProgress, launchStepOrder } from "../launch-flow";
 import { rememberCompletedSetup } from "../saved-setups";
-import { selectablePerpsChains } from "@/config/chains";
+import { isSelectablePerpsChain, selectablePerpsChainId } from "@/config/chains";
 import { useNextStepData } from "./useNextStepData";
 import { useReviewAffiliate } from "./useReviewAffiliate";
 import { usePerpsFundingRequirement } from "./usePerpsFundingRequirement";
@@ -66,7 +66,7 @@ export function useOnboardingWizard(externalBusy = false) {
       ? "Get started"
       : activeStep.id === "funding"
         ? "Submit setup"
-        : activeStep.id === "integration-choice" && connection.pending ? "Connecting wallet…" : activeStep.id === "integration-choice" && !wallet.isConnected ? "Connect wallet & continue" : activeStep.id === "networks" ? "Continue" : "Next";
+        : activeStep.id === "integration-choice" && connection.pending ? "Connecting wallet…" : activeStep.id === "integration-choice" && !wallet.isConnected ? "Connect wallet & continue" : "Next";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousStepRef = useRef(draft.step);
   const resetButtonRef = useRef<HTMLButtonElement>(null);
@@ -121,7 +121,7 @@ export function useOnboardingWizard(externalBusy = false) {
   }, perpsStepUrl);
   function selectNetwork(chainId: number) {
     const current = useOnboardingStore.getState();
-    if (busy || current.step !== NETWORKS_STEP || !selectablePerpsChains.some(chain => chain.id === chainId)) return;
+    if (busy || current.step !== NETWORKS_STEP || !isSelectablePerpsChain(chainId)) return;
     current.setChainIds([chainId], { waitForContinue: true });
   }
   function choosePath(path: "creator" | null) {
@@ -168,7 +168,7 @@ export function useOnboardingWizard(externalBusy = false) {
       const url = withUrlScheme(selected.appUrl ?? "");
       if (url !== (selected.appUrl ?? "")) selected.setAppUrl(url);
     }
-    if (selected.step === NETWORKS_STEP && selected.chainIds.length === 1 && selectablePerpsChains.some(chain => chain.id === selected.chainIds[0])) {
+    if (selected.step === NETWORKS_STEP && selectablePerpsChainId(selected.chainIds) !== undefined) {
       selected.setChainIds(selected.chainIds);
     }
     const currentDraft = useOnboardingStore.getState();
@@ -215,7 +215,7 @@ export function useOnboardingWizard(externalBusy = false) {
     progress: launchProgress(draft, busy).map(item => item.target !== undefined && stepLocked(item.target) ? { ...item, disabled: true } : item),
     depositCheck: funding.depositCheck,
     busy,
-    canContinue: !busy && !referralBlocked && (draft.step !== REVENUE_STEP || wallet.status === "connected") && (draft.step !== NETWORKS_STEP || (draft.chainIds.length === 1 && selectablePerpsChains.some(chain => chain.id === draft.chainIds[0]))),
+    canContinue: !busy && !referralBlocked && (draft.step !== REVENUE_STEP || wallet.status === "connected") && (draft.step !== NETWORKS_STEP || selectablePerpsChainId(draft.chainIds) !== undefined),
     continueLabel,
     nextPending: nextStep.waiting,
     walletRestoring: (wallet.isConnecting || wallet.isReconnecting) && !connection.pending && !actionBusy,

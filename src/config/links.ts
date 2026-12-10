@@ -19,6 +19,7 @@ export const FRONTEND_REPO_URL = httpsUrl(
 )!;
 export const PERPS_CHANGELOG_URL = "https://github.com/orbs-network/perpetual-hub-frontend/blob/main/docs/changelog.md";
 export const FRONTEND_GUIDE_URL = `${FRONTEND_REPO_URL}#readme`;
+export const SUPPORT_GROUP_URL = "https://t.me/+LJ1izaeiKOgzYWU0";
 
 /** Show a contact action only when a real public HTTPS destination is configured. */
 export const PARTNER_ACTIVATION_CONTACT_URL = httpsUrl(process.env.VITE_PARTNER_ACTIVATION_CONTACT_URL, null);

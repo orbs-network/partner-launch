@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { FUNDING_AMOUNT, FUNDING_CHAIN_ID } from "../../../config/funding";
+import { selectablePerpsChainId } from "../../../config/supported-chains";
 import { launchStepOrder } from "../launch-flow";
 import { getStepError } from "../validation";
 import { appendFundingConfirmation } from "../funding-history";
@@ -54,10 +55,10 @@ export const createOnboardingState: StateCreator<OnboardingState> = (
     set({ depositStepConfirmations: retainDepositStepConfirmations({ ...current, depositStepConfirmations: [...(current.depositStepConfirmations ?? []), confirmation] }) });
   },
   toggleChain(chainId) {
-    if (!isSupported(chainId)) return;
     get().setChainIds([chainId]);
   },
   setChainIds(ids, options) {
+    if (ids.length && selectablePerpsChainId(ids) === undefined) return;
     const chainIds = normalizeChainIds(ids);
     const current = get();
     const networkSelectionPending = options?.waitForContinue === true;

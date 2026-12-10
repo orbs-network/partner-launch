@@ -14,7 +14,7 @@ import type { Chain } from "viem";
 
 import { RPC_TIMEOUT_MS } from "./rpc-timeout.js";
 import { supportedChains } from "./supported-chains.js";
-export { supportedChains, selectablePerpsChains, chainById } from "./supported-chains.js";
+export { supportedChains, perpsNetworkOptions, selectablePerpsChains, isSelectablePerpsChain, selectablePerpsChainId, chainById } from "./supported-chains.js";
 
 /**
  * Every network the wallet connection accepts. Ethereum and Optimism are not

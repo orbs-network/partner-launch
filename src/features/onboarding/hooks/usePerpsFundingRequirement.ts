@@ -1,7 +1,8 @@
 import { mockMode } from "@/features/onboarding/mock/mode";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { depositTargetOptions } from "../deposit-target-query";
+import { selectablePerpsChainId } from "@/config/supported-chains";
 import { confirmedPerpsChainId } from "../state/draft";
 import type { Hash } from "viem";
 import { DepositHashMissingError } from "../perps-deposit-status";
@@ -16,10 +17,7 @@ export interface DepositCheck {
   confirmedHash?: Hash;
   missingHash: boolean;
   verificationPending: boolean;
-  verificationFailed: boolean;
-  retrying: boolean;
-  retry: () => void;
-  requiresDeposit: boolean;
+  canDeposit: boolean;
   checking: boolean;
   balanceFetching: boolean;
   invalidDeposit: boolean;
@@ -28,7 +26,7 @@ export interface DepositCheck {
 export function usePerpsFundingRequirement(busy: boolean) {
   const draft = useOnboardingStore();
   const client = useQueryClient();
-  const selectedChainId = !draft.completed && draft.step !== WELCOME_STEP && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
+  const selectedChainId = !draft.completed && draft.step !== WELCOME_STEP ? selectablePerpsChainId(draft.chainIds) : undefined;
   useEffect(() => {
     if (!mockMode && selectedChainId) void client.prefetchQuery(depositTargetOptions(selectedChainId));
   }, [client, selectedChainId]);
@@ -44,7 +42,8 @@ export function usePerpsFundingRequirement(busy: boolean) {
   const mined = isConnected && !!savedHash && !!saved?.receipt && savedHash !== status.data?.invalidHash;
   const confirmedHash = funded ? status.data?.verifiedHash : mined ? savedHash : undefined;
   const verifying = !confirmedHash && !!status.data?.pendingHash;
-  const requiresDeposit = !funded && !mined && !verifying && status.isSuccess && !status.isFetching;
+  const missingHash = !confirmedHash && status.error instanceof DepositHashMissingError;
+  const canDeposit = !funded && !mined && !verifying && !missingHash && !status.isPending && !status.isFetching;
   const checking = !!chainId && isConnected && !mined && status.isLoading;
   useEffect(() => {
     if (!mockMode && funded && chainId && address) clearLegacyDeposit(chainId, address, scope);
@@ -59,17 +58,12 @@ export function usePerpsFundingRequirement(busy: boolean) {
       current.setPerpsBalanceSkip(undefined);
     }
   }, [address, busy, chainId, checking, draft, funded, isConnected]);
-  const { refetch } = status;
-  const retry = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   const depositCheck: DepositCheck = {
     paid: !!confirmedHash || (mockMode && funded),
     confirmedHash,
-    missingHash: !confirmedHash && status.error instanceof DepositHashMissingError,
+    missingHash,
     verificationPending: verifying,
-    verificationFailed: !confirmedHash && status.isError && !(status.error instanceof DepositHashMissingError),
-    retrying: status.isFetching,
-    retry,
-    requiresDeposit,
+    canDeposit,
     checking,
     balanceFetching: status.isFetching,
     invalidDeposit,

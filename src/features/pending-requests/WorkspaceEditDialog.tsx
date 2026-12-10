@@ -17,9 +17,9 @@ import { validateRevenueWallet } from "../onboarding/revenue-settings";
 import { Label } from "@/components/ui/label";
 import { FieldHelp } from "@/components/FieldHelp";
 import { UseMyWalletButton } from "../onboarding/components/UseMyWalletButton";
-import { chainLogo } from "@/config/chains";
+import { NetworkField } from "../onboarding/components/NetworkField";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { selectablePerpsChains, chainById } from "@/config/supported-chains";
+import { isSelectablePerpsChain, chainById } from "@/config/supported-chains";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { parseBuilderFeePercent } from "../onboarding/builder-fee";
 import { formatSpotFeePercent, parseSpotFeePercent } from "../onboarding/spot/spot-fee";
@@ -102,13 +102,15 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     draft.wallet.toLowerCase() !== initialDraft.wallet.toLowerCase() || draft.chainId !== initialDraft.chainId ||
     normalizeContact(draft.contact) !== normalizeContact(initialDraft.contact) ||
     (fee === null || initialFee === null ? draft.fee !== initialDraft.fee : fee !== initialFee);
+  const chainId = Number(draft.chainId);
+  const retainedChain = request.kind === "perps" && request.chainIds.length === 1 && request.chainIds[0] === chainId && !!chainById(chainId);
   const errors: Partial<Record<keyof Draft, string>> = {
     appName: request.kind === "perps" && draft.appName === draft.partnerId && !validateAffiliateId(draft.partnerId) ? undefined : validateDexName(draft.appName), contact: validateContact(draft.contact),
     partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid Dex ID.` : undefined,
     url: !showUrl ? undefined : replacingUrl && !draft.url.trim() ? "Enter a replacement website URL."
       : draft.url !== draft.url.trim() ? "Remove spaces around the URL." : validateDexUrl(draft.url, websiteOnly || replacingUrl),
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
-    chainId: request.kind === "perps" && !chainById(Number(draft.chainId)) ? "Choose a supported network." : undefined,
+    chainId: request.kind === "perps" && !retainedChain && !isSelectablePerpsChain(chainId) ? "Choose a supported network." : undefined,
   };
   const saveChanges = useMutation({
     mutationKey: ["edit-workspace"],
@@ -132,8 +134,11 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     const firstError = fields.find(key => errors[key]);
     if (firstError) {
       if (focusUrl && firstError !== "url") { setSubmitError("Open Edit to complete the remaining setup details before adding a URL."); return; }
-      const id = firstError === "appName" ? "app-name" : firstError === "chainId" ? "network" : firstError;
-      requestAnimationFrame(() => document.getElementById(`edit-${id}`)?.focus());
+      const id = firstError === "appName" ? "app-name" : firstError;
+      requestAnimationFrame(() => {
+        const field = firstError === "chainId" ? document.querySelector<HTMLInputElement>('input[name="edit-network"]:enabled') : document.getElementById(`edit-${id}`);
+        field?.focus();
+      });
       return;
     }
     let update: { edit: WorkspaceEdit } | { websiteUrl: string };
@@ -159,9 +164,6 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     finally { inFlight.current = false; onBusyChange(false); }
   }
   const submitLabel = awaitingSignature ? "Confirm in wallet…" : busy ? "Saving…" : focusUrl ? "Save URL" : "Submit changes";
-  const chains = [...selectablePerpsChains];
-  const historicalChain = chainById(Number(draft.chainId));
-  if (historicalChain && !chains.some(chain => chain.id === historicalChain.id)) chains.push(historicalChain as typeof chains[number]);
   return <DialogContent className="md:w-[640px] md:overflow-hidden md:p-0" onOpenAutoFocus={focusUrl ? event => { event.preventDefault(); document.getElementById("edit-url")?.focus(); } : undefined}>
       <div className="px-1 pt-2 md:mx-2 md:my-2 md:max-h-[calc(100dvh-50px)] md:overflow-y-auto md:px-[21px] md:py-[21px]">
         <p className="mb-2 text-sm font-medium text-(--link)">{request.kind === "spot" ? "Spot" : "Perps"}</p>
@@ -174,7 +176,8 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
             </> : null}
             {showUrl ? <Field label="Website URL (HTTPS required)" id="edit-url" error={attempted ? errors.url : undefined} value={draft.url} onChange={value => set("url", value)} disabled={busy} placeholder="https://your-dex.com" maxLength={2048} /> : null}
             {!focusUrl ? <>
-            {request.kind === "perps" ? <fieldset aria-describedby={attempted && errors.chainId ? "edit-network-error" : undefined} className="m-0 grid grid-cols-2 gap-2.5 border-0 p-0 max-[370px]:grid-cols-1"><legend className="sr-only">Choose your network</legend>{chains.map(chain => <Label key={chain.id} className={`relative flex min-h-[72px] cursor-pointer items-center gap-[11px] rounded-[20px] border px-[15px] py-3.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-(--focus-ring) ${draft.chainId === String(chain.id) ? "border-(--selected-border) bg-(--selected-bg)" : "border-(--panel-border) bg-(--surface) hover:bg-(--control-hover)"}`}><img className="size-[34px] rounded-full bg-(--soft) object-contain p-1" src={chainLogo(chain.id)} width={34} height={34} alt="" /><span className="text-sm font-medium">{chain.name}</span><input id={chain.id === chains[0]?.id ? "edit-network" : undefined} type="radio" name="edit-network" aria-invalid={attempted && !!errors.chainId} value={chain.id} checked={draft.chainId === String(chain.id)} disabled={busy} onChange={() => set("chainId", String(chain.id))} className="sr-only" /></Label>)}<FieldError id="edit-network-error" message={attempted ? errors.chainId : undefined} /></fieldset> : null}
+            {request.kind === "perps" && <NetworkField name="edit-network" selected={[chainId]} error={attempted ? errors.chainId : undefined}
+              disabled={busy} onSelect={id => set("chainId", String(id))} />}
             <div><div className="mb-2.5 flex items-center justify-between gap-2"><div className="flex items-center gap-1"><Label htmlFor="edit-wallet">Revenue wallet</Label><FieldHelp label="Revenue wallet">{request.kind === "spot" ? SPOT_PLATFORM_FEE_HELP : "The wallet where your platform fees will be paid."}</FieldHelp></div><UseMyWalletButton value={draft.wallet} busy={false} disabled={busy || !account.address} onClick={() => { if (account.address) set("wallet", account.address); }} /></div><div className="relative">{request.kind === "perps" ? <Wallet className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-(--icon-muted)" size={17} aria-hidden="true" /> : null}<Input id="edit-wallet" value={draft.wallet} onChange={event => set("wallet", event.target.value)} disabled={busy} maxLength={100} placeholder="0x…" className={request.kind === "perps" ? "pl-[43px] font-mono text-base" : "font-mono text-sm"} aria-invalid={attempted && !!errors.wallet} aria-describedby={attempted && errors.wallet ? "edit-wallet-error" : undefined} /></div><FieldError id="edit-wallet-error" message={attempted ? errors.wallet : undefined} /></div>
             <section className="rounded-3xl border border-(--edge) bg-(--control-bg) p-5 max-[480px]:p-4"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-1"><Label htmlFor="edit-fee">Platform fee</Label><FieldHelp label="Platform fee">{request.kind === "perps" ? PERPS_PLATFORM_FEE_HELP : SPOT_PLATFORM_FEE_HELP}</FieldHelp></div><div className="relative w-[124px] shrink-0"><Input id="edit-fee" inputMode="decimal" value={draft.fee} onChange={event => set("fee", event.target.value)} disabled={busy} maxLength={20} aria-invalid={attempted && !!errors.fee} aria-describedby={attempted && errors.fee ? "edit-fee-error" : undefined} className="h-14 bg-(--surface) pl-3 pr-8 text-right text-[22px] font-semibold tabular-nums" /><span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-(--muted)" aria-hidden="true">%</span></div></div><Label htmlFor="edit-fee-slider" className="sr-only">Platform fee slider</Label><input id="edit-fee-slider" type="range" min={0} max={request.kind === "spot" ? 1000 : 100} step={1} value={fee ?? 0} disabled={busy} aria-valuetext={fee === null ? "Choose a valid platform fee" : `${draft.fee} percent`} className="fee-share-slider mt-2 block h-11 w-full cursor-pointer disabled:opacity-50" style={{ "--slider-progress": `${(fee ?? 0) / (request.kind === "spot" ? 10 : 1)}%` } as CSSProperties} onChange={event => set("fee", formatSpotFeePercent(Number(event.target.value)))} /><div className="flex justify-between text-xs text-(--muted)" aria-hidden="true"><span>0%</span><span>{request.kind === "spot" ? "1%" : "0.1%"}</span></div><FieldError id="edit-fee-error" message={attempted ? errors.fee : undefined} /></section>
           {request.kind === "perps" && (draft.wallet.toLowerCase() !== initialDraft.wallet.toLowerCase() || draft.chainId !== initialDraft.chainId)

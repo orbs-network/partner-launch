@@ -106,7 +106,7 @@ try {
   const otherSigner = privateKeyToAccount(generatePrivateKey());
   const wrong = await signSubpartnerRegistration(lane, wallet, 25, data => otherSigner.signTypedData(data), registration.code);
   assert.equal((await submit({ registration: wrong.body })).status, 403);
-  for (const invalid of [{ registration: undefined }, { registration: "legacy payload" }, { policyAccepted: false }, { chainIds: [56, 42161] },
+  for (const invalid of [{ registration: undefined }, { registration: "legacy payload" }, { policyAccepted: false }, { chainIds: [56, 42161] }, { chainIds: [8453] }, { chainIds: [9745] },
     { policyVersion: "expired" }, { appName: "!!" }, { ownerWallet: "invalid" }, { affiliateId: "***" }]) {
     assert.equal((await submit(invalid)).status, 400);
   }

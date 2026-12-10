@@ -4,6 +4,12 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-10 | Remove manual payment-check prompts | Spot keeps Submit fee and Perps keeps Deposit after a failed background lookup. The payment action obtains the details it needs in the same click. |
+| 2026-12-10 | Update the Contact us destination | The portal footer and the Spot and Perps network dialogs link to the new Telegram support group. |
+| 2026-12-10 | Shorten the Perps submission instructions | The final step asks partners to sign their Dex ID registration to submit their setup. |
+| 2026-12-10 | Update the Perps platform fee tooltip | The tooltip explains the fee range and how it applies to the notional value of filled buys and sells. |
+| 2026-12-10 | Remove payment notices from the first integration step | Spot and Perps show their USDC amount and purpose on the payment step. |
+| 2026-12-10 | Limit new Perps setups to Arbitrum One | Partners select Arbitrum One and choose Next. Five disabled networks are labeled “Coming soon” and retain their colors at 65% opacity. Plasma, Monad and Sonic are removed from the choices. Existing setups retain their recorded network. |
 | 2026-12-10 | Include the Dex ID in setup prompts | Spot and Perps preview and copy the same ID. Perps retains its proposed code across refreshes and uses it for registration unless the wallet already owns a code. |
 | 2026-12-10 | Guide partners through the setup prompt | Spot and Perps show workspace details, three steps, a copy action and a responsive prompt preview dialog. |
 | 2026-12-10 | Move the partner dashboard to `/setups` | Setup links use `/setups?id=…&product=…`. Existing `/workspaces` bookmarks open the same setup and retain their query parameters and fragments. |

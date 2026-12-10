@@ -7,6 +7,7 @@ import { getAccount } from "wagmi/actions";
 import { toast } from "sonner";
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { getStorageAvailable, useOnboardingStore } from "../store";
+import { confirmedPerpsChainId } from "../state/draft";
 import { depositToTradingAccount, fetchDepositPreflight } from "../perps-deposit";
 import { existingReferralMessage } from "../affiliate-id";
 import { blocksPerpsWorkspace } from "../perps-referral-policy";
@@ -36,12 +37,13 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
   async function deposit() {
     if (inFlight.current) return;
     const account = getAccount(config); const draft = useOnboardingStore.getState();
-    if (!account.isConnected || !account.address || draft.chainIds.length !== 1) return;
+    const chainId = confirmedPerpsChainId(draft);
+    if (!account.isConnected || !account.address || chainId === undefined) return;
     if (draft.step !== FUNDING_STEP || getStepError(TERMS_STEP, draft) || draft.revenueWallet.toLowerCase() !== account.address.toLowerCase()) {
       draft.setStep(TERMS_STEP);
       return;
     }
-    const address = account.address, chainId = draft.chainIds[0], revision = draft.revision;
+    const address = account.address, revision = draft.revision;
     const saved = draft.perpsDeposit;
     const savedHash = saved?.chainId === chainId && saved.payer.toLowerCase() === address.toLowerCase() ? saved.hash : undefined;
     useOnboardingStore.getState().setPerpsBalanceSkip(undefined);

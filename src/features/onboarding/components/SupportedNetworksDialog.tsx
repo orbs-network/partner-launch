@@ -1,12 +1,16 @@
 import { Button } from "@/components/ui/button";
+import { SUPPORT_GROUP_URL } from "@/config/links";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-type Network = { id: number; name: string; logo?: string };
+type Network = { id: number; name: string; logo?: string; comingSoon?: boolean };
 
 export function NetworkList({ networks }: { networks: readonly Network[] }) {
   return <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-1 p-0 min-[560px]:grid-cols-3 lg:grid-cols-4">
-    {networks.map(chain => <li key={chain.id} className="flex min-w-0 items-center gap-2 py-2">
+    {networks.map(chain => <li key={chain.id} className={cn("flex min-w-0 items-center gap-2 py-2 text-(--secondary-text)", chain.comingSoon && "opacity-65")}>
       {chain.logo ? <img src={chain.logo} width={24} height={24} alt="" loading="lazy" className="size-6 shrink-0 rounded-full bg-white object-contain" /> : <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--primary-soft) text-[10px] font-semibold text-(--link)">{chain.name.slice(0, 1)}</span>}
-      <span className="min-w-0 text-xs leading-[1.6] text-(--secondary-text)">{chain.name}</span>
+      <span className="min-w-0 text-xs leading-[1.6]">{chain.name}
+        {chain.comingSoon && <span className="block text-[13px]">Coming soon</span>}
+      </span>
     </li>)}
   </ul>;
 }
@@ -28,7 +32,7 @@ export function SupportedNetworksDialog({ product, networks, label, compact = fa
       <div className="mt-4"><NetworkList networks={networks} /></div>
       <p className="mt-3 text-sm text-(--secondary-text)">
         Need another chain?{" "}
-        <a className="inline-flex min-h-11 items-center text-(--link) hover:underline" href="https://t.me/shawnOD" target="_blank" rel="noreferrer">Contact us</a>
+        <a className="inline-flex min-h-11 items-center text-(--link) hover:underline" href={SUPPORT_GROUP_URL} target="_blank" rel="noreferrer">Contact us</a>
       </p>
     </DialogContent>
   </Dialog>;

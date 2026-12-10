@@ -9,7 +9,7 @@ import { existingReferralMessage } from "../src/features/onboarding/affiliate-id
 import { blocksPerpsWorkspace } from "../src/features/onboarding/perps-referral-policy.js";
 import { preparePerpsRequest } from "../src/features/onboarding/perps-request.js";
 import { formatBuilderFeePercent } from "../src/features/onboarding/builder-fee.js";
-import { chainById } from "../src/config/supported-chains.js";
+import { chainById, isSelectablePerpsChain } from "../src/config/supported-chains.js";
 import { NotificationRequestError, setupNotificationHandler } from "./setup-notification.js";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
 import { submissionReferralStatus } from "./referral-registry.js";
@@ -46,8 +46,9 @@ export function perpsSubmitHandler(request: IncomingMessage, response: ServerRes
         ownerWallet: setup.ownerWallet, ownerWallets: setup.ownerWallets, partnerId: null, affiliateId: setup.affiliateId, details: { ...workspaceDetails, unsignedSubmission: true, attemptFingerprint, ...(depositTxHash ? { reportedDepositTxHash: depositTxHash.toLowerCase(), depositChainId: chain.id } : {}) } } };
     },
     async verifyNewRequest(record, transaction, body, summary) {
-      if (!isRecord(body) || typeof body.registration !== "string") throw new NotificationRequestError(400, "Sign the Dex ID request in your wallet.");
       const chainId = (record.details.chainIds as number[])[0];
+      if (!isSelectablePerpsChain(chainId)) throw new NotificationRequestError(400, "Choose Arbitrum One for your Perps setup.");
+      if (!isRecord(body) || typeof body.registration !== "string") throw new NotificationRequestError(400, "Sign the Dex ID request in your wallet.");
       const owner = record.ownerWallet as Address;
       let affiliate: Awaited<ReturnType<typeof submissionReferralStatus>>;
       try { affiliate = await (options.referralStatus ?? submissionReferralStatus)(record.affiliateId!, chainId, owner); }

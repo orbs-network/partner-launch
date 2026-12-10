@@ -1,4 +1,4 @@
-import { chainById, supportedChains } from "../../config/chains";
+import { chainById, selectablePerpsChainId } from "../../config/chains";
 import {
   FUNDING_CHAIN_ID,
   FUNDING_TOKEN_ADDRESS,
@@ -72,6 +72,7 @@ export function getChainFundingError(
 export function getStepError(
   step: number,
   draft: OnboardingDraft,
+  networkScope: "new" | "saved" = "new",
 ): string | undefined {
   switch (step) {
     case WELCOME_STEP:
@@ -85,13 +86,10 @@ export function getStepError(
       return draft.integrationMode === "api" ? undefined : validateDexUrl(draft.appUrl ?? "");
     case NETWORKS_STEP:
       if (draft.networkSelectionPending) return "Confirm your network to continue.";
-      if (
-        !draft.chainIds.length ||
-        draft.chainIds.some(
-          (id) => !supportedChains.some((chain) => chain.id === id),
-        )
-      )
-        return "Choose at least one network to continue.";
+      if (networkScope === "new" && selectablePerpsChainId(draft.chainIds) === undefined)
+        return "Choose Arbitrum One to continue.";
+      if (!draft.chainIds.length || draft.chainIds.some(id => !chainById(id)))
+        return "Choose a supported network.";
       break;
     case PARTNER_STEP: {
       return validateAffiliateId(draft.partnerName);

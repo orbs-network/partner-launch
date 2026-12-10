@@ -14,7 +14,12 @@ export const supportedChains = [
   { ...robinhood, name: "Robinhood Chain" },
 ] as const;
 
-// Existing Plasma setups still need their original network metadata and signed names.
-export const selectablePerpsChains = supportedChains.filter(chain => chain.id !== plasma.id);
+// Historical networks keep their metadata for saved setups and signature verification.
+export const perpsNetworkOptions = supportedChains.filter(chain =>
+  chain.id !== plasma.id && chain.id !== monad.id && chain.id !== sonic.id);
+export const isSelectablePerpsChain = (id: number | undefined) => id === arbitrum.id;
+export const selectablePerpsChains = perpsNetworkOptions.filter(chain => isSelectablePerpsChain(chain.id));
+export const selectablePerpsChainId = (ids: readonly number[]) =>
+  ids.length === 1 && isSelectablePerpsChain(ids[0]) ? ids[0] : undefined;
 
 export const chainById = (id: number | null) => supportedChains.find(chain => chain.id === id);

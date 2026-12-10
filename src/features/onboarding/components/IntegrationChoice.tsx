@@ -1,6 +1,4 @@
 import { ArrowUpRight, Code2, LayoutTemplate } from "lucide-react";
-import { SPOT_DEPLOYMENT_FEE_AMOUNT } from "@/config/funding";
-import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { FieldError } from "@/components/ui/field-error";
 
 export type IntegrationChoiceValue = "ui" | "existing";
@@ -32,8 +30,5 @@ export function IntegrationChoice({ product, selected, onSelect, error, disabled
       </a>
     )}</div>)}
     <FieldError id="integration-choice-error" message={error} />
-    <p className="text-sm leading-relaxed text-(--secondary-text)">{product === "Spot"
-      ? `Submitting a Spot setup requires a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC on Arbitrum One.`
-      : `To submit a Perps setup, deposit ${PERPS_DEPOSIT_AMOUNT} USDC as trading collateral on your selected network.`}</p>
   </fieldset>;
 }

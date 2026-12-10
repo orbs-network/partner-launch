@@ -1,4 +1,4 @@
-import { supportedChains } from "../../config/chains";
+import { selectablePerpsChains, supportedChains } from "../../config/chains";
 import type { WorkspaceContext } from "@/types/workspace";
 
 export interface PartnerProfile {
@@ -19,7 +19,7 @@ export function createPlaceholderProfile(workspace?: WorkspaceContext): PartnerP
   };
   return {
     partnerId,
-    chainIds: [8453],
+    chainIds: [selectablePerpsChains[0].id],
   };
 }
 

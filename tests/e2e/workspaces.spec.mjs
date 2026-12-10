@@ -48,7 +48,7 @@ async function createPerps(page, name) {
   await page.getByRole("textbox").first().fill(name);
   await next(page).click();
   await page.getByRole("radio", { name: /Arbitrum/ }).press("Space");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await next(page).click();
   await expect(page.getByRole("heading", { name: "Set your platform fee" })).toBeVisible();
   await next(page).click();
   await expect(page.getByRole("heading", { name: "Your API integration prompt" })).toBeVisible();
@@ -214,7 +214,7 @@ test("DEX URLs with a second scheme are rejected before they become a website or
   await page.getByRole("textbox").first().fill("Url check " + suffix());
   await next(page).click();
   await page.getByRole("radio", { name: /Arbitrum/ }).press("Space");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await next(page).click();
   await next(page).click();
   const url = page.getByRole("textbox", { name: /DEX URL/ });
   for (const value of ["https://https://dex.example.test", "https://dex.example.testhttps://dex.example.test/trade"]) {
