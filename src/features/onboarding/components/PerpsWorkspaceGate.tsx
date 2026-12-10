@@ -1,3 +1,5 @@
+import { openPendingProductLaunch } from "../pending-product-launch";
+import { useWorkspaceSuggestion } from "@/features/pending-requests/useWorkspaceSuggestion";
 import type { useReviewAffiliate } from "../hooks/useReviewAffiliate";
 import { useOnboardingStore } from "../store";
 import { useContext, type ReactNode } from "react";
@@ -13,6 +15,7 @@ import { workspaceHref } from "@/features/pending-requests/workspace-location";
 
 /** Check after wallet connection without discarding the in-progress setup. */
 export function PerpsWorkspaceGate({ children, enabled, affiliate, onBackToWelcome }: { children: ReactNode; enabled: boolean; onBackToWelcome?: () => void; affiliate: ReturnType<typeof useReviewAffiliate> }) {
+  const suggestion = useWorkspaceSuggestion();
   const visible = useContext(SetupVisibilityContext);
   const { isConnected, isConnecting, isReconnecting } = useAccount();
   const { workspaceFor, loading, error, refresh } = useWalletRequests();
@@ -42,6 +45,8 @@ export function PerpsWorkspaceGate({ children, enabled, affiliate, onBackToWelco
     <span className="flex size-11 items-center justify-center rounded-xl bg-(--primary-soft) text-(--link)"><Layers size={21} aria-hidden="true" /></span>
     <h1 id="perps-workspace-gate-title" className="mt-5 text-2xl font-semibold text-(--text)">{workspace ? "You already have a Perps workspace" : "Couldn’t check your workspaces"}</h1>
     <p className="mt-2 text-sm leading-relaxed text-(--muted)">{workspace ? <>Continue with <strong className="font-medium text-(--text)">{workspace.appName}</strong> to manage your workspace.</> : "Check your connection and try again before continuing."}</p>
-    {workspace ? <Button asChild className="mt-6 min-h-11"><a href={workspaceHref(workspace)} onClick={navigateWithinApp}>Open workspace <ArrowRight size={16} aria-hidden="true" /></a></Button> : <Button type="button" onClick={refresh} className="mt-6 min-h-11">Try again</Button>}
+    {workspace ? <div className="mt-6 flex flex-wrap gap-3"><Button asChild className="min-h-11"><a href={workspaceHref(workspace)} onClick={navigateWithinApp}>Open workspace <ArrowRight size={16} aria-hidden="true" /></a></Button>
+      {suggestion && <Button type="button" variant="secondary" className="min-h-11" onClick={() => openPendingProductLaunch(suggestion.product)}>{suggestion.label}</Button>}
+    </div> : <Button type="button" onClick={refresh} className="mt-6 min-h-11">Try again</Button>}
   </section>;
 }

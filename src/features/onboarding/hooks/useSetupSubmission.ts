@@ -1,3 +1,6 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
+import { signMockAction } from "../mock/sign-action";
+import { perpsDepositStatusOptions } from "./usePerpsDeposits";
 import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -73,6 +76,14 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       const invalid = onboardingStepOrder.filter(step => step !== FUNDING_STEP).map(step => getStepError(step, draft)).find(Boolean);
       if (invalid) throw new Error(invalid);
       if (draft.termsAcceptedVersion !== TERMS_VERSION) throw new Error("Accept the terms before saving your setup.");
+      if (mockMode) {
+        if (!queryClient.getQueryData(perpsDepositStatusOptions(selectedChain.id, address).queryKey)?.hasDeposited)
+          throw new Error("Complete your deposit to continue.");
+        setPhase({ stage: "signing", code: draft.partnerName, fee: draft.builderFeeTenthsBps ?? 0, depositNetwork: selectedChain.name });
+        await signMockAction(config, address, "perps", "Create workspace", draft.partnerName, selectedChain.id);
+        assertCurrent();
+        return;
+      }
       const attemptScope = (hash: string) => JSON.stringify([hash, address.toLowerCase(), draft.contact, draft.integrationMode, draft.appUrl]);
       const scope = attemptScope(expectedHash);
       function saveReceipt(requestId: string, submittedAt: string, code: string, registered: boolean, depositHash: Hash) {
@@ -145,7 +156,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       const currentDraft = useOnboardingStore.getState();
       if (currentDraft.completed) {
         loadingToast.current = false;
-        clearPerpsRequestAttempt();
+        if (!mockMode) clearPerpsRequestAttempt();
         toast.success("Workspace submitted", { id: toastId, duration: 4000, dismissible: true, closeButton: true });
       }
     },

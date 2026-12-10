@@ -1,3 +1,4 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/ContentSkeleton";
 import { AppLayout } from "@/components/AppLayout";
@@ -18,7 +19,7 @@ import { toast } from "sonner";
 import { getPendingDeposit, useOnboardingStore } from "../features/onboarding/store";
 import { INTEGRATION_CHOICE_STEP, WELCOME_STEP } from "../features/onboarding/onboarding-steps";
 import { PendingProductLaunch } from "../features/onboarding/components/PendingProductLaunch";
-import { pendingLaunchProduct } from "../features/onboarding/pending-product-launch";
+import { openPendingProductLaunch, pendingLaunchProduct, type LaunchProduct } from "../features/onboarding/pending-product-launch";
 import { withReferralDebug } from "../features/onboarding/perps-referral-policy";
 import { useExistingAffiliate } from "../features/onboarding/hooks/useExistingAffiliate";
 import { HomePage } from "../features/onboarding/HomePage";
@@ -34,7 +35,7 @@ export function App() {
   if (workspaceId || pathname === "/admin" || new URLSearchParams(search).get("admin") === "true") {
     return <Suspense fallback={<AppLayout showWallet={false}><main id="main" className="mx-auto w-[min(900px,calc(100%-40px))] flex-1"><PageSkeleton label="Loading admin page" /></main></AppLayout>}><AdminPage workspaceId={workspaceId} /><Toaster /></Suspense>;
   }
-  return <PortalApp />;
+  return <><PortalApp />{mockMode && <aside aria-label="Mock mode" title="Wallet signatures only. No funds move or workspaces are created." className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-3 z-[60] rounded-full border border-(--edge) bg-(--surface) px-3 py-1 text-xs font-semibold text-(--link) shadow-sm">Mock</aside>}</>;
 }
 
 function PortalApp() {
@@ -44,7 +45,7 @@ function PortalApp() {
   const [showHome, setShowHome] = useState(() => !!window.history.state?.portalWelcome);
   const setupsView = usePathLocation() === "/workspaces";
   const auth = useDemoLogin(() => { if (window.location.pathname !== "/workspaces") setView("manage"); });
-  const createSetup = () => {
+  const createSetup = (product?: LaunchProduct) => {
     if (requestCancellationBusy || auth.busy || auth.walletConnecting) return;
     if (getPendingDeposit(useOnboardingStore.getState())) {
       toast.error("Wait for the pending deposit to finish before starting a new workspace.");
@@ -52,6 +53,7 @@ function PortalApp() {
     }
     setView("setup");
     setShowHome(true);
+    if (product) { openPendingProductLaunch(product); return; }
     window.history.pushState({ portalHome: true, portalWelcome: true }, "", withReferralDebug("/"));
     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
   };
@@ -97,7 +99,7 @@ function PortalApp() {
   const { requestLogin: requestConnection } = useLoginConnection({ operationInFlightRef: requestInFlightRef, onLogin: onRequestsConnected, onError: onRequestsConnectError });
   const openRequests = () => { if (requestInFlightRef.current) return; requestInFlightRef.current = true; requestConnection(); };
   const headerTrigger = (disabled: boolean) => <HeaderPendingRequestsButton active={setupsView} onOpen={openRequests} onCreate={createSetup} disabled={disabled || requestCancellationBusy || auth.busy || auth.walletConnecting} />;
-  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openWorkspaces} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={createSetup} /> : null} /><Toaster /></WalletRequestsProvider>;
+  return <WalletRequestsProvider><WalletApprovalNotifications /><PortalContent auth={auth} view={view} setView={setView} showHome={showHome && !setupsView} onChooseProduct={chooseProduct} onPendingRequests={openWorkspaces} headerTrigger={headerTrigger} setupsPage={setupsView ? <SetupsPage onCancellationBusyChange={setRequestCancellationBusy} onCreateSetup={() => createSetup()} /> : null} /><Toaster /></WalletRequestsProvider>;
 }
 
 function PortalContent({ auth, view, setView, showHome, onChooseProduct, onPendingRequests, headerTrigger, setupsPage }: {

@@ -39,7 +39,7 @@ export function DepositProgressDialog({ progress, chainId, open, onClose, return
     ...(progress?.affiliateRequired ? [{ label: "Request Dex ID", state: affiliateActive ? "active" : "waiting", status: affiliateActive ? "Signing…" : "Not signed" }] as const : []),
   ];
   return <WalletProgressDialog onClose={onClose} returnFocusRef={returnFocusRef} progress={open && progress ? {
-    title: skipDeposit ? "Request Dex ID" : feePayment ? "Pay fee on Arbitrum" : `Deposit USDC${chain ? ` from ${chain.id === 42161 ? "Arbitrum" : chain.name}` : ""}`,
+    title: skipDeposit ? "Request Dex ID" : feePayment ? "Submit fee on Arbitrum" : `Deposit USDC${chain ? ` from ${chain.id === 42161 ? "Arbitrum" : chain.name}` : ""}`,
     heading, description, rows,
     checkingLabel: progress.step === "checking" ? (feePayment ? "Checking fee payment" : "Checking deposit details") : undefined,
     listLabel: skipDeposit ? "Affiliate setup steps" : feePayment ? "Payment steps" : "Deposit steps",

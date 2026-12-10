@@ -6,6 +6,35 @@ Each completed change records the behavior and invariant it establishes. Review 
 |---|---|---|
 | 2026-12-09 | Load workspace statuses before opening My workspaces | Eligible Spot and Perps rows fetch their first status when the wallet’s workspace list arrives. The preview shares cached results and refreshes stale statuses when opened. |
 | 2026-12-09 | Rename the workspace status endpoints | Perps uses `/api/perps-status` and Spot uses `/api/spot-status` with their existing query parameters and response formats. |
+| 2026-12-09 | Keep the Spot fee card layout after payment | The fee description, USDC amount and network stay in place. “Payment confirmed” replaces the payment action, and the separate Paid badge is removed. |
+| 2026-12-09 | Remove manual transaction entry from the Spot fee step | Refreshing with the paying wallet checks the fee automatically and unlocks Create workspace after confirmation. |
+| 2026-12-09 | Look up the Spot fee once per connected wallet | Submit fee opens the wallet and keeps the transaction hash in localStorage. The receipt unlocks Create workspace, which verifies and claims the transfer server-side. Unfinished setup progress stays local and a returning wallet restores its saved step. |
+| 2026-12-09 | Shorten the Perps submit modal | While the wallet signature is pending, the modal shows “Sign Dex ID registration” and the signing status without repeating the Dex ID and trading fee. |
+| 2026-12-09 | Align the final Spot step with Review | The progress row and card content use the same responsive padding across setup steps. |
+| 2026-12-09 | Keep Spot fee cancellation feedback visible | A rejected Pay fee request shows a dismissible error independently of payment-status updates. Retrying clears the previous error. |
+| 2026-12-09 | Dim the locked Spot creation step | The Create workspace card appears at 65% opacity until the deployment fee is confirmed. |
+| 2026-12-09 | Compact the Spot deployment fee summary | A network badge groups the Arbitrum logo and name beside the USDC amount before and after payment. |
+| 2026-12-09 | Combine Spot payment and workspace creation on step six | The final step uses the same width as the rest of setup. The first card shows the fee on Arbitrum and its verified status. Confirmation unlocks Create workspace in the second card. Both former final steps restore here. |
+| 2026-12-09 | Restyle the payment toast’s View progress action | Spot and Perps use a theme-aware secondary pill with a chevron, keyboard focus outline and 44px tap target. |
+| 2026-12-09 | Separate the Perps deposit and submission actions on one screen | Deposit & submit contains a trading-account deposit section and a workspace registration section that unlocks after confirmation. |
+| 2026-12-09 | Split Spot fee payment and workspace submission | Submit fee confirms the deployment payment. Next opens Submit workspace, where the owner reviews the details and signs. |
+| 2026-12-09 | Clarify the final Spot setup step | Before payment, the step explains the amount and network. Once paid, it directs the owner to create the workspace and sign to submit it for review. |
+| 2026-12-09 | Clarify the Spot payment badge | A paid deployment fee displays “Fee paid.” |
+| 2026-12-09 | Shorten the Spot signing heading | The workspace confirmation modal reads “Sign in wallet” while awaiting the signature. |
+| 2026-12-09 | Suggest the other DEX product | Single-product wallets can start the other setup from the workspace menu or the existing Perps workspace screen. |
+| 2026-12-09 | Rename the Spot order-value chart to Trading volume | The tooltip identifies the metric as the USD value of priced submitted orders. |
+| 2026-12-09 | Update the Spot workspace confirmation | The signing prompt describes connecting the new DEX to the Spot trading engine. |
+| 2026-12-09 | Restore the Perps API integration prompt step | After setting the platform fee, API integrations can view and copy the trading API prompt before reviewing their workspace. |
+| 2026-12-09 | Use “View live DEX” for Spot and Perps | The full link on each ready-made UI choice opens that product’s live DEX. |
+| 2026-12-09 | Use the regular onboarding screens in mock mode | A floating Mock badge identifies the simulation. Both products use the shared steps, progress dialogs and completion screens. Mock signatures and draft state stay in the tab. |
+| 2026-12-09 | Clarify analytics charts | Chart headings offer metric explanations on hover, keyboard activation or tap. Legends use tags, Open interest uses a shorter title and market rankings show the five highest-volume markets. |
+| 2026-12-09 | Simplify the admin workspace directory | Directory text uses 14px, statuses are plain text, platform fees show up to two decimals and volume rounds to whole dollars. |
+| 2026-12-09 | Add signature-only Spot and Perps simulations | Open `/?mock=true` to simulate setup with any connected wallet. Mock payment and creation use local message signatures and transient form state. |
+| 2026-12-09 | Add all-time platform fees and executed volume to the admin directory | Each workspace has scoped totals. Spot volume prices settled input amounts and fees count priced revenue-wallet payouts. Perps uses recorded executions and fees on the workspace networks. Empty totals display as 0. The directory is left-aligned and shows workspace status in the Status column. |
+| 2026-12-09 | Simplify Perps analytics and update fee labels | The Traders section shows cumulative new users and top users by volume. The Perps fee chart reads “Platform fees” and the Spot deployment fee action reads “Submit fee.” |
+| 2026-12-09 | Clarify the Perps fee example | The earnings estimate describes the fee per $10,000 in trading volume. |
+| 2026-12-09 | Update the Perps preview label | The ready-made UI option reads “Preview example DEX,” with “Preview” linking to the example. |
+| 2026-12-09 | Simplify the Perps network step | Removed the Dex ID hint above the network choices. |
 | 2026-12-09 | Remove the workspace summary card from Perps Deposit & submit | Partners review the DEX name, platform fee and revenue wallet on the Review step. |
 | 2026-12-09 | Allow existing Perps referrals with `?debug=true` | A wallet can use its own registered referral code as the workspace Dex ID. The server verifies ownership, the signed registration and the deposit, and enforces the existing workspace limit. |
 | 2026-12-09 | Show payment confirmation progress after wallet broadcast | Spot and Perps show a progress toast when the payment dialog closes. Once the wallet returns a hash, the confirmation toast stays visible until verification succeeds or reports an error. Spot rechecks a new transfer every two seconds for the first twelve seconds, then resumes its usual recovery checks. |

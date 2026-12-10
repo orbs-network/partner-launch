@@ -1,3 +1,5 @@
+import type { SpotFeeQuote } from "./spot-fee-quote";
+import type { Hash } from "viem";
 import type { SpotWorkspaceProof } from "./spot-workspace-signature";
 import { isLocalTestPartner } from "../local-test-partner";
 import { parseSpotFeePercent } from "./spot-fee";
@@ -5,7 +7,9 @@ import { normalizeContact } from "@/lib/contact";
 import { isRecord } from "../terms-policy";
 import { spotDraftPartnerId, type SpotDraft, type SpotSetupSnapshot } from "./spot-setup";
 
-export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; accessToken: string }, proof: SpotWorkspaceProof): Promise<SpotSetupSnapshot> {
+export class SpotIdUnavailable extends Error {}
+
+export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt: { requestId: string; paymentHash: Hash; paymentTag?: Hash | null; paymentQuote?: SpotFeeQuote }, proof: SpotWorkspaceProof): Promise<SpotSetupSnapshot> {
   const partnerId = spotDraftPartnerId(draft);
   let response: Response;
   let result: unknown;
@@ -21,6 +25,7 @@ export async function submitSpot(draft: SpotDraft, ownerWallet: string, attempt:
   }
   if (!response.ok) {
     const message = isRecord(result) && typeof result.error === "string" ? result.error : "We couldn’t submit your Spot setup. Please try again.";
+    if (isRecord(result) && result.code === "spot_app_id_taken") throw new SpotIdUnavailable("This Spot Dex ID was just assigned. Review the updated integration details. Your payment is saved.");
     throw new Error(message);
   }
   if (!isRecord(result) || result.delivered !== true || typeof result.submittedAt !== "string" ||

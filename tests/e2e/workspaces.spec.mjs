@@ -27,12 +27,12 @@ async function spotToDeposit(page, name) {
   await next(page).click();
   await page.getByRole("checkbox", { name: /agree/i }).click();
   await next(page).click();
-  await expect(page.getByRole("heading", { name: "One-time deployment fee" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your workspace" })).toBeVisible();
 }
 
 async function createSpot(page, name) {
   await spotToDeposit(page, name);
-  await page.getByRole("button", { name: "Pay fee", exact: true }).click();
+  await page.getByRole("button", { name: "Submit fee", exact: true }).click();
   const create = page.getByRole("button", { name: "Create workspace", exact: true });
   await expect(create).toBeEnabled({ timeout: 30_000 });
   await create.click();
@@ -50,6 +50,8 @@ async function createPerps(page, name) {
   await page.getByRole("radio", { name: /Arbitrum/ }).press("Space");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set your platform fee" })).toBeVisible();
+  await next(page).click();
+  await expect(page.getByRole("heading", { name: "Your API integration prompt" })).toBeVisible();
   await next(page).click();
   await page.getByRole("checkbox", { name: /agree/i }).click();
   await next(page).click();
@@ -105,9 +107,8 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
     const auditB = await auditContext(contextB, pageB);
     const walletB = await installWallet(contextB);
     await pageB.route("https://order-sink-v2.orbs.network/status", route => route.fulfill({ json: { chains: [] } }));
-    // Simulate an ID claimed just after availability was checked. Payment status
-    // sees the real first workspace, and the next lookup supplies a free ID.
-    auditB.expectedStatuses.set("/api/spot-payment", [409]);
+    // Simulate an ID claimed after the initial availability check. The recovered
+    // transfer remains usable with the available suffix after losing the draft.
     await pageB.route("**/api/spot-app-id-status?**", async route => {
       const response = await route.fetch();
       const { appId } = await response.json();
@@ -116,16 +117,17 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
     await spotToDeposit(pageB, shared);
     await expect(pageB.getByText(/This app name is already in use/)).toHaveCount(0);
     await expect(pageB.getByRole("button", { name: "Recover previous fee" })).toHaveCount(0);
-    const description = pageB.getByText(/Your workspace includes a one-time deployment fee/);
-    const card = pageB.getByRole("region", { name: "Deployment fee", exact: true });
+    const card = pageB.getByRole("region", { name: "1. Pay deployment fee", exact: true });
+    const createCard = pageB.getByRole("region", { name: "2. Create workspace", exact: true });
     for (const width of [1440, 390]) {
       await pageB.setViewportSize({ width, height: 900 });
-      const introBox = await description.boundingBox(), cardBox = await card.boundingBox();
-      expect(cardBox.y - (introBox.y + introBox.height)).toBeGreaterThanOrEqual(30);
+      const feeBox = await card.boundingBox(), createBox = await createCard.boundingBox();
+      expect(createBox.y).toBeGreaterThan(feeBox.y + feeBox.height);
+      expect(createBox.width).toEqual(feeBox.width);
       expect(await pageB.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await pageB.setViewportSize({ width: 1440, height: 900 });
-    await pageB.getByRole("button", { name: "Pay fee", exact: true }).click();
+    await pageB.getByRole("button", { name: "Submit fee", exact: true }).click();
     const create = pageB.getByRole("button", { name: "Create workspace", exact: true });
     await expect(create).toBeEnabled({ timeout: 30_000 });
     expect(walletB.transactions).toHaveLength(1);
@@ -136,20 +138,14 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
       sessionStorage.clear();
     });
     await spotToDeposit(pageB, shared);
-    await pageB.getByRole("button", { name: "Pay fee", exact: true }).click();
-    await expect(pageB.getByText(/Your fee payment was recovered/)).toBeVisible();
-    expect(walletB.signatures).toEqual(["personal_sign"]);
-    expect(await pageB.evaluate(() => localStorage.getItem("perpetual-hub-partner-login"))).toBeNull();
-    await next(pageB).click();
-    await pageB.getByRole("checkbox", { name: /agree/i }).click();
-    await next(pageB).click();
     await expect(create).toBeEnabled();
+    expect(walletB.signatures).toEqual([]);
+    expect(await pageB.evaluate(() => localStorage.getItem("perpetual-hub-partner-login"))).toBeNull();
     await pageB.reload();
     await expect(create).toBeEnabled();
-    expect(walletB.signatures).toEqual(["personal_sign"]);
     await create.click();
     await expect(pageB.getByRole("heading", { level: 1, name: "Workspace submitted" })).toBeVisible({ timeout: 20_000 });
-    expect(walletB.signatures).toEqual(["personal_sign", "personal_sign"]);
+    expect(walletB.signatures).toEqual(["personal_sign"]);
 
     await pageB.goto("/workspaces");
     await expect(workspaceLink(pageB, shared)).toHaveCount(1);
@@ -185,8 +181,8 @@ test("phones keep the DEX name readable and can create the other product from th
   expect(await title.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Switch workspace" }).click();
-  await page.getByRole("menuitem", { name: "Create workspace" }).click();
-  await expect(page.getByRole("button", { name: "Launch spot" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Create a Spot DEX" }).click();
+  await expect(page.getByRole("heading", { name: "How would you like to add spot trading?" })).toBeVisible();
   expect(wallet.transactions.map(t => t.kind)).toEqual(["perps"]);
 });
 

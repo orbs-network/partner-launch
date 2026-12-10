@@ -6,6 +6,7 @@ import type { IncomingMessage } from "node:http";
 import { spotWorkspaceMessage } from "../src/features/onboarding/spot/spot-workspace-signature";
 import { spotFeeRecoveryMessage } from "../src/features/onboarding/spot/spot-fee-recovery-message";
 import type { PoolClient } from "pg";
+import { quoteSpotFee, verifySpotFeeQuote } from "../server/spot-fee-quote";
 import { feeRecipient, matchingFeeLog } from "../server/spot-fee-chain";
 import { claimSpotFee, PaymentRequired, submissionToken } from "../server/spot-fee-claim";
 import { FUNDING_TOKEN_ADDRESS } from "../src/config/funding";
@@ -32,6 +33,13 @@ assert.equal(matchingFeeLog(receipt(owner, recipient, amount, FUNDING_TOKEN_ADDR
 assert.equal(matchingFeeLog(receipt(owner, recipient, parseUnits("100", 6)), { ...expected, amount_raw: "100000000" }), 2);
 
 process.env.SPOT_PAYMENT_RECEIPT_KEY = "a".repeat(64);
+const originalQuote = quoteSpotFee(owner);
+process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT = other;
+assert.deepEqual(verifySpotFeeQuote(owner, originalQuote), originalQuote);
+assert.throws(() => verifySpotFeeQuote(other, originalQuote), PaymentRequired);
+assert.throws(() => verifySpotFeeQuote(owner, { ...originalQuote, amount: "0" }), PaymentRequired);
+assert.throws(() => verifySpotFeeQuote(owner, { ...originalQuote, recipient: other }), PaymentRequired);
+delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
 const id = "6cb11ea4-274b-4c49-8e88-33ed2b59dfad";
 const record = { id, product: "spot" as const, accessToken: submissionToken(id), ownerWallet: owner, partnerId: "example", details: {} };
 let calls = 0;

@@ -1,3 +1,4 @@
+import { ChartHelp } from "./ChartHelp";
 import { useCallback, useState, type ReactNode } from "react";
 import type { ChartType } from "./AnalyticsChartTools";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -78,7 +79,7 @@ export function AnalyticsTimeline({ initialType = "Bar", ...props }: Parameters<
   const body = <TimelineBody {...props} type={initialType} />;
   return <section aria-label={props.title} className={cn(analyticsPanel, "flex flex-col")}>
     <header className="mb-2 flex items-center justify-between gap-2">
-      <h3 className="text-sm text-(--secondary-text)">{props.title}</h3>
+      <div className="flex items-center"><h3 className="text-sm text-(--secondary-text)">{props.title}</h3><ChartHelp title={props.title} /></div>
       <FullscreenChart title={props.title}>{body}</FullscreenChart>
     </header>
     {body}

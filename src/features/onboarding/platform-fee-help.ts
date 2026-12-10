@@ -9,5 +9,5 @@ export function platformFeeHint(feeTenthsBps: number | null | undefined, product
   const amount = (feeTenthsBps / 10).toFixed(2);
   return product === "spot"
     ? `$${amount} for every $10,000 swapped.`
-    : `Up to $${amount} for every $10,000 traded.`;
+    : `Up to $${amount} for every $10,000 in trading volume`;
 }

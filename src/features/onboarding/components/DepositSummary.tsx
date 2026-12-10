@@ -10,7 +10,7 @@ export function DepositSummary({ chainId, children }: { chainId: number | null; 
       <section className="overflow-hidden rounded-[22px] border border-(--panel-border) bg-(--control-bg)" aria-labelledby="required-deposit-title">
         <div className="p-5 max-[720px]:p-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="required-deposit-title" className="text-[13px] font-medium text-(--secondary-text)">Deposit amount</h2>
+            <h2 id="required-deposit-title" className="text-base font-semibold">Deposit</h2>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-(--muted)">The deposit funds your Perps trading account and serves as collateral for your trades.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">

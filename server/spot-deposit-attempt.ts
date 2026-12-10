@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+export { legacySpotFeeTag as spotAttemptTag } from "../src/features/onboarding/spot/direct-spot-fee.js";
 import type { Hex } from "viem";
 import type { Pool } from "pg";
 import { spotAppIdCandidate } from "../src/features/onboarding/spot/app-id.js";
@@ -8,10 +8,6 @@ export interface FeeRow {
   id: string; wallet_prompt_id: string | null; attempt_tag: Hex | null; request_id: string | null;
   owner_wallet: string; recipient: string; first_block: string; amount_raw: string;
   tx_hash: Hex | null; verified_at: Date | null; partner_id: string | null; requested_partner_id: string | null;
-}
-
-export function spotAttemptTag(owner: string, partnerId: string, paymentId: string): Hex {
-  return `0x${createHash("sha256").update(JSON.stringify(["spot-fee-v1", owner, partnerId.toLowerCase(), paymentId])).digest("hex")}`;
 }
 
 export function findSpotDeposit(db: Pool, partnerId: string, tag: Hex | null, owner: string, signedOwner: boolean) {
@@ -38,13 +34,4 @@ export function paidSpotDeposit(row: FeeRow) {
   throw new Error("Invalid confirmed Spot Dex ID.");
 }
 
-/** Restore display casing for a stored lowercase ID, including a suffix that truncated the base. */
-export function originalSpotCandidate(base: string, stored: string | null) {
-  if (!stored) return;
-  if (spotAppIdCandidate(base, "").toLowerCase() === stored.toLowerCase()) return spotAppIdCandidate(base, "");
-  for (let i = stored.length - 1; i >= 0 && /[0-9]/.test(stored[i]); i--) {
-    const suffix = stored.slice(i);
-    const candidate = spotAppIdCandidate(base, suffix);
-    if (suffix[0] !== "0" && candidate.toLowerCase() === stored.toLowerCase()) return candidate;
-  }
-}
+export { originalSpotCandidate } from "../src/features/onboarding/spot/app-id.js";

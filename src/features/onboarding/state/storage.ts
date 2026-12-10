@@ -1,3 +1,4 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import type { StateStorage } from "zustand/middleware";
 
 const memoryStorage = new Map<string, string>();
@@ -6,6 +7,7 @@ let readable = true;
 
 export const safeStorage = {
   getItem(key) {
+    if (mockMode) return memoryStorage.get(key) ?? null;
     try {
       const stored = globalThis.localStorage.getItem(key);
       readable = true;
@@ -22,6 +24,7 @@ export const safeStorage = {
   },
   setItem(key, value) {
     memoryStorage.set(key, value);
+    if (mockMode) return;
     try {
       globalThis.localStorage.setItem(key, value);
       failedWrites.delete(key);
@@ -32,6 +35,7 @@ export const safeStorage = {
   },
   removeItem(key) {
     memoryStorage.delete(key);
+    if (mockMode) return;
     try {
       globalThis.localStorage.removeItem(key);
       failedWrites.delete(key);

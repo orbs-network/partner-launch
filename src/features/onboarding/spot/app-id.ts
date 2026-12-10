@@ -21,3 +21,14 @@ export function isSpotAppIdCandidate(base: string, value: unknown): value is str
   }
   return false;
 }
+
+/** Restore display casing for a stored lowercase ID, including a suffix that truncated the base. */
+export function originalSpotCandidate(base: string, stored: string | null | undefined) {
+  if (!stored) return;
+  if (spotAppIdCandidate(base, "").toLowerCase() === stored.toLowerCase()) return spotAppIdCandidate(base, "");
+  for (let i = stored.length - 1; i >= 0 && /[0-9]/.test(stored[i]); i--) {
+    const suffix = stored.slice(i);
+    const candidate = spotAppIdCandidate(base, suffix);
+    if (suffix[0] !== "0" && candidate.toLowerCase() === stored.toLowerCase()) return candidate;
+  }
+}

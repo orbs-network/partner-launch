@@ -25,7 +25,12 @@ export function IntegrationChoice({ product, selected, onSelect, error, disabled
       <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-(--primary-soft) text-(--link)"><Icon size={21} aria-hidden="true" /></span>
       <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold">{title}</span><span className="mt-1 block text-sm leading-relaxed text-(--secondary-text)">{description}</span><span className={`mt-2 block text-xs font-medium text-(--link) ${value === "ui" ? "pb-11 sm:pb-0 sm:pr-[155px]" : ""}`}>{detail}</span></span>
       <span aria-hidden="true" className={`mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border ${selected === value ? "border-(--link)" : "border-(--muted)"}`}><span className={`size-2.5 rounded-full ${selected === value ? "bg-(--link)" : "bg-transparent"}`} /></span>
-    </label>{value === "ui" ? <a href={product === "Spot" ? "https://swap.orbs.network/" : "https://perps.orbs.network/"} target="_blank" rel="noopener noreferrer" className="absolute right-5 bottom-3 inline-flex min-h-11 items-center gap-1 rounded-md text-xs font-medium text-(--link) underline underline-offset-4 hover:text-(--link-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring) max-[480px]:right-4">Preview demo DEX <ArrowUpRight size={14} aria-hidden="true" /></a> : null}</div>)}
+    </label>{value === "ui" && (
+      <a href={product === "Spot" ? "https://swap.orbs.network/" : "https://perps.orbs.network/"} target="_blank" rel="noopener noreferrer"
+        className="absolute right-5 bottom-3 inline-flex min-h-11 items-center gap-1 rounded-md text-xs font-medium text-(--link) underline underline-offset-4 hover:text-(--link-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring) max-[480px]:right-4">
+        View live DEX <ArrowUpRight size={14} aria-hidden="true" />
+      </a>
+    )}</div>)}
     <FieldError id="integration-choice-error" message={error} />
     <p className="text-sm leading-relaxed text-(--secondary-text)">{product === "Spot"
       ? `Creating a Spot workspace requires a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC on Arbitrum One.`

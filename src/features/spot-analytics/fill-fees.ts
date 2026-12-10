@@ -16,6 +16,7 @@ interface Payout {
 interface Fill {
   id: string;
   usd: number | null;
+  volumeUsd: number | null;
   payouts: Payout[];
 }
 
@@ -23,7 +24,7 @@ const txHash = /^0x[0-9a-f]{64}$/i;
 const address = /^0x[0-9a-f]{40}$/i;
 export const FEE_PAGE_SIZE = 24;
 
-function payoutValue(chunk: Record<string, unknown>, token: string, amount: string) {
+function tokenValue(chunk: Record<string, unknown>, token: string, amount: string) {
   if (!Array.isArray(chunk.oraclePricingData)) return;
   for (const oracle of chunk.oraclePricingData) {
     if (!isRecord(oracle) || !isRecord(oracle.message)) continue;
@@ -70,9 +71,12 @@ async function readOrderFees(order: SpotOrderRef, wallet: string, signal: AbortS
           !/^\d{1,78}$/.test(event.refshare)) throw new Error("Invalid Spot referral payout.");
       if (BigInt(event.refshare) === 0n) continue;
       const token = event.token.toLowerCase();
-      payouts.push({ id: `${order.chainId}:${tx}:${logIndex}`, chainId: order.chainId, token, amount: event.refshare, ...payoutValue(chunk, token, event.refshare) });
+      payouts.push({ id: `${order.chainId}:${tx}:${logIndex}`, chainId: order.chainId, token, amount: event.refshare, ...tokenValue(chunk, token, event.refshare) });
     }
-    fills.push({ id: `${order.chainId}:${order.hash}:${tx}:${chunk.index}`, usd: Number.isFinite(usd) ? usd : null, payouts });
+    const volumeUsd = typeof chunk.inToken === "string" && address.test(chunk.inToken) &&
+      typeof chunk.inAmount === "string" && /^\d{1,78}$/.test(chunk.inAmount)
+      ? tokenValue(chunk, chunk.inToken.toLowerCase(), chunk.inAmount)?.usd ?? null : null;
+    fills.push({ volumeUsd, id: `${order.chainId}:${order.hash}:${tx}:${chunk.index}`, usd: Number.isFinite(usd) ? usd : null, payouts });
   }
   return fills;
 }

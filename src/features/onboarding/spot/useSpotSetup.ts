@@ -1,53 +1,45 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { toast } from "sonner";
-import { useAccount, useConfig, useSignMessage } from "wagmi";
-import { getAccount } from "wagmi/actions";
-import { recoverSpotPayment } from "./recover-spot-payment";
+import { useAccount } from "wagmi";
 import { generateSpotAppId } from "./app-id";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMountedRef } from "@/hooks/useMountedRef";
+import { useQuery } from "@tanstack/react-query";
 import { useStepHistory } from "@/hooks/useStepHistory";
 import { focusStepStart } from "@/lib/step-focus";
 import { generateLocalTestPartnerId, isLocalTestPartner } from "../local-test-partner";
-import { emptySpotDraft, spotDraftPartnerId, spotStepError, spotStepsForMode } from "./spot-setup";
+import { emptySpotDraft, restoreSpotStep, spotDraftPartnerId, spotStepError, spotStepsForMode } from "./spot-setup";
 import { clearSpotDraft, clearSubmittedSpotAttempt, readSpotAttempt, readSpotDraft, rememberSpotAttempt, writeSpotDraft, type SpotDraftScope } from "./spot-draft-storage";
 import { getAvailableSpotAppId } from "./spot-app-id-availability";
 import { useSpotSubmission } from "./useSpotSubmission";
-import { SpotIdUnavailable } from "./spot-payment-client";
 import { useSpotDeploymentFee } from "./useSpotDeploymentFee";
 import type { SpotEditableField } from "./spot-setup";
 
 export function useSpotSetup(disabled: boolean, connectedAddress: string | undefined, disconnected: boolean, scope: SpotDraftScope) {
-  const config = useConfig();
   const { address } = useAccount();
-  const { signMessageAsync } = useSignMessage();
-  const client = useQueryClient();
-  const [recovering, setRecovering] = useState(false);
   const [draft, setDraft] = useState(() => readSpotDraft(scope));
   const [tried, setTried] = useState(false);
   const { appName, paymentId } = draft;
   const inFlight = useRef(false);
-  const mounted = useMountedRef();
   const { saved, phase: submissionPhase, submitting, submit, dismissSaveError, resetSubmission } = useSpotSubmission(inFlight);
   const missingId = !draft.partnerId && !draft.localTestPartnerId;
   const paymentPartnerId = (draft.recoveredFeeToken ? draft.partnerId : draft.paymentPartnerId) ?? spotDraftPartnerId(draft);
-  const fee = useSpotDeploymentFee(paymentPartnerId, draft.paymentId, !saved && !missingId && !!connectedAddress, draft.step === "deposit", draft.recoveredFeeToken);
+  const finalStep = draft.step === "deposit";
+  const fee = useSpotDeploymentFee(draft.localTestPartnerId ?? generateSpotAppId(appName), paymentPartnerId, paymentId, !saved, finalStep, !!draft.recoveredFeeToken);
+  const feePaid = fee.payment?.state === "paid" && !fee.statusError && !!connectedAddress;
   const assignedId = fee.payment?.assignedPartnerId;
   if (!saved && assignedId && assignedId !== draft.partnerId) {
-    setDraft({ ...draft, partnerId: assignedId, paymentPartnerId });
+    setDraft({ ...draft, partnerId: assignedId, paymentPartnerId,
+      ...(finalStep || draft.step === "review" ? { step: "build", policyAccepted: false } as const : {}) });
   }
   const paymentStarted = !saved && (fee.payment?.state === "pending" || fee.payment?.state === "paid");
   const [rejected, setRejected] = useState<{ partnerId: string; paymentId: string } | null>(null);
-  const idTaken = !paymentStarted && !draft.paymentPartnerId && (fee.statusError instanceof SpotIdUnavailable ||
-    (rejected?.partnerId === paymentPartnerId && rejected.paymentId === paymentId));
-  const rejectedId = idTaken ? paymentPartnerId : undefined;
-  const needsId = !saved && !!paymentId && (missingId || idTaken);
-  const waitingForId = needsId && (draft.step === "build" || draft.step === "review" || draft.step === "deposit");
+  const rejectedId = rejected && rejected.paymentId === paymentId && rejected.partnerId === draft.partnerId ? rejected.partnerId : undefined;
+  const needsId = !saved && !!paymentId && (missingId || !!rejectedId);
+  const waitingForId = needsId && (draft.step === "build" || draft.step === "review" || finalStep);
   const appId = useQuery({
     queryKey: ["spot-app-id-availability", appName, paymentId, rejectedId],
     queryFn: async ({ signal }) => {
-      const candidate = isLocalTestPartner(appName) ? generateLocalTestPartnerId("spot") : await getAvailableSpotAppId(appName, signal);
+      const candidate = isLocalTestPartner(appName) ? generateLocalTestPartnerId("spot") : mockMode ? generateSpotAppId(appName) : await getAvailableSpotAppId(appName, signal);
       if (candidate === rejectedId) throw new Error("Couldn’t find an available Spot Dex ID. Try again.");
       return candidate;
     },
@@ -55,14 +47,14 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
   });
   if (needsId && appId.isSuccess && !appId.isFetching) {
     const partnerId = appId.data;
-    setDraft({ ...draft, partnerId, ...(isLocalTestPartner(appName) ? { localTestPartnerId: partnerId } : {}) });
+    setDraft({ ...draft, partnerId, ...(rejectedId ? { step: "build", policyAccepted: false } as const : {}), ...(isLocalTestPartner(appName) ? { localTestPartnerId: partnerId } : {}) });
   }
-  const busy = recovering || disabled || submitting || fee.busy;
+  const busy = disabled || submitting || fee.busy;
   // Keep an unfinished setup and its accepted terms bound to the same wallet shown in Review.
   const usesFeeWallet = draft.step !== "integration" && draft.step !== "app";
   const feesWallet = connectedAddress ?? (disconnected && draft.step === "wallet" ? "" : draft.feesWallet);
   if (usesFeeWallet && !saved && !busy && feesWallet.toLowerCase() !== draft.feesWallet.toLowerCase()) {
-    setDraft({ ...draft, feesWallet, policyAccepted: false, step: draft.step === "deposit" ? "review" : draft.step });
+    setDraft({ ...draft, feesWallet, policyAccepted: false, step: finalStep ? "review" : draft.step });
   }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const spotSteps = spotStepsForMode(draft.integrationMode);
@@ -109,7 +101,8 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
   }
   // Browser Back/Forward between Spot steps; a submitted setup has no step to return to.
   useStepHistory<string>("spot", saved ? null : draft.step, (target) => {
-    const position = spotSteps.findIndex((item) => item.id === (target === "url" ? "review" : target));
+    const targetStep = restoreSpotStep(target);
+    const position = spotSteps.findIndex((item) => item.id === targetStep);
     if (busy || saved || inFlight.current || position < 0) return false;
     if (position > index && draft.step === "wallet" && !connectedAddress) return false;
     if (position > index && spotSteps.slice(0, position).some((item) => spotStepError(item.id, draft))) return false;
@@ -131,44 +124,25 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
       (invalidField ?? document.getElementById(`spot-${invalid.id}`))?.focus();
       return;
     }
-    if (draft.step !== "deposit") {
+    if (!finalStep) {
       navigate(index + 1);
       return;
     }
-    if (!fee.statusError && fee.payment?.state === "paid" && fee.payment.id && fee.payment.token && fee.payment.hash)
-      await submit(draft, { id: fee.payment.id, token: fee.payment.token, hash: fee.payment.hash });
+    if (!feePaid || !fee.payment) return;
+    if (mockMode) await submit(draft);
+    else if (paymentId && fee.payment.id && fee.payment.hash) {
+      const idTaken = await submit(draft, { id: fee.payment.id, tag: fee.payment.tag, hash: fee.payment.hash, quote: fee.payment.quote });
+      if (idTaken) setRejected({ partnerId: spotDraftPartnerId(draft), paymentId });
+    }
   }
 
-  const checkEarlierPayment = !isLocalTestPartner(appName) && !!draft.partnerId &&
-    draft.partnerId !== generateSpotAppId(appName) && fee.payment?.state === "unpaid";
   async function deposit() {
     if (busy || saved || inFlight.current || waitingForId || draft.step !== "deposit" ||
         !address || !paymentId || address.toLowerCase() !== connectedAddress?.toLowerCase() || draft.feesWallet.toLowerCase() !== address.toLowerCase() ||
         spotSteps.some(item => spotStepError(item.id, draft))) return;
     inFlight.current = true;
-    try {
-      if (checkEarlierPayment) {
-        setRecovering(true);
-        const assertCurrent = () => {
-          if (!mounted.current || getAccount(config).address !== address) throw new Error("Reconnect the original payment wallet.");
-        };
-        const paid = await recoverSpotPayment(address, generateSpotAppId(appName), paymentId, signMessageAsync, assertCurrent);
-        assertCurrent();
-        if (paid) {
-          client.setQueryData(["spot-deployment-fee", address.toLowerCase(), paid.assignedPartnerId, paymentId], paid);
-          setDraft(current => ({ ...current, partnerId: paid.assignedPartnerId, paymentPartnerId: paid.requestedPartnerId, recoveredFeeToken: paid.token,
-            step: "build", policyAccepted: false }));
-          toast.success("Recovered your earlier Spot fee. Review your workspace details.");
-          return;
-        }
-      }
-      await fee.deposit();
-    }
-    catch (cause) {
-      if (!mounted.current) return;
-      if (!(cause instanceof SpotIdUnavailable) || paymentStarted || draft.paymentPartnerId) throw cause;
-      setRejected({ partnerId: paymentPartnerId, paymentId });
-    } finally { inFlight.current = false; if (mounted.current) setRecovering(false); }
+    try { await fee.deposit(); }
+    finally { inFlight.current = false; }
   }
 
   function acceptPolicy(accepted: boolean) {
@@ -177,7 +151,7 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
   }
   function reset() {
     if (busy || inFlight.current) return false;
-    if (!saved && (paymentStarted || draft.step === "deposit")) rememberSpotAttempt(scope.wallet, draft);
+    if (!saved && (paymentStarted || finalStep)) rememberSpotAttempt(scope.wallet, draft);
     // Start over can unmount Spot before its persistence effect runs.
     clearSpotDraft(scope.wallet);
     resetSubmission();
@@ -202,7 +176,7 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
     done: position < index && !spotStepError(item.id, draft),
     disabled: busy || position > index,
   }));
-  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, submissionPhase, waitingForId, fee, deposit, paymentStarted, recovering,
+  return { draft, saved, step, index, error, headingRef, progress, update, selectIntegration, navigate, next, acceptPolicy, reset, resetSubmittedForHome, busy, submitting, submissionPhase, waitingForId, fee, feePaid, deposit, paymentStarted,
     appIdUnavailable: appId.isError && !appId.isFetching, retryAppId: () => { void appId.refetch(); },
     back: () => {
       if (index === 0) return false;

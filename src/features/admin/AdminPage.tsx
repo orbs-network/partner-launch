@@ -20,10 +20,10 @@ export function AdminPage({ workspaceId }: { workspaceId?: string }) {
         {current?.email ? (
           <>
             <header className="mt-5 flex flex-wrap items-center justify-between gap-4 border-b border-(--edge) pb-6">
-              <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Partner admin</h1>
+              <h1 className={workspaceId ? "text-3xl font-semibold tracking-tight md:text-4xl" : "text-sm font-semibold"}>Partner admin</h1>
               <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm text-(--muted)">
                 <span className="[overflow-wrap:anywhere]">{current.email}</span>
-                <Button size="sm" variant="secondary" className="min-h-11 rounded-xl" disabled={auth.isPending} onClick={() => auth.mutate(null)}>Sign out</Button>
+                <Button size="sm" variant="secondary" className="min-h-11 rounded-xl text-sm" disabled={auth.isPending} onClick={() => auth.mutate(null)}>Sign out</Button>
               </div>
             </header>
             {auth.error && <p role="alert" className="mt-4 text-sm text-(--error-text)">{userErrorMessage(auth.error, "Sign-in failed. Try again.")}</p>}

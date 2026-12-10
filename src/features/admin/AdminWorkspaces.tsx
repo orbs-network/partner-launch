@@ -1,4 +1,3 @@
-import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { isPlainLinkClick, navigateWithinApp } from "@/hooks/useSearchLocation";
 import { adminWorkspacePath } from "./admin-workspace";
@@ -9,39 +8,39 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
 import { adminSessionKey } from "./useAdminSession";
-import { AdminTradingStatus } from "./AdminTradingStatus";
+import { AdminWorkspaceTotals } from "./AdminWorkspaceTotals";
 import { ADMIN_PAGE_SIZE, type AdminWorkspacePage, type AdminWorkspace } from "./admin-workspace";
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const columns = ["Workspace", "Wallet", "Workspace status", "Trading status", "Created"];
+const columns = ["Workspace", "Wallet", "Status", "Platform fees", "Total volume", "Created"];
 const statusLabels = { created: "Created", pending: "Pending", approved: "Approved", cancelled: "Cancelled" };
-const mobileLabel = "block text-xs text-(--muted) md:hidden";
+const mobileLabel = "block text-(--muted) lg:hidden";
 
-function WorkspaceRow({ workspace, onOpen }: { workspace: AdminWorkspace; onOpen: (event: MouseEvent<HTMLAnchorElement>, id: string) => void }) {
+function WorkspaceRow({ workspace, email, onOpen }: { email: string; workspace: AdminWorkspace; onOpen: (event: MouseEvent<HTMLAnchorElement>, id: string) => void }) {
   const href = adminWorkspacePath(workspace.id);
   const wallet = workspace.reviewOnly ? workspace.claimedWallet : workspace.owner;
   const walletLabel = workspace.reviewOnly ? "Connected wallet (unverified)" : "Owner wallet";
-  return <tr className="relative grid grid-cols-2 gap-x-4 gap-y-3 border-t border-(--edge) p-4 text-sm hover:bg-(--control-hover) focus-within:bg-(--control-hover) md:table-row md:[&>td]:px-4 md:[&>td]:py-4">
+  return <tr className="relative grid grid-cols-2 gap-x-4 gap-y-3 border-t border-(--edge) p-4 hover:bg-(--control-hover) focus-within:bg-(--control-hover) lg:table-row lg:[&>td]:px-4 lg:[&>td]:py-4">
     <td className="col-span-2 align-middle">
-      <div className="flex items-baseline gap-2 md:justify-center">
+      <div className="flex items-baseline gap-2">
         <a id={`admin-row-${workspace.id}`} href={href} title={workspace.name} onClick={event => onOpen(event, workspace.id)} className="min-w-0 truncate font-semibold after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus-ring)">{workspace.name}</a>
-        <span aria-hidden="true" className="text-(--muted)">·</span><span className="shrink-0 text-xs text-(--muted)">{workspace.product === "spot" ? "Spot" : "Perps"}</span>
+        <span aria-hidden="true" className="text-(--muted)">·</span><span className="shrink-0 text-(--muted)">{workspace.product === "spot" ? "Spot" : "Perps"}</span>
       </div>
     </td>
     <td className="col-span-2 align-middle"><span className={mobileLabel}>{walletLabel}</span>
       {wallet ? <Tooltip.Provider delayDuration={150}><Tooltip.Root>
-        <Tooltip.Trigger asChild><a href={href} onClick={event => onOpen(event, workspace.id)} aria-label={`Open ${workspace.name} workspace, ${walletLabel} ${wallet}`} className="relative z-10 hover:underline whitespace-nowrap rounded-sm font-mono text-xs text-(--secondary-text) focus-visible:outline-2 focus-visible:outline-(--focus-ring)">
+        <Tooltip.Trigger asChild><a href={href} onClick={event => onOpen(event, workspace.id)} aria-label={`Open ${workspace.name} workspace, ${walletLabel} ${wallet}`} className="relative z-10 hover:underline whitespace-nowrap rounded-sm font-mono text-(--secondary-text) focus-visible:outline-2 focus-visible:outline-(--focus-ring)">
           <span aria-hidden="true">{wallet.slice(0, 6)}…{wallet.slice(-4)}</span>
-          {workspace.reviewOnly && <span aria-hidden="true" className="ml-1 hidden text-xs text-(--muted) md:inline">Unverified</span>}
+          {workspace.reviewOnly && <span aria-hidden="true" className="ml-1 hidden text-(--muted) lg:inline">Unverified</span>}
           <span className="sr-only">{wallet}</span>
         </a></Tooltip.Trigger>
-        <Tooltip.Portal><Tooltip.Content sideOffset={6} collisionPadding={8} className="z-50 max-w-[calc(100vw-1rem)] rounded-lg border border-(--edge) bg-(--surface) px-3 py-2 font-mono text-xs text-(--text) shadow-lg [overflow-wrap:anywhere]">
+        <Tooltip.Portal><Tooltip.Content sideOffset={6} collisionPadding={8} className="z-50 max-w-[calc(100vw-1rem)] rounded-lg border border-(--edge) bg-(--surface) px-3 py-2 font-mono text-sm text-(--text) shadow-lg [overflow-wrap:anywhere]">
           {wallet}
         </Tooltip.Content></Tooltip.Portal>
-      </Tooltip.Root></Tooltip.Provider> : <span className="text-xs text-(--secondary-text)">Unavailable</span>}
+      </Tooltip.Root></Tooltip.Provider> : <span className="text-(--secondary-text)">Unavailable</span>}
     </td>
-    <td className="align-middle"><span className={mobileLabel}>Workspace status</span>{workspace.status === "pending" ? <WorkspaceStatusBadge status="pending" /> : <span className="inline-flex rounded-full bg-(--primary-soft) px-2.5 py-1 text-xs font-medium">{statusLabels[workspace.status]}</span>}</td>
-    <td className="align-middle"><span className={mobileLabel}>Trading status</span><AdminTradingStatus workspace={workspace} /></td>
+    <td className="align-middle"><span className={mobileLabel}>Status</span>{statusLabels[workspace.status]}</td>
+    <AdminWorkspaceTotals workspace={workspace} email={email} />
     <td className="align-middle text-(--secondary-text)"><span className={mobileLabel}>Created</span><time dateTime={workspace.createdAt}>{dates.format(new Date(workspace.createdAt))}</time></td>
   </tr>;
 }
@@ -82,24 +81,24 @@ export function AdminWorkspaces({ email }: { email: string }) {
   }, [query.data]);
   const rows = query.data?.workspaces ?? [];
   return <section aria-labelledby="admin-workspaces-title" className="mt-6 overflow-hidden rounded-2xl border border-(--edge) bg-(--surface)">
-    <header className="flex flex-wrap items-center justify-between gap-3 p-4 md:p-5">
-      <h2 id="admin-workspaces-title" className="text-lg font-semibold">All workspaces</h2>
+    <header className="flex flex-wrap items-center justify-between gap-3 p-4 lg:p-5">
+      <h2 id="admin-workspaces-title" className="text-sm font-semibold">All workspaces</h2>
       <form role="search" className="flex max-w-full items-center gap-1 max-sm:w-full" onSubmit={event => { event.preventDefault(); setPage(0); setSearch(input.trim()); }}>
         <Input ref={searchRef} aria-label="Search by name, ID or wallet" type="search" maxLength={160} placeholder="Name, ID or wallet" value={input}
-          onChange={event => { setInput(event.target.value); if (!event.target.value) { setPage(0); setSearch(""); } }} className="min-h-11 min-w-0 md:w-64" />
+          onChange={event => { setInput(event.target.value); if (!event.target.value) { setPage(0); setSearch(""); } }} className="min-h-11 min-w-0 text-sm lg:w-64" />
         <Button size="icon" variant="ghost" type="submit" aria-label="Search workspaces" className="size-11"><Search size={17} /></Button>
       </form>
     </header>
-    {query.isError ? <div role="alert" className="border-t border-(--edge) p-5 text-sm">Workspaces could not be loaded. <Button variant="ghost" size="sm" className="min-h-11" onClick={() => void query.refetch()}>Try again</Button></div>
+    {query.isError ? <div role="alert" className="border-t border-(--edge) p-5 text-sm">Workspaces could not be loaded. <Button variant="ghost" size="sm" className="min-h-11 text-sm" onClick={() => void query.refetch()}>Try again</Button></div>
       : query.isPending ? <div className="p-5"><ContentSkeleton label="Loading workspaces" /></div>
-      : rows.length ? <table aria-label="All workspaces" className="block w-full border-collapse text-left md:table md:table-fixed md:text-center">
-        <thead className="sr-only md:not-sr-only md:table-header-group"><tr className="bg-(--control-hover) text-xs font-medium text-(--muted)">{columns.map((label, index) =>
-          <th key={label} scope="col" className={`px-4 py-3 font-medium ${index === 0 ? "w-[27%]" : index === 1 ? "w-[21%]" : ""}`}>{label}</th>)}</tr></thead>
-        <tbody className="block md:table-row-group">{rows.map(workspace => <WorkspaceRow key={workspace.id} workspace={workspace} onOpen={openWorkspace} />)}</tbody>
+      : rows.length ? <table aria-label="All workspaces" className="block w-full border-collapse text-sm text-left lg:table lg:table-fixed">
+        <thead className="sr-only lg:not-sr-only lg:table-header-group"><tr className="bg-(--control-hover) font-medium text-(--muted)">{columns.map((label, index) =>
+          <th key={label} scope="col" className={`text-left px-4 py-3 font-medium ${index === 0 ? "w-[19%]" : index === 1 ? "w-[14%]" : ""}`}>{label}</th>)}</tr></thead>
+        <tbody className="block lg:table-row-group">{rows.map(workspace => <WorkspaceRow key={workspace.id} workspace={workspace} email={email} onOpen={openWorkspace} />)}</tbody>
       </table> : <p role="status" className="border-t border-(--edge) p-5 text-sm text-(--muted)">{search ? "No workspaces match this search." : "No workspaces on this page."}</p>}
     {(page > 0 || query.data?.hasMore) && <nav aria-label="Workspace pages" className="flex items-center justify-between gap-2 border-t border-(--edge) px-4 py-2 text-sm text-(--muted)">
       <span>{rows.length ? `${page * ADMIN_PAGE_SIZE + 1}–${page * ADMIN_PAGE_SIZE + rows.length}` : `Page ${page + 1}`}</span>
-      <div className="flex gap-1"><Button variant="ghost" size="sm" className="min-h-11" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={16} />Previous</Button>
-      <Button variant="ghost" size="sm" className="min-h-11" disabled={!query.data?.hasMore} onClick={() => setPage(page + 1)}>Next<ChevronRight size={16} /></Button></div></nav>}
+      <div className="flex gap-1"><Button variant="ghost" size="sm" className="min-h-11 text-sm" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={16} />Previous</Button>
+      <Button variant="ghost" size="sm" className="min-h-11 text-sm" disabled={!query.data?.hasMore} onClick={() => setPage(page + 1)}>Next<ChevronRight size={16} /></Button></div></nav>}
   </section>;
 }

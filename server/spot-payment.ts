@@ -1,3 +1,4 @@
+import { readSpotWalletPayments } from "./spot-wallet-payments.js";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { NextApiRequest, NextApiResponse } from "next";
@@ -31,6 +32,12 @@ export async function spotPaymentHandler(req: NextApiRequest, res: NextApiRespon
   if (req.headers["content-type"]?.split(";")[0].trim() !== "application/json") return res.status(415).end();
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) || Buffer.byteLength(JSON.stringify(req.body)) > 8192) return res.status(400).json({ error: "Invalid fee request." });
   const { action, address, proof, hash, id, partnerId, paymentId, tagged, promptId, cursor } = req.body ?? {};
+  if (action === "wallet-status") {
+    if (typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress) return res.status(400).end();
+    if (!allowAttempt(req, "spot-wallet-status", 30)) return res.status(429).end();
+    try { return await readSpotWalletPayments(dependencies?.database ?? requestDatabase(), address.toLowerCase(), res); }
+    catch { return res.status(503).json({ error: "Couldn’t check your existing Spot fee. Try again." }); }
+  }
   if (!["status", "lookup-fee", "owner-lookup", "owner-status", "start", "reserve", "prompt", "check", "locate", "recover", "release"].includes(action) || typeof address !== "string" || !isAddress(address) || address.toLowerCase() === zeroAddress || typeof partnerId !== "string" || !/^[\p{L}\p{M}\p{N}]{1,80}$/u.test(partnerId))
     return res.status(400).json({ error: "Invalid fee request." });
   if (cursor !== undefined && (typeof cursor !== "string" || !/^\d{1,20}(:\d{1,10})?$/.test(cursor))) return res.status(400).json({ error: "Invalid payment search." });

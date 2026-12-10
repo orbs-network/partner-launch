@@ -1,3 +1,4 @@
+import { withMockMode } from "./mock/mode.js";
 import { hasNonSubpartnerReferral } from "./affiliate-id.js";
 
 function referralDebugEnabled(search: string): boolean {
@@ -11,8 +12,8 @@ export function blocksPerpsWorkspace(code: string | null | undefined, search: st
 
 /** Carry the opt-in through setup navigation and the Perps submission request. */
 export function withReferralDebug(path: string): string {
-  if (!referralDebugEnabled(window.location.search)) return path;
+  if (!referralDebugEnabled(window.location.search)) return withMockMode(path);
   const url = new URL(path, window.location.origin);
   url.searchParams.set("debug", "true");
-  return url.pathname + url.search + url.hash;
+  return withMockMode(url.pathname + url.search + url.hash);
 }

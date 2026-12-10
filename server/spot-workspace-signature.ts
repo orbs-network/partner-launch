@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg";
-import { isAddress, isHex } from "viem";
+import { claimDirectSpotFee } from "./direct-spot-fee.js";
+import { generateSpotAppId } from "../src/features/onboarding/spot/app-id.js";
+import { isAddress, isHash, isHex, type Hash } from "viem";
 import { COLLECT_SPOT_FEE, FUNDING_CHAIN_ID } from "../src/config/funding.js";
 import { spotWorkspaceMessage } from "../src/features/onboarding/spot/spot-workspace-signature.js";
 import { isRecord } from "../src/features/onboarding/terms-policy.js";
@@ -28,13 +30,16 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
     throw new NotificationRequestError(400, "Review your Spot workspace details and try again.");
   }
   let fee: Pick<FeeRow, "owner_wallet" | "tx_hash"> | undefined;
+  const directHash = isRecord(body) && typeof body.paymentHash === "string" && isHash(body.paymentHash) ? body.paymentHash.toLowerCase() as Hash : undefined;
   if (alreadyDelivered) {
     // An acknowledged retry uses the original claim without collecting or sending again.
     const result = await db.query<Pick<FeeRow, "owner_wallet" | "tx_hash">>(
-      `SELECT owner_wallet, tx_hash FROM spot_deposits WHERE id=$1 AND request_id=$1
+      `SELECT owner_wallet, tx_hash FROM spot_deposits WHERE request_id=$1
        AND owner_wallet=$2 AND partner_id=$3 AND verified_at IS NOT NULL`,
       [record.id, record.ownerWallet.toLowerCase(), record.partnerId.toLowerCase()]);
     fee = result.rows[0];
+  } else if (directHash) {
+    fee = { owner_wallet: record.ownerWallet.toLowerCase(), tx_hash: directHash };
   } else {
     if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
     try { fee = await claimSpotFee(db, record, verify); }
@@ -50,6 +55,17 @@ export async function verifySpotWorkspaceCreation(record: NewSetupRequest, db: P
     { payer: fee.owner_wallet, partnerId: record.partnerId, requestId: record.id, hash: fee.tx_hash, origin, issuedAt: proof.issuedAt });
   if (!await verifyWalletMessage(fee.owner_wallet, message, proof.signature, FUNDING_CHAIN_ID)) {
     throw new NotificationRequestError(403, "Sign the workspace details with the wallet that paid the Spot deployment fee.");
+  }
+  if (directHash && directHash !== fee.tx_hash) throw new NotificationRequestError(409, "The payment for this workspace changed.");
+  if (directHash && !alreadyDelivered && isRecord(body)) {
+    if (!COLLECT_SPOT_FEE) throw new NotificationRequestError(503, "Spot payment collection is unavailable. Please try again later.");
+    const base = typeof body.localTestPartnerId === "string" ? body.localTestPartnerId : generateSpotAppId(appName);
+    const tag = typeof body.paymentTag === "string" && isHash(body.paymentTag) ? body.paymentTag : null;
+    try { await claimDirectSpotFee(db, record.id, fee.owner_wallet, base, record.partnerId, directHash, tag, body.paymentQuote, verify); }
+    catch (error) {
+      if (error instanceof PaymentRequired) throw new NotificationRequestError(409, error.message);
+      throw error;
+    }
   }
   return fee.tx_hash;
 }

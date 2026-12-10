@@ -23,7 +23,7 @@ export function SpotOrderActivity({ source }: { source: AnalyticsSource<OrderAct
   return <div className="grid gap-6">
     <AnalyticsSection title="Order activity">
       <div className={analyticsColumns}>
-        {card("order-value", "Placed orders value", (d, type) => <TimelineBody type={type} title="Placed orders value" size="lead" total={d.priced ? <span title={usd.format(d.placedValue)}>{formatted(d.placedValue)}</span> : "—"}
+        {card("order-value", "Trading volume", (d, type) => <TimelineBody type={type} title="Trading volume" size="lead" total={d.priced ? <span title={usd.format(d.placedValue)}>{formatted(d.placedValue)}</span> : "—"}
           points={d.buckets.map(b => ({ timestamp: b.timestamp, value: b.orders && !b.priced ? null : b.usd }))} unit="USD" hourly={d.hourly}
           summary={d.priced > 0 && d.priced < d.total && <span>{number.format(d.priced)} of {number.format(d.total)} orders priced</span>}
           emptyMessage={d.priced ? undefined : "No priced orders in this period."} />, "Bar")}

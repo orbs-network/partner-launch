@@ -1,3 +1,4 @@
+import { ChartHelp } from "@/components/ChartHelp";
 import { analyticsPanel, analyticsValue } from "@/components/AnalyticsPanels";
 import { FullscreenChart } from "@/components/FullscreenChart";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -56,10 +57,10 @@ export function MetricChart({ data, metric, headline }: { data: AnalyticsPoint[]
     <Card className={`${analyticsPanel} shadow-none`}>
       <div className="mb-2 flex items-start justify-between gap-3">
         <div>
-          <h2 title={metric.caption} className="text-sm font-medium">{metric.label}</h2>
+          <div className="flex items-center"><h2 className="text-sm font-medium">{metric.label}</h2><ChartHelp title={metric.label} caption={metric.caption} /></div>
           {headline && <p className={analyticsValue}>{headline}</p>}
         </div>
-        <FullscreenChart title={metric.label} description={metric.caption}>
+        <FullscreenChart title={metric.label} description={metric.caption} caption={metric.caption}>
           <MetricPlot data={data} metric={metric} fullscreen />
           <details className="mt-3 text-xs">
             <summary className="cursor-pointer rounded-sm text-(--link)">View chart data</summary>

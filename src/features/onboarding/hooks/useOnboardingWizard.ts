@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount, useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
@@ -30,6 +32,7 @@ import {
 export function useOnboardingWizard(externalBusy = false) {
   const draft = useOnboardingStore();
   const config = useConfig();
+  const client = useQueryClient();
   const wallet = useAccount();
   const [actionError, setActionError] = useState<{ message: string; revision: number } | null>(null);
   const dismissActionError = () => setActionError(null);
@@ -50,10 +53,8 @@ export function useOnboardingWizard(externalBusy = false) {
     (affiliate.checkingReferral || affiliate.referralUnavailable || !!affiliate.conflictingCode);
   const baseStep = steps[draft.step] ?? steps[0];
   const activeStep = draft.step === BUILD_UI_STEP && draft.integrationMode === "api"
-    ? { ...baseStep, name: "API prompt", title: "Your API integration prompt", intro: "Use this prompt to integrate perpetual trading into your DEX or server." }
-    : draft.step === FUNDING_STEP && funding.depositCheck.confirmedHash
-      ? { ...baseStep, intro: "Sign your Dex ID registration with your owner wallet." }
-      : baseStep;
+    ? { ...baseStep, name: "Integration prompt", title: "Your API integration prompt", intro: "Use this prompt to integrate perpetual trading into your DEX or server." }
+    : baseStep;
   const activeOrder = launchStepOrder(draft.integrationMode);
   const stepError = (submitted
     ? draft.step === NETWORKS_STEP && draft.chainIds.length !== 1
@@ -136,6 +137,14 @@ export function useOnboardingWizard(externalBusy = false) {
       setSubmitted(true);
       return;
     }
+    if (mockMode) {
+      useOnboardingStore.setState({ completed: true });
+      client.removeQueries({ queryKey: ["perps-deposits"] });
+      clearPerpsRoute();
+      setShowCompletion(true);
+      window.scrollTo(0, 0);
+      return;
+    }
     const account = getAccount(config);
     const invalid = getSetupCompletionError(currentDraft, account);
     if (invalid) throw new Error(invalid);
@@ -193,6 +202,7 @@ export function useOnboardingWizard(externalBusy = false) {
   function reset() {
     if (busy) return;
     useOnboardingStore.getState().reset();
+    if (mockMode) client.removeQueries({ queryKey: ["perps-deposits"] });
     dismissActionError();
     setSubmitted(false);
     setShowCompletion(false);

@@ -6,6 +6,7 @@ import { AdminServiceError, AdminLoginError, adminEmail, createGoogleAdminSessio
 import { requestDatabase } from "./request-database.js";
 import { retryQueuedPerpsNotification } from "./retry-perps-notification.js";
 import { approveSetupRequest } from "./request-repository.js";
+import { adminWorkspaceTotals } from "./admin-workspace-totals.js";
 import { getAdminWorkspace, listAdminWorkspaces } from "./admin-workspaces.js";
 
 async function jsonBody(request: IncomingMessage): Promise<unknown> {
@@ -71,12 +72,13 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
           [data.id, data.action === "confirmDelivery" ? "delivered" : "queued", data.attempt])).rowCount;
       reply(updated ? 200 : 409, updated ? { updated: true } : { error: "The workspace changed. Refresh its details." }); return;
     }
-    if (data.action === "workspace") {
+    if (data.action === "workspace" || data.action === "totals") {
       if (typeof data.id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(data.id)) {
         reply(404, { error: "Workspace not found." }); return;
       }
       const workspace = await getAdminWorkspace(database ?? requestDatabase(), data.id);
-      reply(workspace ? 200 : 404, workspace ?? { error: "Workspace not found." }); return;
+      if (!workspace) reply(404, { error: "Workspace not found." });
+      else reply(200, data.action === "totals" ? await adminWorkspaceTotals(workspace) : workspace); return;
     }
     if (data.action !== "list") { reply(400, { error: "Invalid action." }); return; }
     if (typeof data.page !== "number" || !Number.isSafeInteger(data.page) || data.page < 0 || data.page > 2_147_483_647 ||

@@ -22,7 +22,7 @@ function activationDescription(status: PartnerActivationStatus | undefined, api:
 }
 
 export function TradingActivationStatus({ receipt, chainIds, appUrl, integrationMode, titleId, descriptionId, showPendingOnLoad = false }: {
-  receipt: SavedSetupRequestReceipt;
+  receipt?: SavedSetupRequestReceipt;
   chainIds: number[];
   appUrl?: string;
   integrationMode?: "ui" | "api" | null;

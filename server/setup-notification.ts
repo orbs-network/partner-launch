@@ -47,7 +47,7 @@ export function allowAttempt(request: IncomingMessage, scope = new URL(request.u
 }
 
 export class NotificationRequestError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
 }
 
 export async function setupNotificationHandler(request: IncomingMessage, response: ServerResponse, options: {
@@ -152,8 +152,8 @@ export async function setupNotificationHandler(request: IncomingMessage, respons
         reply(409, { code: "attempt_changed", error: cause.message });
         return;
       }
-      if (cause instanceof NotificationRequestError) { reply(cause.status, { error: cause.message }); return; }
-      if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && cause.constraint === "portal_partner_id_unique") {
+      if (cause instanceof NotificationRequestError) { reply(cause.status, { error: cause.message, code: cause.code }); return; }
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "23505" && "constraint" in cause && (cause.constraint === "portal_partner_id_unique" || cause.constraint === "portal_spot_deposit_partner")) {
         reply(409, notification.record.product === "spot"
           ? { code: "spot_app_id_taken", error: "This Spot Dex ID is already assigned." }
           : { code: "partner_id_taken", error: "A DEX with this name already exists. Choose another DEX name." });

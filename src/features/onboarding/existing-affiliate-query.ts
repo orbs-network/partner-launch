@@ -1,3 +1,4 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { queryOptions } from "@tanstack/react-query";
 import { readPerpsLookup } from "./perps-lookup.js";
 import { isReferralCode } from "./affiliate-id";
@@ -10,6 +11,7 @@ export function existingAffiliateOptions(address: string | undefined) {
     gcTime: Infinity,
     retry: false,
     queryFn: async () => {
+      if (mockMode) return null;
       const params = new URLSearchParams({ address: address! });
       const value = await readPerpsLookup(`/api/perps-referral?${params}`, "Could not check your Dex ID.");
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Could not check your Dex ID.");

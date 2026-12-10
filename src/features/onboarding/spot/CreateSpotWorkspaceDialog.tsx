@@ -9,12 +9,12 @@ export function CreateSpotWorkspaceDialog({ phase, onClose, returnFocusRef }: {
 }) {
   const signing = phase === "signing";
   return <WalletProgressDialog onClose={onClose} returnFocusRef={returnFocusRef} progress={phase ? {
-    title: "Create workspace",
-    heading: signing ? "Sign with the wallet that paid the fee" : "Submitting your workspace",
+    title: "Submit workspace",
+    heading: signing ? "Sign in wallet" : "Submitting your workspace",
     description: signing
-      ? "Confirm workspace details."
+      ? "This will connect your new DEX to the Spot trading engine."
       : "Verifying your signature and submitting your Spot workspace.",
     listLabel: "Workspace submission progress",
-    rows: [{ label: "Create workspace", state: "active", status: signing ? "Awaiting signature" : "Submitting…" }],
+    rows: [{ label: "Submit workspace", state: "active", status: signing ? "Awaiting signature" : "Submitting…" }],
   } : null} />;
 }

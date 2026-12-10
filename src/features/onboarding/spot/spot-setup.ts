@@ -1,4 +1,3 @@
-import { SPOT_DEPLOYMENT_FEE_AMOUNT } from "../../../config/funding.js";
 import { generateSpotAppId, isSpotAppIdCandidate } from "./app-id.js";
 import { isLocalTestPartner } from "../local-test-partner.js";
 import { parseSpotFeePercent, validateSpotFeePercent } from "./spot-fee.js";
@@ -17,9 +16,15 @@ export const spotSteps = [
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Your share of trading fees will be sent to your connected wallet." },
   { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
   { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Deployment fee", title: "One-time deployment fee", intro: `Your workspace includes a one-time deployment fee of ${SPOT_DEPLOYMENT_FEE_AMOUNT} USDC.` },
+  { id: "deposit", name: "Finish setup", title: "Create your workspace", intro: "Complete the following actions to finish your setup." },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
+
+export function restoreSpotStep(value: unknown): SpotStep | undefined {
+  if (value === "url") return "review";
+  if (value === "submit") return "deposit";
+  return spotSteps.find(step => step.id === value)?.id;
+}
 
 /** Existing integrations get API instructions at the same build step. */
 export function spotStepsForMode(mode: SpotDraft["integrationMode"]) {
@@ -33,9 +38,9 @@ export interface SpotDraft {
   integrationMode: "ui" | "existing" | null;
   appName: string;
   localTestPartnerId?: string;
-  /** Keeps this draft’s payment reservation distinct from other setups with the same name. */
+  /** Identifies this local draft and its signed workspace submission. */
   paymentId?: string;
-  /** Original ID bound into the transfer tag when another deposit claimed the name first. */
+  /** Original Dex ID used to recover fees paid by older drafts. */
   paymentPartnerId?: string;
   /** Private receipt for a fee restored from an earlier draft. */
   recoveredFeeToken?: string;
@@ -82,7 +87,7 @@ export function restoreSpotDraft(value: unknown): SpotDraft {
   const appName = typeof value.appName === "string" ? value.appName.slice(0, 80) : "";
   const baseId = isLocalTestPartner(appName) && localTestPartnerId ? localTestPartnerId : generateSpotAppId(appName);
   const draft: SpotDraft = {
-    step: value.step === "url" ? "review" : spotSteps.find((step) => step.id === value.step)?.id ?? "app",
+    step: restoreSpotStep(value.step) ?? "app",
     integrationMode: value.integrationMode === "ui" || value.integrationMode === "existing" ? value.integrationMode : value.step === "integration" ? null : "existing",
     appName,
     ...(isSpotAppIdCandidate(baseId, value.partnerId) ? { partnerId: value.partnerId } : {}),

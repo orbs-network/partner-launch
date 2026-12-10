@@ -1,3 +1,4 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { useCallback, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { depositTargetOptions } from "../deposit-target-query";
@@ -11,6 +12,7 @@ import { clearLegacyDeposit, legacyDeposit } from "../stored-deposit-receipt";
 import { usePerpsDeposits } from "./usePerpsDeposits";
 
 export interface DepositCheck {
+  paid: boolean;
   confirmedHash?: Hash;
   missingHash: boolean;
   verificationPending: boolean;
@@ -28,14 +30,14 @@ export function usePerpsFundingRequirement(busy: boolean) {
   const client = useQueryClient();
   const selectedChainId = !draft.completed && draft.step !== WELCOME_STEP && draft.chainIds.length === 1 ? draft.chainIds[0] : undefined;
   useEffect(() => {
-    if (selectedChainId) void client.prefetchQuery(depositTargetOptions(selectedChainId));
+    if (!mockMode && selectedChainId) void client.prefetchQuery(depositTargetOptions(selectedChainId));
   }, [client, selectedChainId]);
   const { address, isConnected } = useAccount();
   const chainId = confirmedPerpsChainId(draft);
   const saved = draft.perpsDeposit;
   const savedHash = chainId && saved?.chainId === chainId && saved.payer.toLowerCase() === address?.toLowerCase() ? saved.hash : undefined;
   const scope = draft.perpsDepositScope ?? draft.partnerName;
-  const legacy = chainId && address ? legacyDeposit(chainId, address, scope) : null;
+  const legacy = !mockMode && chainId && address ? legacyDeposit(chainId, address, scope) : null;
   const status = usePerpsDeposits(chainId, draft.step !== WELCOME_STEP && !draft.completed, savedHash ?? legacy?.hash ?? undefined);
   const funded = isConnected && status.data?.hasDeposited === true;
   const invalidDeposit = !!status.data?.invalidHash;
@@ -45,7 +47,7 @@ export function usePerpsFundingRequirement(busy: boolean) {
   const requiresDeposit = !funded && !mined && !verifying && status.isSuccess && !status.isFetching;
   const checking = !!chainId && isConnected && !mined && status.isLoading;
   useEffect(() => {
-    if (funded && chainId && address) clearLegacyDeposit(chainId, address, scope);
+    if (!mockMode && funded && chainId && address) clearLegacyDeposit(chainId, address, scope);
   }, [address, chainId, funded, scope]);
   useEffect(() => {
     const current = useOnboardingStore.getState();
@@ -60,6 +62,7 @@ export function usePerpsFundingRequirement(busy: boolean) {
   const { refetch } = status;
   const retry = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
   const depositCheck: DepositCheck = {
+    paid: !!confirmedHash || (mockMode && funded),
     confirmedHash,
     missingHash: !confirmedHash && status.error instanceof DepositHashMissingError,
     verificationPending: verifying,

@@ -1,3 +1,5 @@
+import { isHash } from "viem";
+import { submissionToken } from "./spot-fee-claim.js";
 import { arbitrum } from "viem/chains";
 import { telegramCode, telegramLink, telegramText } from "./telegram-html.js";
 import { isStoredDexUrl } from "../src/lib/dex-url.js";
@@ -32,8 +34,10 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     throw new Error(cancelling ? "Check the Spot request details." : "Check your Spot details and accept the current policy.");
   }
   if (!cancelling) {
+    if (body.paymentHash !== undefined && (typeof body.paymentHash !== "string" || !isHash(body.paymentHash) ||
+      (body.paymentTag != null && (typeof body.paymentTag !== "string" || !isHash(body.paymentTag))))) throw new Error("Check your deployment fee transaction.");
     if (typeof body.ownerWallet !== "string" || validateRevenueWallet(body.ownerWallet) ||
-      typeof body.requestId !== "string" || typeof body.accessToken !== "string" || validateOwnerWallets(body.ownerWallets ?? [])) throw new Error("Check your owner wallets and try again.");
+      typeof body.requestId !== "string" || (typeof body.accessToken !== "string" && (typeof body.paymentHash !== "string" || !isHash(body.paymentHash))) || validateOwnerWallets(body.ownerWallets ?? [])) throw new Error("Check your owner wallets and try again.");
     if (body.feesWallet.toLowerCase() !== body.ownerWallet.toLowerCase()) throw new Error("Use the connected owner wallet to receive Spot fees.");
   }
   const ownerWallets = !cancelling ? normalizeOwnerWallets((body.ownerWallets ?? []) as string[]) : [];
@@ -77,7 +81,7 @@ function prepareSpotNotification(body: unknown, cancelling: boolean, allowLocalT
     ...ownerWallets.map(wallet => `Additional owner wallet (unverified): ${telegramCode(wallet)}`),
   ];
   return { submittedAt, text: text.join("\n"),
-    ...(!cancelling ? { record: { id: body.requestId as string, accessToken: body.accessToken as string, product: "spot" as const,
+    ...(!cancelling ? { record: { id: body.requestId as string, accessToken: typeof body.paymentHash === "string" ? submissionToken(body.requestId as string) : body.accessToken as string, product: "spot" as const,
       ownerWallet: body.ownerWallet as string, ownerWallets, partnerId, details: { policyVersion: TERMS_VERSION, appName: setup.appName, feesWallet: setup.feesWallet, tradingFeeTenthsBps: setup.tradingFeeTenthsBps, integrationMode: setup.integrationMode, ownerWallets, spotNetworks: spotSupportedChains.map(({ id, name }) => ({ id, name })),
         // Contact goes only to the team's Telegram message; it is never stored.
         ...(setup.dexUrl ? { dexUrl: setup.dexUrl } : {}) } } } : {}) };

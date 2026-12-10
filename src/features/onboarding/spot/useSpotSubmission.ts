@@ -1,3 +1,7 @@
+import type { SpotFeeQuote } from "./spot-fee-quote";
+import { mockMode } from "@/features/onboarding/mock/mode";
+import { signMockAction } from "../mock/sign-action";
+import { FUNDING_CHAIN_ID } from "@/config/funding";
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,12 +15,13 @@ import { refreshAfterWorkspaceCreation } from "@/features/pending-requests/walle
 import { useMountedRef } from "@/hooks/useMountedRef";
 import { trackSetupSubmission } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
-import { submitSpot } from "./submit-spot";
+import { rememberClaimedSpotFee } from "./spot-payment-client";
+import { SpotIdUnavailable, submitSpot } from "./submit-spot";
 import type { RefObject } from "react";
 import type { SpotDraft, SpotSetupSnapshot } from "./spot-setup";
 import { userErrorMessage } from "@/lib/error-message";
 
-interface PaidFee { id: string; token: string; hash: Hash }
+interface PaidFee { id: string; tag?: Hash | null; hash: Hash; quote?: SpotFeeQuote }
 export type SpotSubmissionPhase = "signing" | "sending";
 
 export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
@@ -24,15 +29,15 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
   const queryClient = useQueryClient();
   const { openConnectModal } = useConnectModal();
   const mounted = useMountedRef();
-  const delivered = useRef<{ scope: string; snapshot: SpotSetupSnapshot } | null>(null);
+  const delivered = useRef<{ scope: string; snapshot: Omit<SpotSetupSnapshot, "transport"> } | null>(null);
   const submissionToast = useRef<{ id: string | number; succeeded: boolean } | null>(null);
-  const [saved, setSaved] = useState<SpotSetupSnapshot | null>(null);
+  const [saved, setSaved] = useState<Omit<SpotSetupSnapshot, "transport"> | null>(null);
   const [phase, setPhase] = useState<SpotSubmissionPhase | null>(null);
   const submission = useMutation({
     networkMode: "always",
     retry: false,
     mutationFn: async ({ draft, ownerWallet, connectorId, payment, toastId }: {
-      draft: SpotDraft; ownerWallet: Address; connectorId: string; payment: PaidFee; toastId: string | number;
+      draft: SpotDraft; ownerWallet: Address; connectorId: string; payment?: PaidFee; toastId: string | number;
     }) => {
       const assertCurrent = () => {
         const live = getAccount(config);
@@ -43,6 +48,13 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       const issuedAt = new Date().toISOString();
       // Spot onboarding submits only the connected owner, including for older drafts.
       const details = { ...prepareSpotSetup(draft), ownerWallets: [] };
+      if (mockMode) {
+        setPhase("signing");
+        await signMockAction(config, ownerWallet, "spot", "Create workspace", spotDraftPartnerId(draft), FUNDING_CHAIN_ID);
+        assertCurrent();
+        return { ...details, partnerId: spotDraftPartnerId(draft) };
+      }
+      if (!payment) throw new Error("Complete the deployment fee before creating your workspace.");
       const message = spotWorkspaceMessage(details, { payer: ownerWallet, partnerId: spotDraftPartnerId(draft),
         requestId: payment.id, hash: payment.hash, origin: window.location.origin, issuedAt });
       setPhase("signing");
@@ -51,7 +63,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       setPhase("sending");
       toast.loading("Submitting your Spot workspace…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
       return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet },
-        () => submitSpot(draft, ownerWallet, { requestId: payment.id, accessToken: payment.token }, { issuedAt, signature }));
+        () => submitSpot(draft, ownerWallet, { requestId: payment.id, paymentHash: payment.hash, paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature }));
     },
   });
   useEffect(() => () => {
@@ -70,7 +82,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
     delivered.current = null;
     dismissSaveError();
   }
-  async function submit(draft: SpotDraft, payment: PaidFee) {
+  async function submit(draft: SpotDraft, payment?: PaidFee) {
     if (inFlightRef.current) return;
     const account = getAccount(config);
     if (!account.isConnected || !account.address || !account.connector) {
@@ -85,13 +97,14 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
     inFlightRef.current = true;
     dismissSaveError();
     const ownerWallet = account.address;
-    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}:${payment.id}`;
+    const scope = `${JSON.stringify(draft)}:${ownerWallet.toLowerCase()}:${payment?.id ?? draft.paymentId}`;
     const attempt = { id: toast.loading("Sign to create your Spot workspace…", { duration: Infinity, dismissible: false, closeButton: false }), succeeded: false };
     submissionToast.current = attempt;
     try {
       // A storage-only retry in this mounted form must not send the message again.
       const snapshot = delivered.current?.scope === scope ? delivered.current.snapshot : await submission.mutateAsync({ draft, ownerWallet, connectorId: account.connector.uid, payment, toastId: attempt.id });
-      if (delivered.current?.scope !== scope) {
+      if (!mockMode && delivered.current?.scope !== scope) {
+        if (payment) rememberClaimedSpotFee(queryClient, ownerWallet, spotDraftPartnerId(draft), payment);
         void refreshAfterWorkspaceCreation(queryClient, ownerWallet);
       }
       if (!mounted.current) return;
@@ -111,6 +124,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
     } catch (cause) {
       if (mounted.current) toast.error(userErrorMessage(cause, "We couldn’t submit your Spot setup. Please try again."),
         { id: attempt.id, duration: 6000, dismissible: true, closeButton: true });
+      return cause instanceof SpotIdUnavailable;
     } finally {
       inFlightRef.current = false;
       if (mounted.current) setPhase(null);

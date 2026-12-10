@@ -1,3 +1,4 @@
+import { ChartHelp } from "@/components/ChartHelp";
 import { marketToken } from "@/lib/market-token";
 import { lazy, Suspense } from "react";
 import { ExecutedTradesPreview } from "@/components/ExecutedTradesPreview";
@@ -46,12 +47,12 @@ export function AnalyticsOverview({ stats }: { stats: PartnerAnalyticsStats }) {
       <MetricSummary title="Period activity" totals={stats.totals} metrics={periodMetrics} />
       <div className={analyticsColumns}>
         <section aria-labelledby="analytics-markets-heading" className={analyticsPanel}>
-          <h2 id="analytics-markets-heading" className="mb-3 text-sm font-medium">Top markets</h2>
+          <div className="mb-3 flex items-center"><h2 id="analytics-markets-heading" className="text-sm font-medium">Top markets</h2><ChartHelp title="Top markets" /></div>
           {stats.markets.length === 0 ? (
             <p className="py-12 text-center text-sm text-(--muted)" role="status">No completed trades in this period.</p>
           ) : (
             <ol className="list-none divide-y divide-(--edge)">
-              {stats.markets.slice(0, 10).map((market, index) => {
+              {stats.markets.slice(0, 5).map((market, index) => {
                 const share = marketNotionalShare(market.executedNotional, stats.totals.executedNotional);
                 return (
                   <li key={market.symbol} className="py-2.5">
@@ -77,7 +78,7 @@ export function AnalyticsOverview({ stats }: { stats: PartnerAnalyticsStats }) {
           )}
         </section>
         <div id="open-interest-chart" tabIndex={-1} className="grid min-w-0">
-          <AnalyticsTimeline title="Open interest history" initialType="Area" total={formatCurrency(stats.totals.grossOpenInterest, true)} points={points("grossOpenInterest")} hourly={stats.range === "24h"} unit="USD" />
+          <AnalyticsTimeline title="Open interest" initialType="Area" total={formatCurrency(stats.totals.grossOpenInterest, true)} points={points("grossOpenInterest")} hourly={stats.range === "24h"} unit="USD" />
         </div>
       </div>
       <div id="executed-trades-chart" tabIndex={-1} role="region" aria-label="Full executed trades chart">

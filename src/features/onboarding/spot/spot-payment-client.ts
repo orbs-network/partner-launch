@@ -1,64 +1,55 @@
-import { isAddress, isHash, type Address, type Hex } from "viem";
+import { isSpotFeeQuote, type SpotFeeQuote } from "./spot-fee-quote";
+import type { QueryClient } from "@tanstack/react-query";
+import { safeStorage } from "../state/storage";
+import { transferStorageKey } from "./spot-transfer-receipt";
+import { isAddress, isHash, type Address, type Hash } from "viem";
 import { withTimeout } from "@/lib/abort-signal";
-import { readLoginSession } from "@/features/login/login-session";
-import { isSpotAppIdCandidate } from "./app-id";
+import { isRecord } from "../terms-policy";
 
-export type SpotPayment = {
+export interface SpotPayment {
   state: "unpaid" | "pending" | "paid";
-  recipient?: Address;
   id?: string;
-  token?: string;
-  hash?: Hex;
-  tag?: Hex;
-  started?: boolean;
-  promptAvailable?: boolean;
+  hash?: Hash;
+  tag?: Hash | null;
+  quote?: SpotFeeQuote;
   assignedPartnerId?: string;
-  revertedHash?: Hex;
-  nextCursor?: string;
-};
-
-export class SpotPaymentError extends Error {
-  constructor(message: string, readonly code?: string, readonly status?: number, readonly transactionHash?: Hex) { super(message); }
+  revertedHash?: Hash;
 }
 
-/** Only an unavailable ID before reservation can start a different payment. */
-export class SpotIdUnavailable extends SpotPaymentError {}
+export interface StoredSpotFee {
+  requested: string; assigned: string | null; recipient: Address; amount: string; firstBlock: string;
+  tag: Hash | null; hash: Hash | null; requestId: string | null; verified: boolean; previousPrompt: boolean;
+}
+export interface WalletSpotPayments { quote: SpotFeeQuote; payments: StoredSpotFee[] }
 
-type PaymentAction = "status" | "reserve" | "prompt" | "check" | "locate" | "recover" | "release";
-type PaymentDetails = { id?: string; hash?: Hex; promptId?: string; cursor?: string; receiptToken?: string };
+export async function readWalletSpotPayments(address: Address): Promise<WalletSpotPayments> {
+  const response = await fetch("/api/spot-payment", { method: "POST", headers: { "Content-Type": "application/json" },
+    signal: withTimeout(undefined, 30_000), body: JSON.stringify({ action: "wallet-status", address }) });
+  if (!response.ok) throw new Error("Couldn’t check your existing Spot fee. Try again.");
+  const data = await response.json();
+  if (!isRecord(data) || !isSpotFeeQuote(data.quote) || !Array.isArray(data.payments) ||
+    !data.payments.every(row => isRecord(row) && typeof row.requested === "string" && (row.assigned === null || typeof row.assigned === "string") &&
+      typeof row.recipient === "string" && isAddress(row.recipient) && typeof row.amount === "string" && /^\d+$/.test(row.amount) &&
+      typeof row.firstBlock === "string" && /^\d+$/.test(row.firstBlock) && (row.tag === null || typeof row.tag === "string" && isHash(row.tag)) &&
+      (row.hash === null || typeof row.hash === "string" && isHash(row.hash)) && (row.requestId === null || typeof row.requestId === "string") &&
+      typeof row.verified === "boolean" && typeof row.previousPrompt === "boolean")) throw new Error("Couldn’t read your Spot fee details. Try again.");
+  return { quote: data.quote, payments: data.payments };
+}
 
-export async function requestSpotPayment(address: Address, partnerId: string, paymentId: string,
-  action: PaymentAction, details?: PaymentDetails, signal?: AbortSignal): Promise<SpotPayment> {
-  const body = { tagged: true, address, partnerId, paymentId, action, ...details };
-  const deadline = withTimeout(signal, 30_000);
-  const response = await fetch("/api/spot-payment", {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal: deadline,
-    body: JSON.stringify({ ...body, proof: readLoginSession(address, window.location.origin) ?? undefined }),
-  });
-  if (response.status === 408 || response.status === 504) throw new DOMException("Spot payment request timed out.", "TimeoutError");
-  const value = await response.json().catch(() => {
-    deadline.throwIfAborted();
-    return null;
-  });
-  if (response.status === 409 && value?.code === "spot_app_id_taken" && (action === "status" || action === "reserve"))
-    throw new SpotIdUnavailable("This Spot Dex ID is taken.", value.code, response.status);
-  if (!response.ok) throw new SpotPaymentError(value?.error || "Couldn’t load your payment. Try again.", value?.code, response.status, details?.hash);
-  if (!value || !["unpaid", "pending", "paid"].includes(value.state) ||
-    (value.state !== "paid" && !isAddress(value.recipient ?? "")) ||
-    (value.state !== "unpaid" && !/^[\da-f-]{36}$/i.test(value.id ?? "")) ||
-    (value.state === "paid" && (!isHash(value.hash ?? "") || !/^[\da-f]{64}$/i.test(value.token ?? ""))) ||
-    (value.assignedPartnerId !== undefined && (value.state !== "paid" || !isSpotAppIdCandidate(partnerId, value.assignedPartnerId))) ||
-    (value.tag != null && !isHash(value.tag)) || (value.hash != null && !isHash(value.hash))) {
-    throw new Error("Couldn’t read the payment details. Try again.");
+/** Reflect the confirmed submission in this wallet's existing lookup without refetching it. */
+export function rememberClaimedSpotFee(client: QueryClient, address: Address, partnerId: string,
+  fee: { id: string; tag?: Hash | null; hash: Hash; quote?: SpotFeeQuote }) {
+  const key = transferStorageKey(address, { tag: fee.tag ?? null, assignedPartnerId: partnerId });
+  if (safeStorage.getItem(key) === fee.hash) {
+    for (const suffix of ["", ":quote", ":block", ":reverted"]) safeStorage.removeItem(key + suffix);
   }
-  return value;
-}
-
-export function isSpotPaymentTimeout(error: unknown): boolean {
-  return error instanceof Error && error.name === "TimeoutError";
-}
-
-export function isTemporarySpotPaymentError(error: unknown): boolean {
-  return isSpotPaymentTimeout(error) || error instanceof TypeError ||
-    (error instanceof SpotPaymentError && (error.status === 429 || (error.status ?? 0) >= 500));
+  client.setQueryData<WalletSpotPayments>(["spot-wallet-payments", address.toLowerCase()], wallet => {
+    if (!wallet) return;
+    const previous = wallet.payments.find(p => p.hash === fee.hash || (!p.requestId && fee.tag && p.tag === fee.tag));
+    const quote = fee.quote ?? wallet.quote;
+    const claimed: StoredSpotFee = { requested: partnerId, recipient: quote.recipient, amount: quote.amount,
+      firstBlock: "0", ...previous, assigned: partnerId.toLowerCase(), tag: fee.tag ?? null, hash: fee.hash,
+      requestId: fee.id, verified: true, previousPrompt: false };
+    return { ...wallet, payments: [claimed, ...wallet.payments.filter(p => p !== previous)] };
+  });
 }

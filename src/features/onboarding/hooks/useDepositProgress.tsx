@@ -1,5 +1,7 @@
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import type { DepositProgress } from "../perps-deposit";
 
 const creatingDexId = "Preparing your Dex ID request…";
@@ -40,8 +42,16 @@ export function useDepositProgress(attemptId: () => string | undefined, loadingM
     const id = attemptId();
     if (!id) return;
     activeToast.current ??= `${id}-progress-${++toastSequence.current}`;
-    toast.loading(loadingMessage ?? messages[value.step], { ...pendingToastOptions, id: activeToast.current,
-      action: showsProgressDialog(value) ? { label: "View progress", onClick: reopen } : undefined });
+    toast.loading(loadingMessage ?? messages[value.step], {
+      ...pendingToastOptions,
+      id: activeToast.current,
+      action: showsProgressDialog(value) ? (
+        <Button type="button" variant="secondary" size="sm" onClick={reopen} data-focus-style="outline"
+          className="relative ms-auto gap-1 rounded-full text-[13px] font-semibold ring-1 ring-inset ring-(--link)/20 after:absolute after:inset-x-0 after:-inset-y-1.5">
+          View progress <ChevronRight className="size-3.5" aria-hidden="true" />
+        </Button>
+      ) : undefined,
+    });
   }
   function reopen() {
     if (!showsProgressDialog(current.current)) return;

@@ -1,3 +1,5 @@
+import { useWorkspaceSuggestion } from "./useWorkspaceSuggestion";
+import type { LaunchProduct } from "../onboarding/pending-product-launch";
 import { ChevronDown, Inbox } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +17,7 @@ let suppressPreview = false;
  * The single entry point to the My workspaces page: a header pill matching the wallet chip, shown once a wallet is
  * connected. The badge shows the total number of saved setups; phones show the icon with the badge.
  */
-export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled = false }: { active: boolean; onOpen: () => void; onCreate: () => void; disabled?: boolean }) {
+export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled = false }: { active: boolean; onOpen: () => void; onCreate: (product?: LaunchProduct) => void; disabled?: boolean }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [previewMotion, setPreviewMotion] = useState(false);
@@ -27,6 +29,14 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
   function closePreview() { cancelClose(); setPreviewOpen(false); }
   useEffect(() => () => cancelClose(), []);
   const { requests, error, address, loading, canCreateWorkspace } = useWalletRequests();
+  const suggestion = useWorkspaceSuggestion();
+  const showCreate = !!suggestion || (active && canCreateWorkspace());
+  function startSetup() {
+    suppressPreview = true;
+    closePreview();
+    setMobileOpen(false);
+    onCreate(suggestion?.product);
+  }
   const spot = requests.filter(request => request.kind === "spot");
   const pending = spot.filter(request => request.status === "pending").length;
   const reviewCounts = spot.length ? `, ${pending} Spot pending, ${spot.length - pending} Spot approved` : "";
@@ -57,7 +67,7 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
       </a>
     </Button>
     <div aria-hidden={!previewOpen} inert={!previewOpen} className={`absolute top-full right-0 z-50 hidden w-96 max-w-[calc(100vw-32px)] origin-top-right pt-2 md:block ${previewMotion ? "motion-safe:transition-[opacity,transform,visibility] motion-safe:duration-150 motion-safe:ease-[var(--ease-out)]" : ""} ${previewOpen ? "visible translate-y-0 scale-100 opacity-100" : "invisible pointer-events-none -translate-y-1 scale-[0.98] opacity-0"}`}>
-      <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={previewOpen} search={active ? search : undefined} onSelect={() => { suppressPreview = true; closePreview(); }} onCreate={active && canCreateWorkspace() ? () => { suppressPreview = true; closePreview(); onCreate(); } : undefined} />
+      <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={previewOpen} search={active ? search : undefined} onSelect={() => { suppressPreview = true; closePreview(); }} createLabel={suggestion?.label} onCreate={showCreate ? startSetup : undefined} />
     </div>
     </div>
     {active && requests.length > 0 ? <DropdownMenu.Root open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -65,7 +75,7 @@ export function HeaderPendingRequestsButton({ active, onOpen, onCreate, disabled
         <ChevronDown size={18} aria-hidden="true" />
       </Button></DropdownMenu.Trigger>
       <DropdownMenu.Portal><DropdownMenu.Content align="end" sideOffset={8} collisionPadding={12} className={`z-50 w-96 max-w-[calc(100vw-24px)] origin-(--radix-dropdown-menu-content-transform-origin) outline-none ${mobileMotion ? "motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:duration-150 motion-safe:ease-[var(--ease-out)]" : ""}`} aria-label="Choose workspace">
-        <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={mobileOpen} search={search} onSelect={() => setMobileOpen(false)} onCreate={canCreateWorkspace() ? () => { setMobileOpen(false); onCreate(); } : undefined} menu />
+        <WorkspacePreview requests={requests} error={error} loading={loading} disabled={disabled} visible={mobileOpen} search={search} onSelect={() => setMobileOpen(false)} createLabel={suggestion?.label} onCreate={showCreate ? startSetup : undefined} menu />
       </DropdownMenu.Content></DropdownMenu.Portal>
     </DropdownMenu.Root> : null}</>
   );

@@ -1,3 +1,4 @@
+import { mockMode, withMockMode } from "@/features/onboarding/mock/mode";
 import { useCallback, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { trackAppVisit } from "@/lib/telemetry/analytics";
@@ -14,25 +15,27 @@ export interface AppLayoutProps {
   hideDisconnectedWallet?: boolean;
   showWallet?: boolean;
   homeDisabled?: boolean;
+  homeHref?: string;
+  reportVisits?: boolean;
   onHome?: () => void;
 }
 
-export function AppLayout({ children, mainId = "main", headerActions, notice, hideDisconnectedWallet, showWallet = true, homeDisabled = false, onHome }: AppLayoutProps) {
+export function AppLayout({ children, mainId = "main", headerActions, notice, hideDisconnectedWallet, showWallet = true, homeDisabled = false, homeHref = withMockMode("/"), reportVisits = !mockMode, onHome }: AppLayoutProps) {
   const { mutate: reportVisit } = useMutation({ mutationFn: trackAppVisit, retry: false, networkMode: "always" });
   const onLayoutMount = useCallback((element: HTMLDivElement | null) => {
-    if (element) reportVisit();
-  }, [reportVisit]);
+    if (element && reportVisits) reportVisit();
+  }, [reportVisit, reportVisits]);
   return (
     <div ref={onLayoutMount} className="flex min-h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] bg-[radial-gradient(ellipse_850px_500px_at_50%_0,var(--friendly-halo),transparent_75%)]">
       <a className="fixed -top-[70px] left-5 z-[99] rounded-[14px] bg-primary px-[18px] py-[13px] text-primary-foreground focus:top-3" href={`#${mainId}`}>Skip to main content</a>
       <header data-has-login={!!headerActions} className="group/header sticky top-0 z-30 flex h-[calc(var(--app-header-height)+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-5 border-b border-(--edge) bg-(--bg) pt-[env(safe-area-inset-top)] px-9 min-[1500px]:px-12 max-[720px]:gap-2.5 max-[720px]:px-[19px] max-[370px]:gap-2 max-[370px]:px-[13px] max-[370px]:data-[has-login=true]:gap-[7px] max-[370px]:data-[has-login=true]:px-3">
-        <a href="/" onClick={event => {
+        <a href={homeHref} onClick={event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           if (homeDisabled) return;
           if (window.dispatchEvent(new CustomEvent("portal-home", { cancelable: true, detail: { onAccepted: onHome } }))) {
             onHome?.();
-            window.history.pushState({ portalHome: true, portalWelcome: true }, "", "/");
+            window.history.pushState({ portalHome: true, portalWelcome: true }, "", homeHref);
             window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
           }
         }} className="inline-flex min-h-11 shrink-0 items-center rounded-md text-(--text) transition-colors hover:text-(--link) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-ring)" aria-label="Orbs home">

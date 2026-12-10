@@ -4,10 +4,14 @@ import { createHmac } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { NewSetupRequest } from "./request-repository.js";
 
-export function submissionToken(id: string) {
+export function spotReceiptKey() {
   const key = process.env.SPOT_PAYMENT_RECEIPT_KEY;
   if (!key || !/^[a-f0-9]{64}$/i.test(key)) throw new Error("Payment receipt key is not configured.");
-  return createHmac("sha256", Buffer.from(key, "hex")).update("spot-fee:" + id).digest("hex");
+  return Buffer.from(key, "hex");
+}
+
+export function submissionToken(id: string) {
+  return createHmac("sha256", spotReceiptKey()).update("spot-fee:" + id).digest("hex");
 }
 
 export class PaymentRequired extends Error {}

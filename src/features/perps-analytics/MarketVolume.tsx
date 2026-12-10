@@ -10,8 +10,9 @@ const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric",
 const hour = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
 export function MarketVolume({ activity, hourly }: { activity: Activity; hourly: boolean }) {
+  const markets = [...activity.markets].sort((a, b) => b.volume - a.volume).slice(0, 5);
   const rows = new Map<number, Record<string, number>>();
-  activity.markets.forEach((market, index) => {
+  markets.forEach((market, index) => {
     for (const point of market.intervals ?? []) {
       const row = rows.get(point.timestamp) ?? { timestamp: point.timestamp };
       row["market" + index] = point.value;
@@ -23,7 +24,7 @@ export function MarketVolume({ activity, hourly }: { activity: Activity; hourly:
     {activity.trades ? "No market volume history available." : "No trades in this period."}
   </p>;
   return <>
-    <AnalyticsLegend items={activity.markets.map(({ symbol }, i) => ({ key: symbol, name: marketToken(symbol), color: colors[i] }))} />
+    <AnalyticsLegend items={markets.map(({ symbol }, i) => ({ key: symbol, name: marketToken(symbol), color: colors[i] }))} />
     <div className="relative min-h-44 min-w-0 flex-1">
       <ResponsiveContainer className="absolute inset-0" width="100%" height="100%" minWidth={0} initialDimension={{ width: 480, height: 176 }}>
         <BarChart data={data} accessibilityLayer barCategoryGap="10%" margin={{ top: 5, right: 6, left: 0, bottom: 0 }}>
@@ -32,7 +33,7 @@ export function MarketVolume({ activity, hourly }: { activity: Activity; hourly:
           <YAxis width={55} tickFormatter={n => compact.format(n)} axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} />
           <Tooltip labelFormatter={n => (hourly ? hour : day).format(Number(n)) + " UTC"} formatter={v => usd.format(Number(v))} cursor={{ fill: "var(--primary-soft)" }} contentStyle={{ background: "var(--surface)", border: "1px solid var(--edge)", fontSize: 13 }} />
           <BarStack radius={[6, 6, 0, 0]}>
-            {activity.markets.map((m,i) => <Bar key={m.symbol} name={marketToken(m.symbol)} dataKey={"market"+i} fill={colors[i]} isAnimationActive={false} />)}
+            {markets.map((m,i) => <Bar key={m.symbol} name={marketToken(m.symbol)} dataKey={"market"+i} fill={colors[i]} isAnimationActive={false} />)}
           </BarStack>
         </BarChart>
       </ResponsiveContainer>

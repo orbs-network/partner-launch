@@ -1,9 +1,10 @@
+import { withMockMode } from "../onboarding/mock/mode";
 import { toast } from "sonner";
 import { generateSpotAppId } from "../onboarding/spot/app-id";
 import { isReviewOnlyPerps, type PendingRequest } from "./request-record";
 
 export function openWorkspaces(id?: string, product?: "perps" | "spot") {
-  const href = id && product ? `/workspaces?${new URLSearchParams({ id, product })}` : "/workspaces";
+  const href = withMockMode(id && product ? `/workspaces?${new URLSearchParams({ id, product })}` : "/workspaces");
   if (window.location.pathname + window.location.search === href) return;
   const mode = window.history.state?.portalLaunch ? "replaceState" : "pushState";
   window.history[mode](window.location.pathname === "/workspaces" ? window.history.state : { portalFromSetup: true }, "", href);

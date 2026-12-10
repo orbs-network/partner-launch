@@ -58,7 +58,7 @@ export async function checkWorkspace(page, wallet, row, readyMade) {
     await expect(page.getByRole("heading", { name: /Order history isn’t available/ })).toBeVisible();
     available = true;
     await page.getByRole("button", { name: "Check availability" }).click();
-    const activity = page.getByRole("region", { name: "Placed orders value", exact: true });
+    const activity = page.getByRole("region", { name: "Trading volume", exact: true });
     await expect(activity).toContainText("125");
     await activity.getByRole("button", { name: /7D|Past 7 days/i }).click();
     await expect(page).toHaveURL(/range-order-value=7d/);

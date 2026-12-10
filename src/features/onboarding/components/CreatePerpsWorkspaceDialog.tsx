@@ -1,5 +1,4 @@
 import type { RefObject } from "react";
-import { formatBuilderFeePercent } from "../builder-fee";
 import type { SubmissionPhase } from "../hooks/useSetupSubmission";
 import { WalletProgressDialog } from "./WalletProgressDialog";
 
@@ -8,7 +7,7 @@ function describePhase(phase: SubmissionPhase) {
     case "switching":
       return { heading: "Switch to Arbitrum One", description: `Register your Dex ID on Arbitrum One. Your deposit is on ${phase.depositNetwork}.`, status: "Switching network…" };
     case "signing":
-      return { heading: "Sign Dex ID registration", description: `Confirm Dex ID ${phase.code} and a trading fee of ${formatBuilderFeePercent(phase.fee)}% in your wallet. Signing on Arbitrum One doesn’t move funds.`, status: "Signing…" };
+      return { heading: "Sign Dex ID registration", status: "Signing…" };
     case "sending":
       return { heading: "Submitting your request", description: "Sending your request to the Orbs team for approval within 48 hours.", status: "Submitting…" };
     case "connecting":

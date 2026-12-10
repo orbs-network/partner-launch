@@ -1,3 +1,5 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
+import { signMockAction } from "../mock/sign-action";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig } from "wagmi";
@@ -22,7 +24,8 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
   const selectedChain = useOnboardingStore(state => state.chainIds[0]);
   const wallet = useAccount();
   const transaction = useMutation({ mutationKey: ["perps-deposit", selectedChain, wallet.address?.toLowerCase()], mutationFn: depositToTradingAccount, retry: false, networkMode: "always", gcTime: 0 });
-  const busy = transaction.isPending;
+  const [mockSigning, setMockSigning] = useState(false);
+  const busy = transaction.isPending || mockSigning;
   const [phase, setPhase] = useState("");
   const inFlight = useRef(false);
   const attemptId = useRef<string | undefined>(undefined);
@@ -51,6 +54,15 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
     inFlight.current = true; setPhase("Checking deposit…");
     progress.start({ step: "checking", approvalRequired: false });
     try {
+      if (mockMode) {
+        setMockSigning(true);
+        progress.setProgress({ step: "deposit-sign", approvalRequired: false });
+        await signMockAction(config, address, "perps", "Deposit", draft.partnerName, chainId);
+        assertCurrent();
+        client.setQueryData(perpsDepositStatusOptions(chainId, address).queryKey, { hasDeposited: true });
+        progress.setProgress(null);
+        return;
+      }
       const receipt = await transaction.mutateAsync({ config, chainId, payer: address, savedHash, assertCurrent,
         getPreflight: async () => {
           const [referral, preflight] = await Promise.all([
@@ -68,7 +80,8 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
     } catch (error) {
       if (mounted.current) { progress.setProgress(null); toast.error(fundingError(error), { id, duration: 6000, dismissible: true, closeButton: true, action: undefined }); }
     } finally {
-      void client.invalidateQueries({ queryKey: perpsDepositStatusOptions(chainId, address).queryKey.slice(0, 3) }, { cancelRefetch: false });
+      if (mockMode && mounted.current) setMockSigning(false);
+      if (!mockMode) void client.invalidateQueries({ queryKey: perpsDepositStatusOptions(chainId, address).queryKey.slice(0, 3) }, { cancelRefetch: false });
       inFlight.current = false;
       if (mounted.current) setPhase("");
     }

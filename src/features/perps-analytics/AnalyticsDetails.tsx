@@ -84,7 +84,7 @@ export function AnalyticsDetails({ source, interestSource, affiliate, lane }: { 
                 : <p className="text-sm text-(--muted)">Open interest unavailable</p>}
             </ChartPreview>
           </div>
-          {card("revenue", "Fees", (d, r, type) => <TradingFeeRevenue data={d}
+          {card("revenue", "Platform fees", (d, r, type) => <TradingFeeRevenue data={d}
             hourly={analyticsWindow(r, d.updatedAt).days === 1} type={type} />)}
         </div>
       </div>
@@ -97,9 +97,9 @@ export function AnalyticsDetails({ source, interestSource, affiliate, lane }: { 
       <div className={analyticsColumns}>
         {card("markets", "Top markets by volume", (d,r) => <MarketVolume activity={d.activity} hourly={analyticsWindow(r, d.updatedAt).days === 1} />)}
         <div id="open-interest-chart" tabIndex={-1} className="grid min-w-0">
-          <AnalyticsRangeCard source={interestSource} periodKey="history" title="Open interest history" chart="Area">{(d, r, type) => {
+          <AnalyticsRangeCard source={interestSource} periodKey="history" title="Open interest" chart="Area">{(d, r, type) => {
             const headline = interestHeadline(d, r);
-            return <TimelineBody title="Open interest history" type={type} total={<span title={headline.detail || undefined}>{value(headline.amount, true)}</span>} points={d.interestHistory}
+            return <TimelineBody title="Open interest" type={type} total={<span title={headline.detail || undefined}>{value(headline.amount, true)}</span>} points={d.interestHistory}
               hourly={analyticsWindow(r, d.updatedAt).days === 1} unit="USD"
               emptyMessage={d.interestHistory.some(p => p.value !== null) ? undefined : "Open interest snapshots are unavailable for this period."} />;
           }}</AnalyticsRangeCard>

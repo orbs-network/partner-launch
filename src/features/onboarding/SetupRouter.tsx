@@ -23,6 +23,8 @@ export function SetupRouter(props: {
 }) {
   const [spot, setSpot] = useState(spotSelected);
   const { address, status } = useAccount();
+  const [restored, setRestored] = useState(status === "connected" || status === "disconnected");
+  if (!restored && (status === "connected" || status === "disconnected")) setRestored(true);
   const [formVersion, setFormVersion] = useState(0);
   useLayoutEffect(() => {
     if (status !== "connected" && status !== "disconnected") return;
@@ -50,6 +52,7 @@ export function SetupRouter(props: {
     useOnboardingStore.getState().setStep(WELCOME_STEP);
     selectSpot(false, "replace");
   }
+  if (!restored) return <OnboardingLayout headerActions={props.renderHeaderActions?.(true)} notice={props.notice} hideDisconnectedWallet><PageSkeleton label="Restoring your setup" /></OnboardingLayout>;
   if (spot && !SPOT_ONBOARDING_ENABLED) return (
     <OnboardingLayout headerActions={props.renderHeaderActions?.(props.externalBusy ?? false)} notice={props.notice} hideDisconnectedWallet>
       <HomePage onPerps={props.onStartPerps} />

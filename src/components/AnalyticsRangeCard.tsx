@@ -1,3 +1,4 @@
+import { ChartHelp } from "./ChartHelp";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -76,7 +77,7 @@ export function AnalyticsRangeCard<T>({ source, periodKey, title, chart, selecta
   </>;
   return <section aria-labelledby={id} aria-description={note || undefined} className={analyticsPanel + " flex flex-col"}>
     <header className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 md:flex md:flex-wrap md:gap-y-2">
-      <h3 id={id} title={note || undefined} className="min-w-0 text-sm font-medium leading-snug text-(--secondary-text) md:mr-auto">{heading}</h3>
+      <div className="flex min-w-0 items-center md:mr-auto"><h3 id={id} className="text-sm font-medium leading-snug text-(--secondary-text)">{heading}</h3><ChartHelp title={heading} note={note || undefined} /></div>
       <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5">
         {controls}
       </div>

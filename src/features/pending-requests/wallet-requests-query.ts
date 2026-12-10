@@ -1,3 +1,4 @@
+import { mockMode } from "@/features/onboarding/mock/mode";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { withTimeout } from "../../lib/abort-signal.js";
 import type { Address } from "viem";
@@ -20,6 +21,7 @@ export function walletRequestsOptions(address: Address) {
     refetchOnWindowFocus: false,
     queryKey: ["wallet-requests", address.toLowerCase()] as const,
     queryFn: async () => {
+      if (mockMode) return { requests: [], perpsIds: [] };
       // Not tied to unmount (the result is shared), but bounded so a stalled database cannot leave a permanent skeleton.
       const response = await fetch(`/api/wallet-requests?${new URLSearchParams({ wallet: address })}`, { signal: withTimeout(undefined, 20_000), cache: "no-store" });
       const body: unknown = await response.json().catch(() => null);
