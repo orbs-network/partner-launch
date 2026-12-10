@@ -58,7 +58,8 @@ export async function readSpotTransfer(rpc: PublicClient, owner: Address, target
       const matches = parseEventLogs({ abi: erc20Abi, eventName: "Transfer", logs: receipt.logs }).some(log =>
         !log.removed && log.address.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() &&
         log.args.from.toLowerCase() === owner.toLowerCase() && log.args.to.toLowerCase() === recipient.toLowerCase() && log.args.value === amount);
-      if (!matches || receipt.status !== "success")
+      if (!matches || receipt.status !== "success" ||
+        (receipt.to?.toLowerCase() === FUNDING_TOKEN_ADDRESS.toLowerCase() && !await matchesTag(hash)))
         throw new Error("This transaction does not match the deployment fee for this workspace. Check your wallet activity.");
       safeStorage.setItem(key, hash);
       return { ...base, state: "paid", hash };

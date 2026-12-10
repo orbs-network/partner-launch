@@ -30,13 +30,14 @@ export function cancelPartnershipHandler(request: IncomingMessage, response: Ser
         transaction = await db.connect();
         await transaction.query("BEGIN");
         const deleted = await transaction.query(
-          `SELECT partner_id, affiliate_id, details FROM workspaces WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
+          `SELECT status, partner_id, affiliate_id, details FROM workspaces WHERE id = $1 AND product = $2 AND lower(owner_wallet) = $3
            AND ($4::boolean OR (access_token_hash = $5 AND COALESCE(details->>'unsignedSubmission', 'false') <> 'true'))
-           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved') AND details->>'appName' = $6 FOR UPDATE`,
+           AND delivered_at IS NOT NULL AND status IN ('pending', 'approved', 'cancelled') AND details->>'appName' = $6 FOR UPDATE`,
           [body.requestId, body.product, owner, ownerSession, token ? createHash("sha256").update(token).digest("hex") : null, body.confirmationName]);
         removedId = body.requestId;
         const row = deleted.rows[0];
         if (!row) throw new NotificationRequestError(403, "Refresh My workspaces and check that you’re using the owner wallet.");
+        if (row.status === "cancelled") return "already_cancelled";
         await transaction.query("UPDATE workspaces SET status='cancelled', approved_at=NULL, approved_by=NULL WHERE id=$1", [removedId]);
         notification.text = [`${body.product === "spot" ? "Spot" : "Perps"} partnership cancellation`,
           `DEX name: ${row.details.appName}`, `${body.product === "spot" ? "Partner" : "Affiliate"} ID: ${body.product === "spot" ? row.partner_id ?? body.requestId : row.affiliate_id ?? body.requestId}`,

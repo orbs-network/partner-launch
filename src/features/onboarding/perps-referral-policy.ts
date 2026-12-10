@@ -3,7 +3,7 @@ import { hasNonSubpartnerReferral } from "./affiliate-id.js";
 
 function referralDebugEnabled(search: string): boolean {
   const values = new URLSearchParams(search).getAll("debug");
-  return values.length === 1 && values[0] === "true";
+  return process.env.NODE_ENV === "development" && values.length === 1 && values[0] === "true";
 }
 
 export function blocksPerpsWorkspace(code: string | null | undefined, search: string): boolean {

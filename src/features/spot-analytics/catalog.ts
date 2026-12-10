@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 export const SPOT_ORDER_SINK = "https://order-sink-v2.orbs.network";
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -10,7 +11,7 @@ const canonical = (value: string) => {
 };
 
 async function fetchStatus(signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(`${SPOT_ORDER_SINK}/status`, { signal: withTimeout(signal), cache: "no-store", headers: { Accept: "application/json" } });
+  const response = await portalFetch(`${SPOT_ORDER_SINK}/status`, { signal: withTimeout(signal), cache: "no-store", headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Spot partner catalog is unavailable.");
   return response.json();
 }

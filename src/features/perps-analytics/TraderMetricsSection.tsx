@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { AnalyticsRangeCard } from "@/components/AnalyticsRangeCard";
 import { AnalyticsSection, analyticsColumns } from "@/components/AnalyticsPanels";
 import { withTimeout } from "@/lib/abort-signal";
@@ -14,7 +15,7 @@ export function TraderMetricsSection({ partnerId, chainId, affiliateId, querySco
     read: async (range, signal) => {
       const params = new URLSearchParams({ partnerId, chainId: String(chainId), range });
       if (affiliateId) params.set("affiliateId", affiliateId);
-      const response = await fetch(`/api/perps-trader-metrics?${params}`, { signal: withTimeout(signal, 20_000) });
+      const response = await portalFetch(`/api/perps-trader-metrics?${params}`, { signal: withTimeout(signal, 20_000) });
       if (!response.ok) throw new Error("Trader metrics are temporarily unavailable.");
       return response.json();
     },

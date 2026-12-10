@@ -42,7 +42,7 @@ export function createSetupExport(
     setupSubmission: draft.setupSubmission,
     setupRequestReceipt: draft.setupRequestReceipt,
     ...(depositStepConfirmations ? { depositStepConfirmations } : {}),
-    submissionStatus: hasSetupRequestReceipt(draft) && draft.setupRequestReceipt?.notification === "telegram" ? "sent-to-telegram" as const : localRequest ? "local-mock" as const : hasSetupRequestReceipt(draft) ? "sent-to-mock-api" as const : "saved-locally" as const,
+    submissionStatus: hasSetupRequestReceipt(draft) && draft.setupRequestReceipt?.notification === "telegram" ? "sent-to-telegram" as const : verified?.transport === "server" ? "saved-on-server" as const : localRequest ? "local-mock" as const : hasSetupRequestReceipt(draft) ? "sent-to-mock-api" as const : "saved-locally" as const,
     paymentStatus: verified ? "verified" as const : "not-collected" as const,
     tradingDeposit: verified ? { token: "USDC", chainId: draft.chainIds[0], mode: "verified-deposit" as const,
       transactionHash: verified.verifiedDepositHash, ...(receipt ? { amount: receipt.amountUsdc } : {}) } : { amount: "100", ...(draft.setupRequestReceipt?.reviewOnly ? { token: "USDC" } : unsignedRequest ? {} : { token: draft.setupSubmission?.collateral?.symbol ?? "USDC" }), chainId: draft.chainIds.length === 1 ? draft.chainIds[0] : null, mode: unsignedRequest || !draft.setupSubmission ? "not-collected" as const : "mock-signature" as const },

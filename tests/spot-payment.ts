@@ -17,6 +17,9 @@ const recipient = "0x4E9e2E49ae70B16b6b4EaDc80a25090cE104a1E1" as Address;
 const other = "0x1111111111111111111111111111111111111111" as Address;
 delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
 assert.equal(feeRecipient(), recipient);
+process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT = " ";
+assert.throws(feeRecipient, /not configured/);
+delete process.env.SPOT_DEPLOYMENT_FEE_RECIPIENT;
 const expected = { owner_wallet: owner.toLowerCase(), recipient: recipient.toLowerCase(), first_block: "100", amount_raw: "100000" };
 function receipt(from: Address, to: Address, amount: bigint, token = FUNDING_TOKEN_ADDRESS, block = 101n, status = "success") {
   return { status, blockNumber: block, logs: [{ address: token, topics: encodeEventTopics({ abi: erc20Abi, eventName: "Transfer", args: { from, to } }),
@@ -95,13 +98,13 @@ let deliveredAt: Date | null = null;
 const confirmedTransaction = { query: async (sql: string) => {
   confirmedCommands.push(sql);
   if (sql.startsWith("UPDATE workspaces SET notification_state = 'sending'")) return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
-  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ delivered_at: deliveredAt }] };
+  if (sql.startsWith("INSERT INTO workspaces")) return { rowCount: 1, rows: [{ created_at: new Date(), delivered_at: deliveredAt }] };
   if (sql.startsWith("UPDATE spot_deposits") || sql.startsWith("SELECT owner_wallet, tx_hash FROM spot_deposits"))
     return { rowCount: 1, rows: [{ id, owner_wallet: owner.toLowerCase(), tx_hash: payment.hash }] };
   if (sql.startsWith("UPDATE workspaces SET delivered_at")) return { rowCount: 1, rows: [{ delivered_at: new Date("2026-12-03T00:00:00Z") }] };
   return { rowCount: 0, rows: [] };
 }, release: () => {} };
-const confirmedDatabase = { connect: async () => confirmedTransaction } as unknown as import("pg").Pool;
+const confirmedDatabase = { connect: async () => confirmedTransaction, query: confirmedTransaction.query } as unknown as import("pg").Pool;
 status = 0; responseBody = ""; deliveries = 0;
 globalThis.fetch = async (_url, init) => {
   deliveries++;
@@ -165,7 +168,9 @@ console.log("Creation and acknowledged retries require the payer’s current sig
 confirmedCommands.length = 0; status = 0; deliveries = 0;
 globalThis.fetch = async () => { deliveries++; return new Response(JSON.stringify({ ok: false }), { status: 500 }); };
 try { await spotSubmitHandler(request, response, confirmedDatabase, verify); } finally { globalThis.fetch = oldFetch; }
-assert.equal(status, 502);
+assert.equal(status, 200);
+assert.equal(JSON.parse(responseBody).created, true);
+assert.equal(JSON.parse(responseBody).delivered, false);
 assert.equal(deliveries, 1);
 assert.ok(!confirmedCommands.some(sql => sql.startsWith("UPDATE workspaces SET delivered_at")));
 assert.ok(confirmedCommands.includes("COMMIT"));

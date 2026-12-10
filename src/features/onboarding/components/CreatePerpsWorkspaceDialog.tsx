@@ -9,7 +9,7 @@ function describePhase(phase: SubmissionPhase) {
     case "signing":
       return { heading: "Sign Dex ID registration", status: "Signing…" };
     case "sending":
-      return { heading: "Submitting your request", description: "Sending your request to the Orbs team for approval within 48 hours.", status: "Submitting…" };
+      return { heading: "Submitting your request", description: "Sending your request to the Orbs team for review.", status: "Submitting…" };
     case "connecting":
       return { heading: "Connect your wallet", description: "Connect the wallet that funded this workspace.", status: "Connecting…" };
     case "checking":

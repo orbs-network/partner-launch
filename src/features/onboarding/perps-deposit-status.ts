@@ -1,3 +1,5 @@
+import { trackDepositStatus } from "../../lib/telemetry/deposit-status.js";
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { readPerpsLookup } from "./perps-lookup.js";
 import { isHash, type Address, type Hash } from "viem";
 import { withTimeout } from "../../lib/abort-signal.js";
@@ -33,6 +35,15 @@ interface DepositStatus {
 }
 
 export async function readDepositStatus(chainId: number, payer: Address, savedHash?: Hash, signal?: AbortSignal): Promise<DepositStatus> {
+  const status = await lookupDepositStatus(chainId, payer, savedHash, signal);
+  trackDepositStatus({ product: "perps", chainId, walletAddress: payer,
+    paymentState: status.hasDeposited ? "confirmed" : status.invalidHash ? "invalid" : status.pendingHash ? "pending" : "unpaid",
+    transactionHash: status.verifiedHash ?? status.invalidHash ?? status.pendingHash,
+  });
+  return status;
+}
+
+async function lookupDepositStatus(chainId: number, payer: Address, savedHash?: Hash, signal?: AbortSignal): Promise<DepositStatus> {
   const params = new URLSearchParams({ chainId: String(chainId), address: payer });
   const url = `/api/perps-deposits?${params}`;
   const value = await readPerpsLookup(savedHash ? `${url}&hash=${savedHash}` : url, "Couldn’t check your deposit. Try again.", signal);
@@ -51,7 +62,7 @@ export async function readDepositStatus(chainId: number, payer: Address, savedHa
   if (broadcast === awaitingHash) throw new DepositHashMissingError("Check your wallet for the earlier deposit and recover its transaction hash before paying again.");
   const hash = savedHash ?? (broadcast && isHash(broadcast) ? broadcast : undefined);
   if (!hash) return { hasDeposited: false };
-  const receipt = await fetch(`${url}&hash=${hash}`, { method: "POST", signal: withTimeout(signal) });
+  const receipt = await portalFetch(`${url}&hash=${hash}`, { method: "POST", signal: withTimeout(signal) });
   const result = await receipt.json().catch(() => null);
   if (receipt.status === 202 && result?.pending === true) return { hasDeposited: false, pendingHash: hash };
   if (receipt.status === 422) {

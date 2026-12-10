@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
+import { isAddress, zeroAddress } from 'viem';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const sourcePaths = [
@@ -27,6 +28,10 @@ async function readPortalEnv(root) {
   if (unknown.length) throw new Error(`Undeclared settings in .env.local: ${unknown.join(', ')}. Declare portal settings in .env.example before publishing them.`);
   if (!URL.canParse(local.RPC_URL) || !['http:', 'https:'].includes(new URL(local.RPC_URL).protocol))
     throw new Error('Set RPC_URL to an HTTP(S) gateway URL in .env.local before building.');
+  const recipient = local.SPOT_DEPLOYMENT_FEE_RECIPIENT?.trim();
+  if (recipient !== undefined && (!isAddress(recipient) || recipient.toLowerCase() === zeroAddress ||
+    recipient.toLowerCase() === '0xaf88d065e77c8cc2239327c5edb3a432268e5831'))
+    throw new Error('Set SPOT_DEPLOYMENT_FEE_RECIPIENT to a valid recipient or omit it to use the documented default.');
   if (!/^[a-f\d]{64}$/i.test(local.SPOT_PAYMENT_RECEIPT_KEY ?? ''))
     throw new Error('Set a stable 64-character hexadecimal SPOT_PAYMENT_RECEIPT_KEY in .env.local before building.');
 

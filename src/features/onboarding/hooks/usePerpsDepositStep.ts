@@ -17,6 +17,7 @@ import { useStepBusy } from "./useStepBusy";
 import { getStepError } from "../validation";
 import { FUNDING_STEP, TERMS_STEP } from "../onboarding-steps";
 import { fundingError } from "../funding";
+import { perpsStoryDetails } from "../story-details";
 import { showDepositReceipt } from "../deposit-receipt-toast";
 
 export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
@@ -63,7 +64,7 @@ export function usePerpsDepositStep(onBusyChange: (busy: boolean) => void) {
         progress.setProgress(null);
         return;
       }
-      const receipt = await transaction.mutateAsync({ config, chainId, payer: address, savedHash, assertCurrent,
+      const receipt = await transaction.mutateAsync({ config, chainId, payer: address, savedHash, assertCurrent, setupDetails: perpsStoryDetails(draft),
         getPreflight: async () => {
           const [referral, preflight] = await Promise.all([
             client.fetchQuery(existingAffiliateOptions(address)),

@@ -41,7 +41,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
   const toastId = useId();
   const loadingToast = useRef(false);
   const inFlight = useRef(false);
-  const delivered = useRef<{ scope: string; depositHash: Hash; submittedAt: string; code: string; registered: boolean; requestId: string } | null>(null);
+  const delivered = useRef<{ scope: string; notified: boolean; depositHash: Hash; submittedAt: string; code: string; registered: boolean; requestId: string } | null>(null);
   const attemptHash = useRef("");
   useEffect(() => () => onSubmittingChange(false), [onSubmittingChange]);
   useEffect(() => () => {
@@ -54,6 +54,7 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
     toast.error(cancelled ? "Wallet request cancelled. You can sign again when you’re ready." : fundingError(cause), { id: toastId, duration: 6000, dismissible: true, closeButton: true });
   }, [mounted, toastId]);
   const mutation = useMutation({
+    mutationKey: ["create-perps-workspace"],
     retry: false, networkMode: "always",
     mutationFn: async (intent: FundingIntent) => {
       const draft = useOnboardingStore.getState();
@@ -86,20 +87,20 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       }
       const attemptScope = (hash: string) => JSON.stringify([hash, address.toLowerCase(), draft.contact, draft.integrationMode, draft.appUrl]);
       const scope = attemptScope(expectedHash);
-      function saveReceipt(requestId: string, submittedAt: string, code: string, registered: boolean, depositHash: Hash) {
+      function saveReceipt(requestId: string, submittedAt: string, code: string, registered: boolean, depositHash: Hash, notified: boolean) {
         const current = useOnboardingStore.getState();
         current.setPartnerName(code, registered ? "wallet" : "generated", "lookup");
         const finalDraft = useOnboardingStore.getState();
         if (finalDraft.partnerName !== code) throw new Error("Could not save your Dex ID. Open My workspaces to view it.");
         finalDraft.setSetupRequestReceipt({
           requestId, partnerId: code, status: "created", mock: false,
-          transport: "telegram", setupHash: setupHash(finalDraft), receivedAt: submittedAt,
-          notification: "telegram", verification: "signed-registration", verifiedDepositHash: depositHash, ownerWallet: address, affiliateId: code,
+          transport: notified ? "telegram" : "server", setupHash: setupHash(finalDraft), receivedAt: submittedAt,
+          ...(notified ? { notification: "telegram" as const } : {}), verification: "signed-registration", verifiedDepositHash: depositHash, ownerWallet: address, affiliateId: code,
           ...(!registered ? { subpartnerRegistration: true as const } : {}),
         });
       }
       if (delivered.current?.scope === scope) {
-        saveReceipt(delivered.current.requestId, delivered.current.submittedAt, delivered.current.code, delivered.current.registered, delivered.current.depositHash);
+        saveReceipt(delivered.current.requestId, delivered.current.submittedAt, delivered.current.code, delivered.current.registered, delivered.current.depositHash, delivered.current.notified);
         return;
       }
       const request = perpsRequestAttempt(scope);
@@ -138,16 +139,16 @@ export function useSetupSubmission({ confirmedHash, onSubmittingChange, onComple
       assertCurrent();
       setPhase({ stage: "sending" });
       const delivery = await trackSetupSubmission(
-        { product: "perps", ...perpsStoryDetails(draft), walletAddress: address },
+        { product: "perps", ...perpsStoryDetails(submittedDraft), walletAddress: address, transactionHash: depositTxHash },
         () => submitPerps(submittedDraft, address, depositTxHash, assertCurrent, request, registration?.body).catch(error => {
           if (error instanceof AffiliateIdError) clearPerpsRequestAttempt();
           throw error;
-        }));
+        }), result => result.delivered);
       const registered = deliveredCode ? !subpartnerIdPattern.test(deliveredCode) : !!ownedCode;
-      delivered.current = { scope, depositHash: depositTxHash, submittedAt: delivery.submittedAt, code, registered, requestId: request.requestId };
+      delivered.current = { scope, notified: delivery.delivered, depositHash: depositTxHash, submittedAt: delivery.submittedAt, code, registered, requestId: request.requestId };
       void refreshAfterWorkspaceCreation(queryClient, address);
       assertCurrent();
-      saveReceipt(request.requestId, delivery.submittedAt, code, registered, depositTxHash);
+      saveReceipt(request.requestId, delivery.submittedAt, code, registered, depositTxHash, delivery.delivered);
       delivered.current.scope = attemptScope(setupHash(useOnboardingStore.getState()));
     },
     onSuccess: async () => {

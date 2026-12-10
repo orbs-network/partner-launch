@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { withTimeout } from "@/lib/abort-signal";
 import { activationOptions } from "../onboarding/activation-query";
@@ -7,7 +8,7 @@ import type { PerpsRequest } from "./request-record";
 export type WebsiteApproval = "checking" | "approved" | "pending" | "unavailable";
 
 async function checkOrigin(origin: string, signal: AbortSignal): Promise<boolean> {
-  const response = await fetch(`/api/website-status?${new URLSearchParams({ origin })}`, { signal: withTimeout(signal), cache: "no-store" });
+  const response = await portalFetch(`/api/website-status?${new URLSearchParams({ origin })}`, { signal: withTimeout(signal), cache: "no-store" });
   if (!response.ok) throw new Error("Website approval could not be checked.");
   const data = await response.json();
   if (typeof data?.allowed !== "boolean") throw new Error("Invalid website status.");

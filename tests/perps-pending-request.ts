@@ -24,7 +24,7 @@ let savedDetails: Record<string, unknown> | undefined;
 const commands: string[] = [];
 let durableJob = false, job = false;
 
-const database = { connect: async () => ({
+const transaction = {
   query: async (sql: string, args: unknown[] = []) => {
     commands.push(sql);
     if (sql === "BEGIN") job = durableJob;
@@ -32,7 +32,7 @@ const database = { connect: async () => ({
       if (job) return { rowCount: 0, rows: [] };
       job = true; return { rowCount: 1, rows: [{ notification_attempts: 1 }] };
     }
-    if (sql.startsWith("SELECT pg_advisory") || sql.startsWith("SELECT 1, notification_state")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("SELECT pg_advisory") || sql.startsWith("SELECT 1 FROM workspaces")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("SELECT transaction_hash AS hash")) return { rows: [{ hash, amount: "100000", decimals: 6, recipient: wallet, block: "1", gas: "100" }] };
     if (sql.startsWith("UPDATE workspaces SET verified_funding")) {
       assert.equal(JSON.parse(String(args[1])).message.code, body.affiliateId);
@@ -45,7 +45,7 @@ const database = { connect: async () => ({
       const details = JSON.parse(String(args[3]));
       if (delivered && JSON.stringify(details) !== JSON.stringify(savedDetails)) return { rowCount: 0, rows: [] };
       savedDetails = details;
-      return { rowCount: 1, rows: [{ delivered_at: delivered ? deliveredAt : null }] };
+      return { rowCount: 1, rows: [{ created_at: deliveredAt, delivered_at: delivered ? deliveredAt : null, notification_state: durableJob ? "sending" : null }] };
     }
     if (sql.startsWith("UPDATE workspaces SET delivered_at")) {
       assert.equal(args[2], 1);
@@ -57,11 +57,12 @@ const database = { connect: async () => ({
     assert.ok(["BEGIN", "COMMIT", "ROLLBACK"].includes(sql), "Unexpected database operation");
     return { rowCount: 0, rows: [] };
   }, release() {},
-}) } as unknown as Pool;
+};
+const database = { connect: async () => transaction, query: transaction.query } as unknown as Pool;
 
 let nextIP = 0;
-async function submit(override = {}) {
-  const request = { method: "POST", url: "/api/perps-submit", socket: { remoteAddress: `127.0.0.${++nextIP}` },
+async function submit(override = {}, url = "/api/perps-submit") {
+  const request = { method: "POST", url, socket: { remoteAddress: `127.0.0.${++nextIP}` },
     headers: { host: "localhost", origin: "http://localhost", "content-type": "application/json" },
     body: { ...body, ...override } } as unknown as IncomingMessage;
   let status = 0, payload = "";
@@ -110,20 +111,20 @@ try {
     assert.equal((await submit(invalid)).status, 400);
   }
   assert.equal(notifications, 0);
-  assert.equal((await submit()).status, 502);
+  assert.deepEqual((await submit()).payload, { created: true, delivered: false, submittedAt: deliveredAt.toISOString() });
   assert.ok(commands.includes("ROLLBACK"));
   assert.equal(delivered, false);
-  assert.equal((await submit()).status, 409);
+  assert.deepEqual((await submit()).payload, { created: true, delivered: false, submittedAt: deliveredAt.toISOString() });
   durableJob = false; // Operator checked the chat and released the retry.
   acceptNotification = true;
   failDeliveryWrite = true;
-  assert.equal((await submit()).status, 502);
+  assert.deepEqual((await submit()).payload, { created: true, delivered: false, submittedAt: deliveredAt.toISOString() });
   assert.ok(commands.at(-1)?.startsWith("UPDATE workspaces SET delivered_at"));
   assert.equal(delivered, false);
   failDeliveryWrite = false;
-  assert.equal((await submit()).status, 409);
+  assert.deepEqual((await submit()).payload, { created: true, delivered: false, submittedAt: deliveredAt.toISOString() });
   delivered = true; // Operator confirms the already received message.
-  const ack = { delivered: true, submittedAt: deliveredAt.toISOString() };
+  const ack = { created: true, delivered: true, submittedAt: deliveredAt.toISOString() };
   assert.deepEqual((await submit()).payload, ack);
   assert.deepEqual((await submit()).payload, ack);
   assert.equal(notifications, 2);
@@ -138,7 +139,7 @@ try {
   const existing = await signSubpartnerRegistration(lane, wallet, 25, data => signer.signTypedData(data), "MYDEX");
   body.affiliateId = existing.code;
   body.registration = existing.body;
-  const conflict = await submit();
+  const conflict = await submit({}, "/api/perps-submit?debug=true");
   assert.equal(conflict.status, 409);
   assert.match(conflict.payload.error, /Connect a different wallet/);
   assert.equal(notifications, 2);

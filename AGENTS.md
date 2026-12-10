@@ -16,6 +16,10 @@ This project lives at `/Users/denis/Documents/projects/partner-portal` and suppo
 - Use mostly Tailwind utilities for component appearance, layout, responsive behavior, and states. Reuse shared control variants; reserve custom CSS for theme tokens, global defaults in the base layer, and motion that needs global handling.
 - Preserve public module exports when moving implementation details so callers do not need unrelated edits.
 
+## Current launch policy (2026-12-10)
+
+For both Spot and Perps, a verified workspace, its payment claim and its notification reservation commit together. Workspace submitted means the server saved that workspace. List it even while notification delivery is queued or uncertain. Operators reconcile uncertain delivery before retrying. Approval and live trading remain separate. Production always enforces Perps referral eligibility. Only local development on loopback can reuse an owned referral with `debug=true`. These rules supersede earlier submission and debug instructions below.
+
 ## Preserve the onboarding contracts
 
 - Wording (2026-12-09, at the user’s request): partner-facing screens, toasts and errors call the workspace identifier **Dex ID** (that casing, for Spot and Perps) and both completion headings read **Workspace submitted**. This supersedes the older Partner ID/DEX ID/Setup submitted wording below. Signed message bytes, Telegram messages, the admin console and AI integration prompts keep their existing labels. Show errors through `userErrorMessage` (`src/lib/error-message.ts`): wallet, network and RPC failures become plain actionable copy, the app’s own sentences pass through, and technical text falls back to a caller-supplied message.

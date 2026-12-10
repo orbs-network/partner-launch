@@ -44,7 +44,7 @@ test("a wallet with an existing non-SP referral cannot start another Perps regis
   const { join } = await import("node:path");
   await writeFile(join(process.env.QA_REGISTRY_DIR, wallet.address.toLowerCase() + ".json"),
     JSON.stringify({ createdCode: { code: "EXISTING" }, referredUsers: [] }));
-  await page.goto("/?setup=perps");
+  await page.goto("/?setup=perps&debug=true");
   await page.getByText("Integrate the trading API", { exact: true }).click();
   await connect(page);
   await expect(page.getByRole("dialog", { name: /already has a referral code/ })).toContainText("EXISTING");

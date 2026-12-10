@@ -4,6 +4,14 @@ Each completed change records the behavior and invariant it establishes. Review 
 
 | Date | Change | Invariant and coverage |
 |---|---|---|
+| 2026-12-10 | Show a full-step skeleton while loading the Spot integration prompt | Both Spot integration paths wait for the Dex ID check before showing the prompt, progress and navigation. A failed check exposes the retry action. |
+| 2026-12-10 | Show the payment network beside the amount | The final Spot and Perps cards display the network icon and name on the USDC amount row. |
+| 2026-12-10 | Limit full-step payment skeletons to initial load | Opening the final Spot or Perps step shows a skeleton during its initial check. Payments, confirmations and retries keep the step visible. |
+| 2026-12-10 | Match the Spot creation screen to Perps | The final Spot step shares the Perps wallet-icon heading, card radius, content spacing and action sizing. Its payment button reads Submit fee. |
+| 2026-12-10 | Align the final Spot and Perps steps | Two stacked cards show the USDC amount, network and full-width payment action, followed by workspace creation. Spot describes the deployment fee and Perps describes trading collateral. |
+| 2026-12-10 | Trace each portal visit, API attempt and deposit in Elastic | Each page load starts a session. Ordered events distinguish wallet prompts, broadcasts, confirmed or recovered payments, workspace creation and team delivery. |
+| 2026-12-10 | Recover saved workspaces when team delivery fails | Spot and Perps keep the verified payment and show the saved workspace on reload. Admins can reconcile and resend the notification. |
+| 2026-12-10 | Protect private workspace edits and Perps eligibility | Opening saved edits requires an owner signature. Production enforces the referral rule even with a debug URL. |
 | 2026-12-09 | Load workspace statuses before opening My workspaces | Eligible Spot and Perps rows fetch their first status when the wallet’s workspace list arrives. The preview shares cached results and refreshes stale statuses when opened. |
 | 2026-12-09 | Rename the workspace status endpoints | Perps uses `/api/perps-status` and Spot uses `/api/spot-status` with their existing query parameters and response formats. |
 | 2026-12-09 | Keep the Spot fee card layout after payment | The fee description, USDC amount and network stay in place. “Payment confirmed” replaces the payment action, and the separate Paid badge is removed. |

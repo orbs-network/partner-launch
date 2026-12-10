@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from "react";
-import { WagmiProvider } from "wagmi";
+import { telemetryCaches } from "@/lib/telemetry/query-cache";
+import { trackWallet } from "@/lib/telemetry/analytics";
+import { useEffect, useState, type ReactNode } from "react";
+import { useAccount, WagmiProvider } from "wagmi";
 import { getEnsNameQueryKey } from "wagmi/query";
 import { mainnet } from "viem/chains";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -24,6 +26,11 @@ const walletDarkTheme = darkTheme({ ...walletThemeOptions, accentColor: "#5364eb
 
 function WalletThemeProvider({ children }: { children: ReactNode }) {
   const { resolvedTheme } = useTheme();
+  const { address, chainId, connector, status } = useAccount();
+  useEffect(() => {
+    if (status === "connected") trackWallet(address, chainId, connector?.type);
+    else if (status === "disconnected") trackWallet();
+  }, [address, chainId, connector?.type, status]);
   return (
     <RainbowKitProvider
       modalSize="compact"
@@ -37,6 +44,7 @@ function WalletThemeProvider({ children }: { children: ReactNode }) {
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => {
     const client = new QueryClient({
+      ...telemetryCaches(),
       defaultOptions: {
         queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
         mutations: { retry: false },

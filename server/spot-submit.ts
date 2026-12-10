@@ -121,6 +121,7 @@ export function spotCancelHandler(request: IncomingMessage, response: ServerResp
       if (!details || details.appName !== body.appName || details.feesWallet !== body.feesWallet || (details.dexUrl ?? "") !== (body.dexUrl ?? "")) throw new Error("request changed");
       const originalId = generateSpotAppId(body.appName as string);
       if ((body.partnerId ?? originalId) !== (details.partnerId ?? originalId)) throw new Error("request changed");
+      if (details.alreadyCancelled) return "already_cancelled";
       if (!await cancelOwnedSpotRequest(transaction, body.requestId, owner)) throw new Error("request changed");
     },
     async afterDelivery() {

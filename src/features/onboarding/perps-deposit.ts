@@ -1,3 +1,4 @@
+import { trackOperation, type StoryFields, type StoryOperation } from "../../lib/telemetry/analytics.js";
 import { depositTargetOptions, recordPaymentTarget, type DepositTarget, type RecordedDepositTarget } from "./deposit-target-query";
 export { depositTargetOptions } from "./deposit-target-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import { PERPS_DEPOSIT_AMOUNT } from "./perps-deposit-amount";
 export { PERPS_DEPOSIT_AMOUNT } from "./perps-deposit-amount";
 
 export type DepositProgress = { approvalRequired: boolean; affiliateRequired?: boolean; tradingRequired?: boolean; depositRequired?: boolean; step: "connecting" | "checking" | "switching" | "approval-sign" | "approval-confirm" | "deposit-sign" | "deposit-confirm" | "affiliate-sign" | "affiliate-submit" | "trading-sign" | "trading-submit" };
-interface DepositOptions { config: Config; chainId: number; payer: Address; savedHash?: Hash; assertCurrent: () => void; setPhase: (value: string) => void; onProgress: (progress: DepositProgress) => void; getPreflight: () => Promise<DepositPreflight>; onTarget?: (target: DepositTarget) => void }
+interface DepositOptions { setupDetails?: StoryFields; config: Config; chainId: number; payer: Address; savedHash?: Hash; assertCurrent: () => void; setPhase: (value: string) => void; onProgress: (progress: DepositProgress) => void; getPreflight: () => Promise<DepositPreflight>; onTarget?: (target: DepositTarget) => void }
 export interface DepositPreflight { target: RecordedDepositTarget; balance: bigint; allowance: bigint }
 
 export class InsufficientDepositBalanceError extends Error {}
@@ -49,7 +50,16 @@ export async function fetchDepositPreflight(queryClient: QueryClient, config: Co
 }
 
 /** Submit once, retaining the on-chain hash across refreshes and setup submission retries. */
-export async function depositToTradingAccount({ config, chainId, payer, savedHash, assertCurrent, setPhase, onProgress, getPreflight, onTarget }: DepositOptions): Promise<DepositReceiptSummary> {
+export function depositToTradingAccount(options: DepositOptions): Promise<DepositReceiptSummary> {
+  return trackOperation("trading-deposit", "deposit", {
+    ...options.setupDetails, product: "perps", chainId: options.chainId, walletAddress: options.payer, amountUsdc: PERPS_DEPOSIT_AMOUNT,
+  }, op => executeDeposit(options, op), receipt => ({
+    transactionHash: receipt.transactionHash, amountUsdc: receipt.amountUsdc, blockNumber: receipt.blockNumber,
+    gasUsed: receipt.gasUsed, paymentState: "confirmed",
+  }));
+}
+
+async function executeDeposit({ config, chainId, payer, savedHash, assertCurrent, setPhase, onProgress, getPreflight, onTarget }: DepositOptions, op: StoryOperation): Promise<DepositReceiptSummary> {
   const key = `perps-deposit:${chainId}:${payer.toLowerCase()}`;
   if (!navigator.locks) throw new Error("This browser cannot safely prevent duplicate deposits. Use a browser that supports Web Locks.");
   return navigator.locks.request(key, { ifAvailable: true }, async lock => {
@@ -64,6 +74,7 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
       if (saved.hasDeposited || saved.pendingHash) throw new Error("Check the status of your existing deposit.");
     }
     assertCurrent();
+    op.progress("preflight");
     const preflight = await getPreflight();
     const target = preflight.target;
     function assertCanPrompt() {
@@ -95,7 +106,7 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
     assertCurrent();
     const approvalRequired = depositNeedsApproval(preflight);
     onProgress({ approvalRequired, step: getAccount(config).chainId !== chainId ? "switching" : approvalRequired ? "approval-sign" : "deposit-sign" });
-    if (getAccount(config).chainId !== chainId) { setPhase("Switch network in your wallet…"); await switchChain(config, { chainId }); }
+    if (getAccount(config).chainId !== chainId) { op.progress("network-switch"); setPhase("Switch network in your wallet…"); await switchChain(config, { chainId }); }
     assertCurrent();
     let allowance = preflight.allowance;
     let approvalAttempts = 0;
@@ -105,19 +116,23 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
       onProgress({ approvalRequired, step: "approval-sign" });
       setPhase(`Approve ${PERPS_DEPOSIT_AMOUNT} USDC in your wallet…`);
       assertCanPrompt();
+      op.progress("approval-sign");
       const approval = await writeContract(config, { chainId, account: payer, address: target.token, abi: erc20Abi, functionName: "approve", args: [target.rollup, amount] });
       onProgress({ approvalRequired, step: "approval-confirm" });
+      op.progress("approval-broadcast", { approvalHash: approval });
       let approvalCancelled = false;
       const receipt = await client.waitForTransactionReceipt({ hash: approval, timeout: 120_000,
         onReplaced: ({ reason }) => { if (reason === "cancelled") approvalCancelled = true; } });
       if (approvalCancelled) throw new Error("USDC approval was cancelled. Please try again.");
       if (receipt.status !== "success") throw new Error("The USDC approval failed.");
+      op.progress("approval-confirmed", { approvalHash: receipt.transactionHash });
       assertCurrent();
       allowance = await client.readContract({ address: target.token, abi: erc20Abi, functionName: "allowance", args: [payer, target.rollup], blockNumber: receipt.blockNumber });
     }
     onProgress({ approvalRequired, step: "deposit-sign" });
     setPhase(`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC deposit in your wallet…`);
     assertCanPrompt();
+    op.progress("deposit-sign");
     markDepositPrompt(chainId, payer);
     let txHash: Hash;
     try {
@@ -128,6 +143,7 @@ export async function depositToTradingAccount({ config, chainId, payer, savedHas
       throw error;
     }
     saveBroadcast(chainId, payer, txHash);
+    op.progress("broadcast", { transactionHash: txHash, paymentState: "pending" });
     onProgress({ approvalRequired, step: "deposit-confirm" });
     return verifyReceipt(txHash);
   });

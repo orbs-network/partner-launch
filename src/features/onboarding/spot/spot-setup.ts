@@ -16,7 +16,7 @@ export const spotSteps = [
   { id: "wallet", name: "Platform fee", title: "Set your platform fee", intro: "Your share of trading fees will be sent to your connected wallet." },
   { id: "build", name: "Build your DEX", title: "Build your DEX", intro: "" },
   { id: "review", name: "Review", title: "Review your Spot workspace", intro: "Check your details and accept the policy before continuing." },
-  { id: "deposit", name: "Finish setup", title: "Create your workspace", intro: "Complete the following actions to finish your setup." },
+  { id: "deposit", name: "Finish setup", title: "Create your workspace", intro: "" },
 ] as const;
 export type SpotStep = (typeof spotSteps)[number]["id"];
 
@@ -69,7 +69,8 @@ export interface SpotSetupSnapshot {
   tradingFeeTenthsBps: number;
   ownerWallets: string[];
   policy: { version: string; acceptedAt: string };
-  transport: "telegram";
+  transport: "telegram" | "server";
+  deliveryPending?: true;
 }
 export function emptySpotDraft(): SpotDraft {
   return { step: "integration", integrationMode: null, appName: "", contact: "", dexUrl: "", feesWallet: "", tradingFeePercent: "0", ownerWallets: [], policyAccepted: false, policyVersion: TERMS_VERSION };

@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { AffiliateIdError } from "./perps-affiliate";
 import type { Address, Hash } from "viem";
 import type { OnboardingDraft } from "./state/types";
@@ -15,12 +16,12 @@ export function perpsSubmissionDetails(draft: OnboardingDraft, ownerWallet: Addr
 export async function submitPerps(
   draft: OnboardingDraft, ownerWallet: Address, depositTxHash: Hash | undefined,
   assertCurrent: () => void, attempt: { requestId: string; accessToken: string }, registration?: string,
-): Promise<{ submittedAt: string }> {
+): Promise<{ submittedAt: string; delivered: boolean }> {
   assertCurrent();
   const details = perpsSubmissionDetails(draft, ownerWallet);
   let response: Response;
   try {
-    response = await fetch(withReferralDebug("/api/perps-submit"), {
+    response = await portalFetch(withReferralDebug("/api/perps-submit"), {
       method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...details, ...attempt, registration, ...(depositTxHash ? { depositTxHash } : {}) }),
     });
@@ -33,7 +34,7 @@ export async function submitPerps(
     if (isRecord(result) && result.code === "affiliate_id_taken") throw new AffiliateIdError(message);
     throw new Error(message);
   }
-  if (!isRecord(result) || result.delivered !== true || typeof result.submittedAt !== "string" ||
-    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm delivery to the team. Please try again.");
-  return { submittedAt: result.submittedAt };
+  if (!isRecord(result) || (result.delivered !== true && !(result.created === true && result.delivered === false)) || typeof result.submittedAt !== "string" ||
+    !Number.isFinite(Date.parse(result.submittedAt))) throw new Error("We couldn’t confirm workspace creation. Please try again.");
+  return { submittedAt: result.submittedAt, delivered: result.delivered === true };
 }

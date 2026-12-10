@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { AdminServiceError, AdminLoginError, adminEmail, createGoogleAdminSession, endAdminSession, signInChallenge } from "./admin-session.js";
 import { requestDatabase } from "./request-database.js";
-import { retryQueuedPerpsNotification } from "./retry-perps-notification.js";
+import { retryQueuedWorkspaceNotification } from "./retry-workspace-notification.js";
 import { approveSetupRequest } from "./request-repository.js";
 import { adminWorkspaceTotals } from "./admin-workspace-totals.js";
 import { getAdminWorkspace, listAdminWorkspaces } from "./admin-workspaces.js";
@@ -59,8 +59,13 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
       }
       const db = database ?? requestDatabase();
       if (data.action !== "approve" && !Number.isSafeInteger(data.attempt)) { reply(400, { error: "Invalid notification attempt." }); return; }
+      // Structured operator events for the hosting log drain. Never log request bodies or credentials.
+      const audit = (outcome: string) => console.info(JSON.stringify({ event: "admin_workspace_action", actor: admin,
+        workspaceId: data.id, action: data.action, version: data.version, attempt: Number.isSafeInteger(data.attempt) ? Number(data.attempt) : undefined, outcome }));
+      audit("requested");
       if (data.action === "retryQueued") {
-        const delivered = await retryQueuedPerpsNotification(db, data.id, Number(data.attempt));
+        const delivered = await retryQueuedWorkspaceNotification(db, data.id, Number(data.attempt));
+        audit(delivered ? "applied" : "conflict");
         reply(delivered ? 200 : 409, delivered ? { updated: true } : { error: "The workspace changed. Refresh its details." });
         return;
       }
@@ -70,6 +75,7 @@ export async function adminRequestsHandler(request: IncomingMessage, response: S
           WHERE id = $1 AND notification_state = 'sending' AND notification_attempts = $3
             AND notification_started_at < now() - interval '1 minute' RETURNING id`,
           [data.id, data.action === "confirmDelivery" ? "delivered" : "queued", data.attempt])).rowCount;
+      audit(updated ? "applied" : "conflict");
       reply(updated ? 200 : 409, updated ? { updated: true } : { error: "The workspace changed. Refresh its details." }); return;
     }
     if (data.action === "workspace" || data.action === "totals") {

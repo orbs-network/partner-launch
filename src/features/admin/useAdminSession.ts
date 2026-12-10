@@ -1,10 +1,11 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Session = { email: string } | { email: null; nonce: string };
 export const adminSessionKey = ["google-admin-session"] as const;
 
 async function sessionRequest(action: "session" | "login" | "logout", credential?: string) {
-  const response = await fetch("/api/admin-requests", {
+  const response = await portalFetch("/api/admin-requests", {
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, credential }),
   });
@@ -18,6 +19,7 @@ export function useAdminSession() {
     queryKey: adminSessionKey, queryFn: () => sessionRequest("session"), refetchOnWindowFocus: false, retry: false, gcTime: 0,
   });
   const auth = useMutation({
+    mutationKey: ["admin-session"],
     mutationFn: (credential: string | null) => credential ? sessionRequest("login", credential) : sessionRequest("logout"),
     onSuccess: async (result, credential) => {
       await client.cancelQueries({ queryKey: adminSessionKey });

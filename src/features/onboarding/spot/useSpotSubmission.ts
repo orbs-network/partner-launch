@@ -13,7 +13,7 @@ import { getAccount, signMessage } from "wagmi/actions";
 import { toast } from "sonner";
 import { refreshAfterWorkspaceCreation } from "@/features/pending-requests/wallet-requests-query";
 import { useMountedRef } from "@/hooks/useMountedRef";
-import { trackSetupSubmission } from "@/lib/telemetry/analytics";
+import { trackSetupSubmission, trackOperation } from "@/lib/telemetry/analytics";
 import { spotStoryDetails } from "../story-details";
 import { rememberClaimedSpotFee } from "./spot-payment-client";
 import { SpotIdUnavailable, submitSpot } from "./submit-spot";
@@ -34,6 +34,7 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
   const [saved, setSaved] = useState<Omit<SpotSetupSnapshot, "transport"> | null>(null);
   const [phase, setPhase] = useState<SpotSubmissionPhase | null>(null);
   const submission = useMutation({
+    mutationKey: ["create-spot-workspace"],
     networkMode: "always",
     retry: false,
     mutationFn: async ({ draft, ownerWallet, connectorId, payment, toastId }: {
@@ -58,12 +59,13 @@ export function useSpotSubmission(inFlightRef: RefObject<boolean>) {
       const message = spotWorkspaceMessage(details, { payer: ownerWallet, partnerId: spotDraftPartnerId(draft),
         requestId: payment.id, hash: payment.hash, origin: window.location.origin, issuedAt });
       setPhase("signing");
-      const signature = await signMessage(config, { account: ownerWallet, message });
+      const signature = await trackOperation("workspace-signature", "wallet", { product: "spot", chainId: FUNDING_CHAIN_ID,
+        walletAddress: ownerWallet, partnerId: spotDraftPartnerId(draft) }, () => signMessage(config, { account: ownerWallet, message }));
       assertCurrent();
       setPhase("sending");
       toast.loading("Submitting your Spot workspace…", { id: toastId, duration: Infinity, dismissible: false, closeButton: false });
-      return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), walletAddress: ownerWallet },
-        () => submitSpot(draft, ownerWallet, { requestId: payment.id, paymentHash: payment.hash, paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature }));
+      return trackSetupSubmission({ product: "spot", ...spotStoryDetails(draft), chainId: FUNDING_CHAIN_ID, walletAddress: ownerWallet, transactionHash: payment.hash },
+        () => submitSpot(draft, ownerWallet, { requestId: payment.id, paymentHash: payment.hash, paymentTag: payment.tag, paymentQuote: payment.quote }, { issuedAt, signature }), result => result.transport === "telegram");
     },
   });
   useEffect(() => () => {

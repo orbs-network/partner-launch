@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 /** Local activation placeholder until the partner API is connected. */
 export type PartnerActivationStatus = "pending" | "registered" | "access-unavailable" | "active" | "unconfirmed";
@@ -13,7 +14,7 @@ export async function fetchEnabledChainIds(partnerId: string, signal?: AbortSign
 }
 
 export async function fetchPartnerRegistryStatus(partnerId: string, signal?: AbortSignal, checkAvailability = false): Promise<{ exists: boolean; enabledChainIds: number[] }> {
-  const response = await fetch(`/api/partner-registry-status?${new URLSearchParams({ partner: partnerId, ...(checkAvailability ? { availability: "1" } : {}) })}`, { signal: withTimeout(signal), cache: "no-store" });
+  const response = await portalFetch(`/api/partner-registry-status?${new URLSearchParams({ partner: partnerId, ...(checkAvailability ? { availability: "1" } : {}) })}`, { signal: withTimeout(signal), cache: "no-store" });
   if (!response.ok) throw new Error(checkAvailability ? "Couldn’t check Dex ID availability. Try again." : "Registry status unavailable");
   const data: unknown = await response.json();
   if (!data || typeof data !== "object" || !("partnerId" in data) || data.partnerId !== partnerId ||

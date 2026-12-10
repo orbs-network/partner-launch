@@ -26,8 +26,6 @@ export async function localDatabase(directory, port, root, password) {
       if (name.startsWith("008_")) continue; // Applied by migrate-partner-ids.mjs.
       await client.query(await readFile(root + "/migrations/" + name, "utf8"));
     }
-    // The ephemeral database accepts only the exact amount used by the local chain.
-    await client.query("ALTER TABLE spot_deposits DROP CONSTRAINT portal_partner_payments_amount_raw_check, ADD CHECK (amount_raw = 0)");
   } catch (error) {
     await client.end();
     await database.stop();
@@ -43,10 +41,10 @@ export async function installContracts(rpcUrl) {
     event Transfer(address indexed from, address indexed to, uint256 value);
     function symbol() external pure returns (string memory) { return "USDC"; }
     function decimals() external pure returns (uint8) { return 6; }
-    function balanceOf(address) external pure returns (uint256) { return 0; }
-    function allowance(address, address) external pure returns (uint256) { return 0; }
+    function balanceOf(address) external pure returns (uint256) { return 100000; }
+    function allowance(address, address) external pure returns (uint256) { return 100000; }
     function transfer(address to, uint256 amount) external returns (bool) {
-      require(amount == 0); emit Transfer(msg.sender, to, amount); return true;
+      require(amount == 100000); emit Transfer(msg.sender, to, amount); return true;
     }
   }
   contract TestMulticall {
@@ -63,7 +61,7 @@ export async function installContracts(rpcUrl) {
   contract TestRollup {
     event Deposited(bytes32 account, uint256 amount);
     function depositForAccount(bytes32 account, uint256 amount) external {
-      require(amount == 0 && account == bytes32(uint256(uint160(msg.sender))));
+      require(amount == 100000 && account == bytes32(uint256(uint160(msg.sender))));
       emit Deposited(account, amount);
     }
   }`;

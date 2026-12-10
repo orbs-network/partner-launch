@@ -75,7 +75,7 @@ export async function workspaceEditHandler(request: IncomingMessage, response: S
         if (urlError) { await transaction.query("ROLLBACK"); reply(400, { error: urlError }); return; }
       }
       if (edit.product === "perps" && !selectablePerpsChains.some(chain => chain.id === edit.chainId) && !(Array.isArray(row.details.chainIds) && row.details.chainIds.length === 1 && row.details.chainIds[0] === edit.chainId)) { await transaction.query("ROLLBACK"); reply(400, { error: "Choose a supported network." }); return; }
-      if (typeof partnerId !== "string" || edit.partnerId !== partnerId) { await transaction.query("ROLLBACK"); reply(400, { error: `${row.product === "perps" ? "Affiliate" : "Partner"} ID cannot be changed.` }); return; }
+      if (typeof partnerId !== "string" || edit.partnerId !== partnerId) { await transaction.query("ROLLBACK"); reply(400, { error: `Dex ID cannot be changed.` }); return; }
       if (edit.product === "perps" && row.details.appUrl && !edit.url) {
         await transaction.query("ROLLBACK"); reply(400, { error: "Enter a replacement website URL." }); return;
       }

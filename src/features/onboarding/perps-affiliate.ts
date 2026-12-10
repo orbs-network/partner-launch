@@ -1,3 +1,4 @@
+import { trackOperation } from "../../lib/telemetry/analytics.js";
 import { readPerpsLookup } from "./perps-lookup.js";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Config } from "wagmi";
@@ -36,11 +37,13 @@ export async function signWorkspaceSubpartner(queryClient: QueryClient, config: 
   assertCurrent();
   if (getAccount(config).chainId !== lane.chainId) {
     onPrompt?.("switching");
-    await switchChain(config, { chainId: lane.chainId });
+    await trackOperation("registration-network-switch", "wallet", { product: "perps", chainId: lane.chainId, walletAddress: payer },
+      () => switchChain(config, { chainId: lane.chainId }));
   }
   assertCurrent();
   onPrompt?.("signing");
-  const registration = await signSubpartnerRegistration(lane, payer, fee, data => signTypedData(config, { account: payer, ...data }), code);
+  const registration = await signSubpartnerRegistration(lane, payer, fee, data => trackOperation("workspace-signature", "wallet",
+    { product: "perps", chainId: lane.chainId, walletAddress: payer, partnerId: code }, () => signTypedData(config, { account: payer, ...data })), code);
   assertCurrent();
   return registration;
 }

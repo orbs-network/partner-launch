@@ -10,7 +10,7 @@ export interface SetupRequestReceipt {
   status: "created" | "pending-review";
   receivedAt: string;
   mock: boolean;
-  transport?: "local" | "telegram";
+  transport?: "local" | "telegram" | "server";
   notification?: "telegram";
   verification?: "unsigned" | "signed-registration";
   verifiedDepositHash?: Hash;
@@ -29,10 +29,11 @@ export function isSetupRequestReceipt(value: unknown, partnerId: string): value 
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const receipt = value as Record<string, unknown>;
   const walletReceipt = receipt.verification === "unsigned" || receipt.verification === "signed-registration";
+  const stored = receipt.transport === "server" && receipt.verification === "signed-registration" && receipt.mock === false && receipt.notification === undefined;
   if (typeof receipt.requestId !== "string" || !receipt.requestId.trim() || receipt.requestId.length > 200 ||
     receipt.partnerId !== partnerId || (receipt.status !== "pending-review" && receipt.status !== "created") ||
-    (receipt.transport === "telegram" ? receipt.mock !== false || receipt.notification !== "telegram" : receipt.mock !== true) ||
-    (receipt.transport !== undefined && receipt.transport !== "local" && receipt.transport !== "telegram") ||
+    (!stored && (receipt.transport === "telegram" ? receipt.mock !== false || receipt.notification !== "telegram" : receipt.mock !== true)) ||
+    (receipt.transport !== undefined && receipt.transport !== "local" && receipt.transport !== "telegram" && !stored) ||
     (receipt.notification !== undefined && receipt.notification !== "telegram") ||
     (receipt.reviewOnly !== undefined && (receipt.reviewOnly !== true || receipt.verification !== "unsigned" ||
       receipt.status !== "pending-review" || receipt.transport !== "telegram" || receipt.affiliateId !== undefined || receipt.subpartnerRegistration !== undefined)) ||
@@ -40,7 +41,7 @@ export function isSetupRequestReceipt(value: unknown, partnerId: string): value 
     (receipt.verification === "signed-registration" && (receipt.status !== "created" || receipt.affiliateId !== partnerId ||
       typeof receipt.verifiedDepositHash !== "string" || !isHash(receipt.verifiedDepositHash))) ||
     (receipt.verifiedDepositHash !== undefined && receipt.verification !== "signed-registration") ||
-    (walletReceipt && (receipt.notification !== "telegram" || typeof receipt.ownerWallet !== "string" || !isAddress(receipt.ownerWallet) || receipt.ownerWallet.toLowerCase() === zeroAddress)) ||
+    (walletReceipt && ((!stored && receipt.notification !== "telegram") || typeof receipt.ownerWallet !== "string" || !isAddress(receipt.ownerWallet) || receipt.ownerWallet.toLowerCase() === zeroAddress)) ||
     (!walletReceipt && receipt.ownerWallet !== undefined) ||
     (receipt.affiliateId !== undefined && (!walletReceipt || receipt.affiliateId !== partnerId)) ||
     (receipt.subpartnerRegistration !== undefined && (receipt.subpartnerRegistration !== true ||

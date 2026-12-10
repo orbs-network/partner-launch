@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 
 export interface AffiliateStatus { registered: boolean; active: boolean; accessUnavailable?: boolean }
@@ -5,7 +6,7 @@ export interface AffiliateStatus { registered: boolean; active: boolean; accessU
 async function readStatus(affiliateId: string, filters: Record<string, string>, chainId?: number, signal?: AbortSignal, owner?: string) {
   const params = new URLSearchParams({ id: affiliateId, ...filters });
   if (chainId !== undefined) params.set("chainId", String(chainId));
-  const response = await fetch(`/api/perps-status?${params}`, { signal: withTimeout(signal), cache: "no-store" });
+  const response = await portalFetch(`/api/perps-status?${params}`, { signal: withTimeout(signal), cache: "no-store" });
   if (!response.ok) throw new Error("Affiliate status unavailable");
   const result = await response.json();
   if (!result || typeof result.registered !== "boolean") throw new Error("Invalid affiliate status");

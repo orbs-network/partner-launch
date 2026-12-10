@@ -22,7 +22,7 @@ export async function createRecordingDatabase(connectionString) {
     if (JSON.stringify(path.rows[0].path) !== JSON.stringify([schema])) {
       throw new Error("Database did not isolate the test search path.");
     }
-    await client.query(`COMMENT ON SCHEMA ${schema} IS 'Browser E2E fixtures. Disposable wallets, local Anvil receipts, simulated delivery, 0 USDC.'`);
+    await client.query(`COMMENT ON SCHEMA ${schema} IS 'Browser E2E fixtures. Disposable wallets, local Anvil receipts, simulated delivery, 0.1 test USDC.'`);
     const tables = ["workspaces", "spot_deposits", "perps_deposits"];
     // LIKE can copy references to a shared sequence or a custom default function.
     const defaults = await client.query(`SELECT column_default AS value FROM information_schema.columns
@@ -34,9 +34,7 @@ export async function createRecordingDatabase(connectionString) {
     }
     // LIKE omits foreign keys. The receipt must reference a workspace in this run.
     await client.query(`ALTER TABLE ${schema}.spot_deposits
-      ADD FOREIGN KEY (request_id) REFERENCES ${schema}.workspaces(id),
-      DROP CONSTRAINT portal_partner_payments_amount_raw_check,
-      ADD CHECK (amount_raw = 0)`);
+      ADD FOREIGN KEY (request_id) REFERENCES ${schema}.workspaces(id)`);
     await client.query(`CREATE VIEW ${schema}.workspace_deposits AS
       SELECT w.id AS workspace_id, w.details->>'appName' AS app_name, w.product, w.status, w.owner_wallet,
         coalesce(s.tx_hash,p.transaction_hash) AS local_tx_hash,

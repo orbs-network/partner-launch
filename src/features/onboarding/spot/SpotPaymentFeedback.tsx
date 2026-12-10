@@ -93,7 +93,7 @@ export function SpotPaymentFeedback({ fee, onDeposit, connect, needsWallet }: {
     }
   }
   return <SpotDepositSummary paid={paid && !needsWallet}>
-    <Button type="button" size="sm" className="min-h-[46px] w-full rounded-[12px]"
+    <Button type="button" className="w-full rounded-xl"
       onClick={needsWallet ? connect : handleDeposit} aria-describedby={showRetryHint ? retryHintId : undefined}
       aria-busy={depositBusy} disabled={needsWallet ? !connect : depositBusy || (pending && !retry)}>
       {needsWallet ? "Connect wallet" : retry ? "Check payment" : depositBusy ? "Payment in progress…" : "Submit fee"}

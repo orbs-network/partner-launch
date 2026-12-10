@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 import { useQuery } from "@tanstack/react-query";
 import { validateDexName } from "../onboarding/dex-identity";
@@ -11,7 +12,7 @@ export function useSpotConfigStatus(request: Pick<SpotRequest, "appName" | "part
     queryKey: ["spot-config-status"],
     enabled: q => eligible && (visible || q.state.status === "pending"),
     queryFn: async ({ signal }) => {
-      const response = await fetch("/api/spot-status", { signal: withTimeout(signal), cache: "no-store" });
+      const response = await portalFetch("/api/spot-status", { signal: withTimeout(signal), cache: "no-store" });
       if (!response.ok) throw new Error("Spot configuration unavailable");
       const data: unknown = await response.json();
       if (!data || typeof data !== "object" || !("keys" in data) || !Array.isArray(data.keys) ||

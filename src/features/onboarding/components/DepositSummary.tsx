@@ -1,29 +1,30 @@
 import type { ReactNode } from "react";
-import { DepositNetworkRow } from "./DepositNetworkRow";
-import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { chainById, chainLogo } from "@/config/chains";
+import { FUNDING_CHAIN_ID, SPOT_DEPLOYMENT_FEE_AMOUNT } from "@/config/funding";
+import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
+import { DepositNetworkRow } from "./DepositNetworkRow";
+import { WorkspaceActionCard } from "./WorkspaceActionCard";
 
-export function DepositSummary({ chainId, children }: { chainId: number | null; children: ReactNode }) {
+export function DepositSummary({ chainId, children, product = "perps" }: {
+  chainId: number | null; children: ReactNode; product?: "spot" | "perps";
+}) {
+  const spot = product === "spot";
   const chain = chainById(chainId);
-  return (
-    <>
-      <section className="overflow-hidden rounded-[22px] border border-(--panel-border) bg-(--control-bg)" aria-labelledby="required-deposit-title">
-        <div className="p-5 max-[720px]:p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="required-deposit-title" className="text-base font-semibold">Deposit</h2>
-          </div>
-          <p className="mt-1 text-sm leading-relaxed text-(--muted)">The deposit funds your Perps trading account and serves as collateral for your trades.</p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <img src="/usdc.svg" alt="" width={44} height={44} className="size-11 shrink-0" />
-            <div className="flex min-w-0 items-baseline gap-2.5">
-              <strong className="text-[48px] leading-none font-semibold tracking-[-1.8px] text-(--text) tabular-nums max-[370px]:text-[44px]">{PERPS_DEPOSIT_AMOUNT}</strong>{" "}
-              <span className="text-lg font-medium text-(--muted)">USDC</span>
-            </div>
-            {children}
-          </div>
-        </div>
-        <DepositNetworkRow name={chain?.name ?? "Your chosen network"} logo={chain ? chainLogo(chain.id) : undefined} />
-      </section>
-    </>
-  );
+  return <WorkspaceActionCard title={spot ? "1. Submit deployment fee" : "1. Fund your trading account"}>
+    <p className="text-sm leading-relaxed text-(--secondary-text)">
+      {spot ? "A one-time fee to deploy your Spot workspace." : "Deposit USDC into your Perps trading account to use as collateral."}
+    </p>
+    <div className="flex items-end justify-between gap-3 py-2">
+      <div className="flex shrink-0 items-end gap-2 max-[370px]:gap-1">
+        <img src="/usdc.svg" alt="" width={44} height={44} className="size-11 max-[370px]:size-8" />
+        <span className="inline-flex items-baseline gap-2 max-[370px]:gap-1">
+          <strong className="text-2xl font-semibold tabular-nums">{spot ? SPOT_DEPLOYMENT_FEE_AMOUNT : PERPS_DEPOSIT_AMOUNT}</strong>
+          <span className="text-base text-(--secondary-text)">USDC</span>
+        </span>
+      </div>
+      <DepositNetworkRow label={spot ? "Payment network" : "Deposit network"}
+        name={chainId === FUNDING_CHAIN_ID ? "Arbitrum One" : chain?.name ?? "Your chosen network"} logo={chainId ? chainLogo(chainId) : undefined} />
+    </div>
+    {children}
+  </WorkspaceActionCard>;
 }

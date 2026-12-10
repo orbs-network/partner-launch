@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SUBPARTNER_WINDOW_MS } from "../onboarding/subpartner-registration";
 import type { ReactNode } from "react";
@@ -47,8 +48,9 @@ function Section({ title, rows, horizontal = false }: { title: string; rows: [st
 export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceDetail }) {
   const client = useQueryClient();
   const decision = useMutation({
+    mutationKey: ["admin-review"],
     mutationFn: async (action: "retryQueued" | "confirmDelivery" | "allowRetry") => {
-      const response = await fetch("/api/admin-requests", { method: "POST", signal: AbortSignal.timeout(20_000),
+      const response = await portalFetch("/api/admin-requests", { method: "POST", signal: AbortSignal.timeout(20_000),
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, id: w.id, version: w.version, attempt: w.notificationAttempt }) });
       if (!response.ok) throw new Error((await response.json()).error ?? "Could not update the workspace.");
     },
@@ -87,11 +89,11 @@ export function WorkspaceOverview({ workspace: w }: { workspace: AdminWorkspaceD
       ["Created", date.format(new Date(w.createdAt))], ["Submitted", w.deliveredAt ? date.format(new Date(w.deliveredAt)) : "Delivery unconfirmed"],
       ["Approved", w.approvedAt && date.format(new Date(w.approvedAt))], ["Approved by", w.approvedBy], ["Policy version", w.policyVersion],
     ]} />
-    {w.product === "perps" && w.notificationState === "queued" && <Button disabled={decision.isPending}
+    {w.notificationState === "queued" && <Button disabled={decision.isPending}
       onClick={() => decision.mutate("retryQueued")}>Send workspace to team</Button>}
     {w.notificationState === "sending" && <section className="grid gap-2 rounded-xl border border-(--edge) p-4">
       <h3 className="font-semibold">Confirm Telegram delivery</h3>
-      <p className="text-sm">Check the team chat for this workspace. If the message is missing, allow the owner to retry submission.</p>
+      <p className="text-sm">Check the team chat for this workspace. If the message is missing, mark it for retry and send the saved workspace.</p>
       {w.canReconcile ? <div className="flex flex-wrap gap-2">
         <Button disabled={decision.isPending} onClick={() => decision.mutate("confirmDelivery")}>Confirm message received</Button>
         <Button variant="secondary" disabled={decision.isPending} onClick={() => decision.mutate("allowRetry")}>Allow delivery retry</Button>

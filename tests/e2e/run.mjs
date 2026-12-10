@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,12 +38,6 @@ try {
     await cp(join(root, file), join(app, file), { recursive: true });
   }
   await symlink(join(root, "node_modules"), join(app, "node_modules"), "dir");
-  for (const [file, key] of [["src/config/funding.ts", "SPOT_DEPLOYMENT_FEE_AMOUNT"], ["src/features/onboarding/perps-deposit-amount.ts", "PERPS_DEPOSIT_AMOUNT"]]) {
-    const path = join(app, file), code = await readFile(path, "utf8");
-    const setting = `const ${key} = "0.1"`;
-    if (!code.includes(setting)) throw new Error("Review the local fee fixture for " + key);
-    await writeFile(path, code.replace(setting, `const ${key} = "0"`));
-  }
   const recordInDb = args.includes("--record-in-db");
   if (recordInDb && args.includes("--keep-db")) throw new Error("Choose one database retention option.");
   const db = recordInDb ? undefined : await localDatabase(join(directory, "db"), await localPort(), root, randomBytes(16).toString("hex"));

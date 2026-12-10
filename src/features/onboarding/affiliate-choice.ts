@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "@/lib/abort-signal";
 import { validateAffiliateId } from "./affiliate-id";
 
@@ -5,7 +6,7 @@ import { validateAffiliateId } from "./affiliate-id";
 async function lookupAffiliateId(id: string, signal: AbortSignal | undefined, includeAlternative: boolean) {
   const params = new URLSearchParams({ id });
   if (includeAlternative) params.set("alternative", "1");
-  const response = await fetch(`/api/affiliate-availability?${params}`, {
+  const response = await portalFetch(`/api/affiliate-availability?${params}`, {
     cache: "no-store", signal: withTimeout(signal),
   });
   if (!response.ok) throw new Error("Couldn’t check Dex IDs. Try again.");

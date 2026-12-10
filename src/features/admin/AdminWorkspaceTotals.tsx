@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminWorkspace } from "./admin-workspace";
@@ -10,7 +11,7 @@ export function AdminWorkspaceTotals({ workspace, email }: { workspace: AdminWor
   const totals = useQuery({
     queryKey: ["admin-workspaces", email, "totals", workspace.id], staleTime: 60_000, gcTime: 0, retry: false,
     queryFn: async ({ signal }): Promise<{ fees: number | null; volume: number | null }> => {
-      const response = await fetch("/api/admin-requests", { method: "POST", signal, headers: { "Content-Type": "application/json" },
+      const response = await portalFetch("/api/admin-requests", { method: "POST", signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "totals", id: workspace.id }) });
       if (!response.ok) throw new Error("Workspace totals are unavailable.");
       return response.json();

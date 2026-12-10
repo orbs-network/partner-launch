@@ -1,3 +1,4 @@
+import { portalFetch } from "../../../lib/telemetry/portal-fetch.js";
 import { isSpotFeeQuote, type SpotFeeQuote } from "./spot-fee-quote";
 import type { QueryClient } from "@tanstack/react-query";
 import { safeStorage } from "../state/storage";
@@ -23,7 +24,7 @@ export interface StoredSpotFee {
 export interface WalletSpotPayments { quote: SpotFeeQuote; payments: StoredSpotFee[] }
 
 export async function readWalletSpotPayments(address: Address): Promise<WalletSpotPayments> {
-  const response = await fetch("/api/spot-payment", { method: "POST", headers: { "Content-Type": "application/json" },
+  const response = await portalFetch("/api/spot-payment", { method: "POST", headers: { "Content-Type": "application/json" },
     signal: withTimeout(undefined, 30_000), body: JSON.stringify({ action: "wallet-status", address }) });
   if (!response.ok) throw new Error("Couldn’t check your existing Spot fee. Try again.");
   const data = await response.json();

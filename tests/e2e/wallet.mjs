@@ -49,7 +49,7 @@ export async function installWallet(context) {
       if (!spot) assert.equal(to.toLowerCase(), process.env.QA_ROLLUP);
       const decoded = decodeFunctionData({ abi: spot ? erc20Abi : rollupAbi, data });
       assert.equal(decoded.functionName, spot ? "transfer" : "depositForAccount");
-      assert.equal(decoded.args[1], 0n);
+      assert.equal(decoded.args[1], 100000n);
       if (!spot) assert.equal(decoded.args[0].toLowerCase(), padHex(account.address).toLowerCase());
       const hash = await wallet.sendTransaction({ to, data });
       transactions.push({ hash, kind: spot ? "spot" : "perps" });
@@ -101,7 +101,13 @@ export async function installWallet(context) {
     window.addEventListener("eip6963:requestProvider", announce);
     announce();
   }, account.address);
-  return { address: account.address, alternate, transactions, signatures, reject(method) { rejectNext = method; },
+  async function loginProof(origin) {
+    const address = account.address, nonce = crypto.randomUUID(), signedAt = new Date().toISOString();
+    const message = ["Perpetual Hub — partner login", "", "Wallet: " + address, "Website: " + origin, "Created at: " + signedAt,
+      "Request: " + nonce, "", "Sign in to the partner workspace.", "This signature does not transfer funds or approve token spending."].join("\n");
+    return { version: 1, address, origin, signedAt, nonce, signature: await account.signMessage({ message }) };
+  }
+  return { address: account.address, alternate, transactions, signatures, loginProof, reject(method) { rejectNext = method; },
     hold(method) {
       const { promise, resolve } = Promise.withResolvers();
       heldRequest = { method, promise };

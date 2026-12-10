@@ -34,6 +34,7 @@ export function CancelPartnership({ request, disabled, onBusyChange, onCancelled
   const { signMessageAsync } = useSignMessage();
   useEffect(() => () => onBusyChange(false), [onBusyChange]);
   const removeWorkspace = useMutation({
+    mutationKey: ["cancel-workspace"],
     networkMode: "always", retry: false,
     mutationFn: async ({ address, id }: { address: Address; id: string | number }) => {
       const assertCurrent = () => {

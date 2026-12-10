@@ -26,7 +26,7 @@ export function RecoverDepositDialog({ chainId, payer, disabled, onRecover }: {
     if (open && recovered) onRecover(recovered);
   }, [open, recovered, onRecover]);
   return <Dialog open={open && !recovered} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button type="button" variant="secondary" className="ml-auto" disabled={disabled}>Recover deposit</Button></DialogTrigger>
+    <DialogTrigger asChild><Button type="button" variant="secondary" className="w-full rounded-xl" disabled={disabled}>Recover deposit</Button></DialogTrigger>
     <DialogContent>
       <DialogTitle>Recover deposit</DialogTitle>
       <DialogDescription>Enter the successful deposit hash from your wallet or explorer, including a replacement transaction.</DialogDescription>

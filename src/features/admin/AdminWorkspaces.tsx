@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { isPlainLinkClick, navigateWithinApp } from "@/hooks/useSearchLocation";
 import { adminWorkspacePath } from "./admin-workspace";
@@ -66,7 +67,7 @@ export function AdminWorkspaces({ email }: { email: string }) {
   const query = useQuery({
     queryKey: ["admin-workspaces", email, search, page], gcTime: 0, retry: false,
     queryFn: async (): Promise<AdminWorkspacePage> => {
-      const response = await fetch("/api/admin-requests", { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await portalFetch("/api/admin-requests", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "list", page, search }) });
       if (response.status === 401) void client.resetQueries({ queryKey: adminSessionKey });
       if (!response.ok) throw new Error("Workspaces could not be loaded.");

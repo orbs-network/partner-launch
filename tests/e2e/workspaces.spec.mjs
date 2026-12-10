@@ -11,7 +11,7 @@ async function continueWithWallet(page) {
   else await next(page).click();
 }
 
-/** Spot API setup through the zero-fee local deposit; stops on the deposit step. */
+/** Spot API setup through the simulated 0.1 USDC deposit; stops on the deposit step. */
 async function spotToDeposit(page, name) {
   await page.goto("/");
   await page.getByRole("button", { name: "Launch spot" }).click();
@@ -117,7 +117,7 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
     await spotToDeposit(pageB, shared);
     await expect(pageB.getByText(/This app name is already in use/)).toHaveCount(0);
     await expect(pageB.getByRole("button", { name: "Recover previous fee" })).toHaveCount(0);
-    const card = pageB.getByRole("region", { name: "1. Pay deployment fee", exact: true });
+    const card = pageB.getByRole("region", { name: "1. Submit deployment fee", exact: true });
     const createCard = pageB.getByRole("region", { name: "2. Create workspace", exact: true });
     for (const width of [1440, 390]) {
       await pageB.setViewportSize({ width, height: 900 });
@@ -141,6 +141,10 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
     await expect(create).toBeEnabled();
     expect(walletB.signatures).toEqual([]);
     expect(await pageB.evaluate(() => localStorage.getItem("perpetual-hub-partner-login"))).toBeNull();
+    await pageB.evaluate(hash => {
+      for (const key of Object.keys(localStorage)) if (key.startsWith("partner-portal-spot-transfer:")) localStorage.removeItem(key);
+      history.replaceState(history.state, "", location.pathname + location.search + "#spot-payment=" + hash);
+    }, walletB.transactions[0].hash);
     await pageB.reload();
     await expect(create).toBeEnabled();
     await create.click();
@@ -161,9 +165,25 @@ test("two wallets create isolated Spot and Perps workspaces; pending workspaces 
     const db = new Client({ connectionString: process.env.PORTAL_DATABASE_URL });
     await db.connect();
     try {
-      const { rows } = await db.query("SELECT owner_wallet, partner_id FROM workspaces WHERE product='spot' AND details->>'appName'=$1 ORDER BY created_at", [shared]);
+      const { rows } = await db.query("SELECT id, owner_wallet, partner_id FROM workspaces WHERE product='spot' AND details->>'appName'=$1 ORDER BY created_at", [shared]);
       expect(rows.map(row => row.owner_wallet)).toEqual([wallet.address.toLowerCase(), walletB.address.toLowerCase()]);
       expect(new Set(rows.map(row => row.partner_id)).size).toBe(2);
+      const edit = { appName: "Pending private name", contact: "private@example.test" };
+      await db.query("UPDATE workspaces SET details=jsonb_set(details,'{pendingEdit}',$2::jsonb) WHERE id=$1", [rows[0].id, JSON.stringify(edit)]);
+      const listing = await page.request.get("/api/wallet-requests?wallet=" + wallet.address);
+      expect(await listing.text()).not.toContain("Pending private name");
+      const origin = process.env.QA_URL;
+      const headers = { Origin: origin };
+      const proof = await wallet.loginProof(origin);
+      const body = { address: wallet.address, proof, requestId: rows[0].id };
+      const ownerRead = await page.request.post("/api/workspace-recovery", { headers, data: body });
+      expect(ownerRead.status()).toBe(200);
+      expect((await ownerRead.json()).edit).toEqual({ appName: edit.appName });
+      const otherRead = await page.request.post("/api/workspace-recovery", { headers, data: { ...body, requestId: rows[1].id } });
+      expect(otherRead.status()).toBe(404);
+      const cancel = () => page.request.post("/api/cancel-partnership", { headers, data: { ...body, product: "spot", confirmationName: shared } });
+      expect(await (await cancel()).json()).toMatchObject({ delivered: true });
+      expect(await (await cancel()).json()).toEqual({ cancelled: true });
     } finally { await db.end(); }
   } finally { await contextB.close(); }
   expect(wallet.transactions.map(t => t.kind)).toEqual(["spot", "perps"]);

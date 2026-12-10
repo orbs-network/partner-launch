@@ -12,6 +12,7 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname === "api.telegram.org" && url.pathname.endsWith("/sendMessage")) {
     const message = JSON.parse(init.body);
     if (message.chat_id !== "-123" || !message.text) throw new Error("Unexpected local team notification");
+    if (message.text.includes("Delivery fixture ")) return Response.json({ ok: false }, { status: 503 });
     const href = message.reply_markup?.inline_keyboard?.[0]?.[0]?.url;
     if (href) {
       const id = new URL(href).pathname.split("/").at(-1);

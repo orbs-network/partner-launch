@@ -12,6 +12,7 @@ import { PERPS_DEPOSIT_AMOUNT } from "../perps-deposit-amount";
 import { CreatePerpsWorkspaceDialog } from "../components/CreatePerpsWorkspaceDialog";
 import { RecoverDepositDialog } from "../components/RecoverDepositDialog";
 import { DepositedBadge } from "../components/DepositedBadge";
+import { WorkspaceActionCard } from "../components/WorkspaceActionCard";
 import { DepositSummary } from "../components/DepositSummary";
 import { DepositProgressDialog } from "../components/DepositProgressDialog";
 import { usePerpsDepositStep } from "../hooks/usePerpsDepositStep";
@@ -74,11 +75,9 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
 
   const confirming = deposit.busy && deposit.progress.progress?.step === "deposit-confirm";
   const verifying = confirming || check.verificationPending;
-  const depositMessage = needsWallet || verificationFailed ? undefined :
-    check.paid ? "Your deposit has been confirmed" :
+  const depositMessage = needsWallet || verificationFailed || check.paid ? undefined :
     verifying ? "Waiting for your deposit to be confirmed." :
-    check.invalidDeposit ? "The transaction did not complete this deposit. You can try again." :
-    check.requiresDeposit ? "Complete your deposit to continue" : undefined;
+    check.invalidDeposit ? "The transaction did not complete this deposit. You can try again." : undefined;
 
   return (
     <>
@@ -96,7 +95,7 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
             useOnboardingStore.getState().setPerpsDeposit({ chainId, payer: address, hash });
           }} />
         ) : (
-          <Button ref={depositRef} type="button" className="ml-auto" onClick={handleDeposit}
+          <Button ref={depositRef} type="button" className="w-full rounded-xl" onClick={handleDeposit}
             disabled={!canReopen && (controlsDisabled || loadingData || (needsWallet ? !openConnectModal : !check.requiresDeposit && (!verificationFailed || retrying)))}>
             {depositLabel}
           </Button>
@@ -106,21 +105,23 @@ export function DepositStep({ disabled, check, onBack, onBusyChange, onSubmittin
         <p role="status" id="workspace-deposit-status" className="mt-2 text-[13px] leading-normal text-(--muted)">{depositMessage}</p>
       )}
       <DepositProgressDialog transferDescription={`Confirm the ${PERPS_DEPOSIT_AMOUNT} USDC transfer in your wallet.`} progress={deposit.progress.progress} open={deposit.progress.open} onClose={deposit.progress.close} returnFocusRef={check.paid ? actionRef : depositRef} chainId={chainId} />
-      <section aria-labelledby="workspace-submit-title" className="mt-4 grid gap-3 rounded-[22px] border border-(--panel-border) bg-(--control-bg) p-5 max-[720px]:p-4">
-        <h2 id="workspace-submit-title" className="text-base font-semibold">Submit workspace</h2>
-        <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">After your deposit is confirmed, sign your Dex ID registration in your wallet to submit the workspace for review.</p>
-        {(refreshError || workspaceError) && !setup.phase && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
-          Couldn’t check your workspaces.
-          <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry workspace check</Button>
-        </div>}
-        {(canCreateWorkspace("perps") || setup.phase) && (
-          <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
-            className="min-w-0 flex-1 whitespace-normal max-[720px]:px-3 max-[720px]:text-[13px]"
-            aria-haspopup="dialog" aria-describedby={depositMessage ? "workspace-submit-instructions workspace-deposit-status" : "workspace-submit-instructions"}>
-            {setup.phase ? "View workspace progress" : "Create workspace"}
-          </Button>
-        )}
-      </section>
+      <div className="mt-4">
+        <WorkspaceActionCard title="2. Create workspace">
+          <p id="workspace-submit-instructions" className="text-sm leading-relaxed text-(--muted)">Sign your Dex ID registration in your wallet to submit your workspace for review.</p>
+          {(refreshError || workspaceError) && !setup.phase && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
+            Couldn’t check your workspaces.
+            <Button type="button" variant="secondary" disabled={controlsDisabled} onClick={refresh}>Retry workspace check</Button>
+          </div>}
+          {(canCreateWorkspace("perps") || setup.phase) && (
+            <Button ref={actionRef} type="button" onClick={handleCreateWorkspace} disabled={!setup.phase && createDisabled}
+              className="w-full rounded-xl whitespace-normal"
+              aria-haspopup="dialog" aria-describedby={depositMessage ? "workspace-submit-instructions workspace-deposit-status" : "workspace-submit-instructions"}>
+              {setup.phase ? "View workspace progress" : "Create workspace"}
+            </Button>
+          )}
+          {!check.paid && <p className="text-center text-sm text-(--secondary-text)">Available after deposit</p>}
+        </WorkspaceActionCard>
+      </div>
       {onBack ? (
         <Button
           variant="ghost"

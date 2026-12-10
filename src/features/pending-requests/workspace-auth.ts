@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 import { fetchRead } from "../../lib/fetch-read.js";
 import type { Address, Hex } from "viem";
@@ -14,10 +15,10 @@ export async function postAsWallet(url: string, body: Record<string, unknown>, a
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, address, ...(proof ? { proof } : {}) }),
     };
-    if (readOnly) return fetchRead(url, init, fetch, true);
+    if (readOnly) return fetchRead(url, init, portalFetch, true);
     const signal = withTimeout(undefined, 30_000);
     try {
-      return await fetch(url, { ...init, signal });
+      return await portalFetch(url, { ...init, signal });
     } catch (error) {
       if (signal.aborted) throw new Error("Couldn’t confirm the update. Refresh your workspace before retrying.");
       throw error;

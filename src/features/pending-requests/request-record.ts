@@ -12,6 +12,8 @@ interface RequestBase {
   ownerWallets?: string[];
   workspaceVersion?: number;
   approvalRevision?: number;
+  deliveryPending?: true;
+  hasPendingEdit?: true;
   pendingEdit?: WorkspaceEdit;
 }
 export interface SpotRequest extends RequestBase {
@@ -68,7 +70,7 @@ export function readRequest(value: unknown): PendingRequest | null {
   if (row.approvalRevision !== undefined && (!Number.isSafeInteger(row.approvalRevision) || (row.approvalRevision as number) < 0)) return null;
   const base: RequestBase = { id: row.id, appName: row.appName, savedAt: row.savedAt, status: row.status,
     ...(Array.isArray(row.ownerWallets) ? { ownerWallets: row.ownerWallets as string[] } : {}),
-    ...(typeof row.workspaceVersion === "number" ? { workspaceVersion: row.workspaceVersion } : {}), ...(typeof row.approvalRevision === "number" ? { approvalRevision: row.approvalRevision } : {}), ...(pendingEdit ? { pendingEdit } : {}) };
+    ...(typeof row.workspaceVersion === "number" ? { workspaceVersion: row.workspaceVersion } : {}), ...(typeof row.approvalRevision === "number" ? { approvalRevision: row.approvalRevision } : {}), ...(row.deliveryPending === true ? { deliveryPending: true as const } : {}), ...(row.hasPendingEdit === true ? { hasPendingEdit: true as const } : {}), ...(pendingEdit ? { pendingEdit } : {}) };
   if (row.kind === "spot" && wallet(row.feesWallet) &&
     (row.spotNetworks === undefined || (Array.isArray(row.spotNetworks) && row.spotNetworks.length > 0 && row.spotNetworks.length <= 100 && row.spotNetworks.every(item => item && typeof item === "object" && Number.isSafeInteger(item.id) && item.id > 0 && text(item.name, 100)) && new Set(row.spotNetworks.map(item => item.id)).size === row.spotNetworks.length)) &&
     (row.integrationMode === undefined || row.integrationMode === "ui" || row.integrationMode === "existing") &&

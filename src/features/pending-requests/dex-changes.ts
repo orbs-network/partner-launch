@@ -1,9 +1,10 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "@/lib/abort-signal";
 
 export interface DexChange { id: string; title: string; description: string; date: string }
 
 export async function fetchDexChanges(product: "spot" | "perps", signal: AbortSignal): Promise<DexChange[]> {
-  const response = await fetch(`/api/dex-changes?${new URLSearchParams({ product })}`, { signal: withTimeout(signal), cache: "no-store" });
+  const response = await portalFetch(`/api/dex-changes?${new URLSearchParams({ product })}`, { signal: withTimeout(signal), cache: "no-store" });
   if (!response.ok) throw new Error("DEX changes are unavailable. Try again.");
   const body: unknown = await response.json();
   if (!body || typeof body !== "object" || !("changes" in body) || !Array.isArray(body.changes) || !body.changes.every((item: unknown) =>

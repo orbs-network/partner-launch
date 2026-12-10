@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { mockMode } from "@/features/onboarding/mock/mode";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { withTimeout } from "../../lib/abort-signal.js";
@@ -8,7 +9,7 @@ import { readRequest, type PendingRequest } from "./request-record";
 export function readWalletRequest(value: unknown) {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
-  return readRequest({ ...item, notification: "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
+  return readRequest({ ...item, notification: item.deliveryPending ? undefined : "telegram", ...(typeof item.builderFeeTenthsBps === "number" ? { extraFeePercent: formatBuilderFeePercent(item.builderFeeTenthsBps) } : {}) });
 }
 
 export function walletRequestsOptions(address: Address) {
@@ -23,7 +24,7 @@ export function walletRequestsOptions(address: Address) {
     queryFn: async () => {
       if (mockMode) return { requests: [], perpsIds: [] };
       // Not tied to unmount (the result is shared), but bounded so a stalled database cannot leave a permanent skeleton.
-      const response = await fetch(`/api/wallet-requests?${new URLSearchParams({ wallet: address })}`, { signal: withTimeout(undefined, 20_000), cache: "no-store" });
+      const response = await portalFetch(`/api/wallet-requests?${new URLSearchParams({ wallet: address })}`, { signal: withTimeout(undefined, 20_000), cache: "no-store" });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "Your workspaces are temporarily unavailable.");
       if (!body || typeof body !== "object" || !("requests" in body) || !Array.isArray(body.requests)) throw new Error("Your workspaces could not be read.");

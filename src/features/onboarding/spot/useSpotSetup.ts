@@ -10,6 +10,7 @@ import { generateLocalTestPartnerId, isLocalTestPartner } from "../local-test-pa
 import { emptySpotDraft, restoreSpotStep, spotDraftPartnerId, spotStepError, spotStepsForMode } from "./spot-setup";
 import { clearSpotDraft, clearSubmittedSpotAttempt, readSpotAttempt, readSpotDraft, rememberSpotAttempt, writeSpotDraft, type SpotDraftScope } from "./spot-draft-storage";
 import { getAvailableSpotAppId } from "./spot-app-id-availability";
+import { spotStoryDetails } from "../story-details";
 import { useSpotSubmission } from "./useSpotSubmission";
 import { useSpotDeploymentFee } from "./useSpotDeploymentFee";
 import type { SpotEditableField } from "./spot-setup";
@@ -141,7 +142,7 @@ export function useSpotSetup(disabled: boolean, connectedAddress: string | undef
         !address || !paymentId || address.toLowerCase() !== connectedAddress?.toLowerCase() || draft.feesWallet.toLowerCase() !== address.toLowerCase() ||
         spotSteps.some(item => spotStepError(item.id, draft))) return;
     inFlight.current = true;
-    try { await fee.deposit(); }
+    try { await fee.deposit(spotStoryDetails(draft)); }
     finally { inFlight.current = false; }
   }
 

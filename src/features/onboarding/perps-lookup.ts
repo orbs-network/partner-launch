@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 
 const MAX_RETRIES = 3;
@@ -25,7 +26,7 @@ export async function readPerpsLookup(url: string, message: string, signal?: Abo
     signal?.throwIfAborted();
     const deadline = withTimeout(signal, ATTEMPT_TIMEOUT_MS);
     try {
-      const response = await fetch(url, { method, cache: "no-store", signal: deadline });
+      const response = await portalFetch(url, { method, cache: "no-store", signal: deadline });
       if (response.ok) return await response.json();
       if (attempt === maxRetries || ![408, 502, 503, 504].includes(response.status)) throw new Error(message);
       void response.body?.cancel().catch(() => {});

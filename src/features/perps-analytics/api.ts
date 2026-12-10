@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { count, intervalBuckets, intervalHistogram, readComparisons, record as object, type HistoryPoint, type DailyTrades, type LifetimeStats, type PreviousPeriod } from "./history";
 import { API_TIMEOUT_MS } from "../../config/api-timeout.js";
 import { withTimeout } from "../../lib/abort-signal.js";
@@ -133,7 +134,7 @@ export function parseAnalyticsResponse(value: unknown, now: number): PerpsAnalyt
 export async function fetchPerpsAnalytics(partnerId: string, chainId: number, range: PerpsAnalyticsRange = "30d", signal?: AbortSignal): Promise<PerpsAnalytics> {
   if (!/^(?:[a-z0-9-]{1,64}|QuickSwap1)$/.test(partnerId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid analytics scope");
   const now = Date.now();
-  const response = await fetch(ANALYTICS_BI_URL, {
+  const response = await portalFetch(ANALYTICS_BI_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "omit",

@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "@/lib/abort-signal";
 import type { LoginSession } from "../login";
 import { analyticsScope } from "@/config/analytics";
@@ -12,7 +13,7 @@ export class AnalyticsRequestError extends Error {
 }
 
 async function request<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, {
+  const response = await portalFetch(path, {
     method: "POST",
     cache: "no-store", signal: withTimeout(signal, 30_000),
     headers: { "Content-Type": "application/json" },

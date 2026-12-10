@@ -24,7 +24,7 @@ function tokenHash(token: string): string {
 }
 
 /** Idempotent only for the same ID, token and exact validated details. */
-export async function saveSetupRequest(database: Database, request: NewSetupRequest): Promise<Date | null> {
+export async function saveSetupRequest(database: Database, request: NewSetupRequest) {
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(request.id)) throw new Error("Invalid request ID.");
   if (request.ownerWallets && (!Array.isArray(request.details.ownerWallets) ||
     JSON.stringify(request.ownerWallets.map(value => value.toLowerCase())) !==
@@ -44,11 +44,11 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
   const legacyDetails = { ...requestDetails };
   if (Array.isArray(requestDetails.ownerWallets) && requestDetails.ownerWallets.length === 0) delete requestDetails.ownerWallets;
   const details = requestDetails;
-  const result = await database.query<{ delivered_at: Date | null }>(
+  const result = await database.query<{ created_at: Date; delivered_at: Date | null; notification_state: string | null }>(
     `INSERT INTO workspaces (id, product, access_token_hash, details, owner_wallet, partner_id, affiliate_id)
      VALUES ($1, $2, $3, $4::jsonb, $5, $6, $8)
      ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
-     WHERE workspaces.product = EXCLUDED.product
+     WHERE workspaces.status <> 'cancelled' AND workspaces.product = EXCLUDED.product
        AND workspaces.access_token_hash = EXCLUDED.access_token_hash
        AND (workspaces.details = EXCLUDED.details OR workspaces.details = $7::jsonb)
        AND (workspaces.owner_wallet = EXCLUDED.owner_wallet OR
@@ -57,11 +57,11 @@ export async function saveSetupRequest(database: Database, request: NewSetupRequ
          (workspaces.partner_id IS NULL AND EXCLUDED.partner_id IS NULL))
        AND (workspaces.affiliate_id = EXCLUDED.affiliate_id OR
          (workspaces.affiliate_id IS NULL AND EXCLUDED.affiliate_id IS NULL))
-     RETURNING delivered_at`,
+     RETURNING created_at, delivered_at, notification_state`,
     [request.id, request.product, tokenHash(request.accessToken), JSON.stringify(details), request.ownerWallet?.toLowerCase() ?? null, request.partnerId, JSON.stringify(legacyDetails), request.affiliateId ?? null],
   );
   if (!result.rowCount) throw new SetupAttemptChangedError("The request changed. Please start a new submission.");
-  return result.rows[0].delivered_at;
+  return result.rows[0];
 }
 
 /** IDs are unique within each product and remain reserved after cancellation. */
@@ -91,6 +91,7 @@ export interface WalletRequestRow {
   owner_wallet: string | null;
   partner_id: string | null;
   affiliate_id: string | null;
+  delivery_pending?: boolean;
   signed_at?: string | null;
 }
 
@@ -99,10 +100,10 @@ export function walletRequestSummary(row: WalletRequestRow) {
   const reviewOnly = row.product === "perps" && details.reviewOnly === true;
   const depositTxHash = details.depositTxHash ?? details.reportedDepositTxHash;
   return {
-    id: row.id, kind: row.product, status: row.product === "perps" && !reviewOnly && row.status !== "cancelled" ? "created" : row.status, appName: details.appName,
+    id: row.id, kind: row.product, ...(row.delivery_pending ? { deliveryPending: true } : {}), status: row.product === "perps" && !reviewOnly && row.status !== "cancelled" ? "created" : row.status, appName: details.appName,
     ...(reviewOnly ? { reviewOnly: true } : {}),
     ...(row.signed_at ? { registrationExpiresAt: Number(row.signed_at) + SUBPARTNER_WINDOW_MS, registrationFee: details.builderFeeTenthsBps } : {}),
-    savedAt: new Date(row.created_at).toISOString(), ...(typeof details.workspaceVersion === "number" ? { workspaceVersion: details.workspaceVersion } : {}), ...(typeof details.approvalRevision === "number" ? { approvalRevision: details.approvalRevision } : {}), ...(details.pendingEdit ? { pendingEdit: details.pendingEdit } : {}), ownerWallets: [...new Set([...(row.owner_wallet ? [row.owner_wallet] : []),
+    savedAt: new Date(row.created_at).toISOString(), ...(typeof details.workspaceVersion === "number" ? { workspaceVersion: details.workspaceVersion } : {}), ...(typeof details.approvalRevision === "number" ? { approvalRevision: details.approvalRevision } : {}), ...(details.pendingEdit ? { hasPendingEdit: true } : {}), ownerWallets: [...new Set([...(row.owner_wallet ? [row.owner_wallet] : []),
       ...(Array.isArray(details.ownerWallets) ? details.ownerWallets.filter((value): value is string => typeof value === "string") : [])].map(value => value.toLowerCase()))],
     ...(row.product === "spot" ? { feesWallet: details.feesWallet, ...(details.spotNetworks !== undefined ? { spotNetworks: details.spotNetworks } : {}), ...(details.integrationMode === "ui" || details.integrationMode === "existing" ? { integrationMode: details.integrationMode } : {}), ...(typeof details.tradingFeeTenthsBps === "number" ? { tradingFeeTenthsBps: details.tradingFeeTenthsBps } : {}), ...(row.partner_id ? { partnerId: row.partner_id } : {}), ...(details.dexUrl ? { dexUrl: details.dexUrl } : {}) } : {
       ...(row.affiliate_id ? { affiliateId: row.affiliate_id } : {}), partnerId: reviewOnly ? details.requestedPartnerId : row.affiliate_id ? "global" : typeof details.partnerId === "string" ? details.partnerId : row.partner_id ?? "global", chainIds: details.chainIds, revenueWallet: details.revenueWallet,
@@ -119,10 +120,10 @@ export function walletRequestSummary(row: WalletRequestRow) {
 export async function listWalletRequests(database: Pool, address: string) {
   const result = await database.query<WalletRequestRow>(
     `SELECT id, product, details, status, created_at, owner_wallet, partner_id, affiliate_id,
-       dex_registration_proof->'message'->>'timestamp' AS signed_at FROM workspaces
+       delivered_at IS NULL AS delivery_pending, dex_registration_proof->'message'->>'timestamp' AS signed_at FROM workspaces
      WHERE (lower(owner_wallet) = lower($1) OR
        (product = 'perps' AND details @> '{"reviewOnly":true}' AND details->>'claimedWallet' = lower($1)))
-       AND delivered_at IS NOT NULL AND status <> 'cancelled'
+       AND (delivered_at IS NOT NULL OR notification_state IN ('sending','queued')) AND status <> 'cancelled'
      ORDER BY created_at DESC`, [address],
   );
   return result.rows.map(walletRequestSummary);

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { startOperation } from "@/lib/telemetry/analytics";
 import { toast } from "sonner";
 import { useId, useEffect, useRef, useState } from "react";
 import { useAccount, useConfig, useSignMessage } from "wagmi";
@@ -117,6 +118,7 @@ export function useDemoLogin(onSuccess: () => void) {
         live.address?.toLowerCase() !== signer.toLowerCase()
       ) throw new Error("Your wallet changed. Please log in again.");
     };
+    const attempt = startOperation("wallet-login", "wallet", { walletAddress: signer });
     signingRef.current = true;
     setSigning(true);
     setPhase("signature");
@@ -130,9 +132,11 @@ export function useDemoLogin(onSuccess: () => void) {
         nonce: crypto.randomUUID(),
       };
       const message = createLoginMessage(details);
+      attempt.progress("signing");
       const signature = await signMessageAsync({ account: signer, message });
       assertCurrent();
       setPhase("verification");
+      attempt.progress("verification");
       const verified = await verification.mutateAsync({ address: signer, message, signature });
       assertCurrent();
       if (!verified) throw new Error("We couldn’t verify your signature. Please try again.");
@@ -145,7 +149,9 @@ export function useDemoLogin(onSuccess: () => void) {
         action: undefined,
       });
       onSuccess();
+      attempt.success();
     } catch (cause) {
+      attempt.failure(cause);
       if (!mountedRef.current || generationRef.current !== generation) return;
       const message = cause instanceof Error ? cause.message : "";
       setError(/reject|denied|cancelled|canceled/i.test(message)

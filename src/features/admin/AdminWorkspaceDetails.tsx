@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { WorkspaceStatusBadge } from "../pending-requests/WorkspaceStatusBadge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, BarChart3, Layers2, LayoutDashboard } from "lucide-react";
@@ -52,7 +53,7 @@ export function AdminWorkspaceDetails({ id, email }: { id: string; email: string
   const query = useQuery({
     queryKey: ["admin-workspaces", email, "detail", id], gcTime: 0, retry: false,
     queryFn: async ({ signal }): Promise<AdminWorkspaceDetail | null> => {
-      const response = await fetch("/api/admin-requests", { method: "POST", signal, headers: { "Content-Type": "application/json" },
+      const response = await portalFetch("/api/admin-requests", { method: "POST", signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "workspace", id }) });
       if (response.status === 401) void client.resetQueries({ queryKey: adminSessionKey });
       if (response.status === 404) return null;

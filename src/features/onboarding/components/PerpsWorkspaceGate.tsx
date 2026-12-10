@@ -25,7 +25,7 @@ export function PerpsWorkspaceGate({ children, enabled, affiliate, onBackToWelco
   if (!isConnected) return children;
   if (loading) return <ContentSkeleton label="Checking your workspaces" />;
   const workspace = workspaceFor("perps");
-  if (!error && (!workspace || (receipt?.notification === "telegram" && workspace.id === receipt.requestId))) {
+  if (!error && (!workspace || ((receipt?.notification === "telegram" || receipt?.transport === "server") && workspace.id === receipt.requestId))) {
     if (onBackToWelcome && affiliate.conflictingCode) return visible ? children : null;
     if (onBackToWelcome && (affiliate.checkingReferral || affiliate.referralUnavailable)) {
       return visible ? <LaunchReferralStatus affiliate={affiliate} onBack={onBackToWelcome} /> : null;

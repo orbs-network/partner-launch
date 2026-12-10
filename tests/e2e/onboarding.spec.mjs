@@ -11,7 +11,7 @@ function dexName(product) {
 async function details(page, name, product, readyMade) {
   await page.goto("/");
   await page.getByRole("button", { name: product === "Spot" ? "Launch spot" : "Launch perpetuals" }).click();
-  await expect(page.getByText(/0 USDC/)).toBeVisible();
+  await expect(page.getByText(/0\.1 USDC/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share workspace", exact: true })).toHaveCount(0);
   await page.getByText(readyMade ? "Use a ready-made UI" : product === "Spot" ? "Add Spot to my DEX with API" : "Integrate the trading API", { exact: true }).click();
   if (product === "Perps") await connect(page);
@@ -62,7 +62,7 @@ async function details(page, name, product, readyMade) {
 }
 
 for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", true], ["Perps", true]]) {
-  test(product + (readyMade ? " ready-made UI" : " API") + " deposits zero, restores the deposit and creates one workspace", async ({ page, wallet, audit }) => {
+  test(product + (readyMade ? " ready-made UI" : " API") + " deposits 0.1 USDC, restores the deposit and creates one workspace", async ({ page, wallet, audit }) => {
     const name = dexName(product);
     if (readyMade && product === "Perps") {
       const code = "SP-" + randomBytes(12).toString("hex").toUpperCase();
@@ -81,9 +81,17 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
     if (product === "Spot") expect(lookups).toEqual([{ action: "wallet-status", address: wallet.address }]);
     const create = page.getByRole("button", { name: "Create workspace", exact: true });
     await expect(create).toBeDisabled();
-    const feeCard = page.getByRole("region", { name: "1. Pay deployment fee" });
+    const feeCard = page.getByRole("region", { name: product === "Spot" ? "1. Submit deployment fee" : "1. Fund your trading account" });
+    const amount = feeCard.getByText("USDC", { exact: true });
+    const network = feeCard.getByText("Arbitrum One", { exact: true });
+    await expect(network).toBeVisible();
+    const amountBox = await amount.boundingBox(), networkBox = await network.boundingBox();
+    const coinBox = await feeCard.locator('img[src="/usdc.svg"]').boundingBox();
+    const badgeBox = await feeCard.getByRole("definition").boundingBox();
+    expect(networkBox.x).toBeGreaterThanOrEqual(amountBox.x + amountBox.width);
+    expect(Math.abs(badgeBox.y + badgeBox.height - coinBox.y - coinBox.height)).toBeLessThan(1);
     if (product === "Spot") {
-      await expect(feeCard).toContainText(/0\s*USDC/);
+      await expect(feeCard).toContainText(/0\.1\s*USDC/);
       await expect(feeCard).toContainText("Arbitrum");
       await expect(create).toHaveAccessibleDescription("Available after payment");
     }
@@ -103,7 +111,14 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       expect(wallet.transactions).toHaveLength(0);
       await expect(create).toBeDisabled();
     }
-    await deposit.click();
+    const releasePayment = wallet.hold("eth_sendTransaction");
+    try {
+      await deposit.click();
+      const label = product === "Spot" ? "Checking payment status" : "Checking deposit status";
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expect(page.locator(`[role="status"][aria-label="${label}"]`)).toHaveCount(0);
+      await expect(page.locator(product === "Spot" ? '[aria-label="Spot setup"]' : '[aria-label="Partner setup"]')).toBeVisible();
+    } finally { releasePayment(); }
     await expect(create).toBeEnabled({ timeout: 30_000 });
     if (product === "Spot") await expect(feeCard.getByRole("status")).toHaveText("Payment confirmed");
     expect(wallet.transactions.map(t => t.kind)).toEqual([product.toLowerCase()]);
@@ -141,8 +156,8 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       try {
         await page.reload({ waitUntil: "domcontentloaded" });
         await started.promise;
-        await expect(page.getByRole("heading", { name: "Create your workspace", exact: true })).toBeVisible();
-        await expect(create).toBeDisabled();
+        await expect(page.getByRole("status", { name: "Checking payment status" })).toBeVisible();
+        await expect(create).toBeHidden();
       } finally { resume.resolve(); }
     } else await page.reload();
     await expect(create).toBeEnabled({ timeout: 20_000 });
@@ -236,7 +251,7 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
       const paid = product === "Spot"
         ? await db.query("SELECT amount_raw AS amount FROM spot_deposits WHERE tx_hash=$1 AND request_id=$2", [wallet.transactions[0].hash, rows[0].id])
         : await db.query("SELECT transaction_details->>'amountRaw' AS amount FROM perps_deposits WHERE transaction_hash=$1", [wallet.transactions[0].hash]);
-      expect(paid.rows).toEqual([{ amount: "0" }]);
+      expect(paid.rows).toEqual([{ amount: "100000" }]);
     } finally { await db.end(); }
     await page.goto("/workspaces");
     const link = page.getByRole("list", { name: "Your workspaces" }).getByRole("link", { name: new RegExp(name) });
@@ -249,5 +264,37 @@ for (const [product, readyMade] of [["Spot", false], ["Perps", false], ["Spot", 
     }
     await expect(shareWorkspace).toHaveCount(0);
     await checkWorkspace(page, wallet, record, readyMade);
+  });
+}
+
+for (const product of ["Spot", "Perps"]) {
+  test(product + " workspace survives unconfirmed team delivery and reload", async ({ page, wallet, audit }) => {
+    let telemetryPosts = 0;
+    audit.set("/putes/partner-portal", [503]);
+    await page.route("https://bi.orbs.network/putes/partner-portal", route => {
+      const preflight = route.request().method() === "OPTIONS";
+      if (!preflight) telemetryPosts++;
+      return route.fulfill({ status: preflight ? 204 : 503, headers: {
+        "access-control-allow-origin": "*", "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "Content-Type, Accept",
+      } });
+    });
+    const name = "Delivery fixture " + dexName(product);
+    await details(page, name, product, false);
+    await page.getByRole("button", { name: product === "Spot" ? "Submit fee" : "Deposit", exact: true }).click();
+    const create = page.getByRole("button", { name: "Create workspace", exact: true });
+    await expect(create).toBeEnabled({ timeout: 30_000 });
+    const submitted = page.waitForResponse(response => new URL(response.url()).pathname === "/api/" + product.toLowerCase() + "-submit");
+    await create.click();
+    expect(await (await submitted).json()).toMatchObject({ created: true, delivered: false });
+    await expect(page.getByRole("heading", { name: "Workspace submitted" })).toBeVisible();
+    await expect(page.getByText(/Team notification is pending/).first()).toBeVisible();
+    await page.goto("/workspaces");
+    const row = page.getByRole("list", { name: "Your workspaces" }).getByRole("link", { name: new RegExp(name) });
+    await expect(row).toContainText("Workspace saved");
+    await page.reload();
+    await row.click();
+    await expect(page.getByText(/Team notification is pending/).first()).toBeVisible();
+    expect(wallet.transactions).toHaveLength(1);
+    expect(telemetryPosts).toBeGreaterThan(0);
   });
 }

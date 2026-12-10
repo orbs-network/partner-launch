@@ -7,7 +7,7 @@ function httpsUrl(raw: string | undefined, fallback: string | null) {
   if (!value) return fallback;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ? url.href.replace(/\/$/, "") : fallback;
+    return url.protocol === "https:" && !url.username && !url.password ? url.href.replace(/\/$/, "") : fallback;
   } catch {
     return fallback;
   }

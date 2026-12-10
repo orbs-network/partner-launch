@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 import { validateAffiliateId } from "../onboarding/affiliate-id";
 import { readRecordedFees } from "./trading-fees";
@@ -60,7 +61,7 @@ async function loadAffiliateData(affiliateId: string, chainId: number, range: Pe
   if (validateAffiliateId(affiliateId) || !Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid affiliate analytics scope");
   const params = new URLSearchParams({ affiliateId, chainId: String(chainId), range });
   if (metric) params.set("metric", metric);
-  const response = await fetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: withTimeout(signal, 20_000) });
+  const response = await portalFetch(`/api/perps-affiliate-analytics?${params}`, { cache: "no-store", signal: withTimeout(signal, 20_000) });
   if (!response.ok) throw new Error("DEX analytics is temporarily unavailable.");
   const data = record(await response.json());
   if (data.scope !== "affiliate" || data.affiliateId !== affiliateId || data.chainId !== chainId || data.range !== range ||

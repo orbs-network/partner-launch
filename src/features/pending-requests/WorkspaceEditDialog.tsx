@@ -26,6 +26,7 @@ import { formatSpotFeePercent, parseSpotFeePercent } from "../onboarding/spot/sp
 import { workspacePartnerId } from "./workspace-location";
 import { normalizeWorkspaceEdit, type WorkspaceEdit } from "./workspace-edit";
 import { readWalletRequest, walletRequestsOptions } from "./wallet-requests-query";
+import { useOwnerRecovery } from "./useOwnerRecovery";
 import { postAsWallet } from "./workspace-auth";
 import type { PendingRequest } from "./request-record";
 import { userErrorMessage } from "@/lib/error-message";
@@ -44,9 +45,29 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
   const [busy, setBusy] = useState(false);
   const [openCount, setOpenCount] = useState(0);
   const busyRef = useRef(false);
+  const read = useOwnerRecovery();
+  const [privateEdit, setPrivateEdit] = useState<WorkspaceEdit>();
+  async function changeOpen(next: boolean) {
+    if (busyRef.current) return;
+    if (next && request.hasPendingEdit) {
+      busyRef.current = true;
+      setBusy(true);
+      onBusyChange(true);
+      try {
+        const result = await read(request.id);
+        if (Number(result.version) !== (request.workspaceVersion ?? 0)) throw new Error("Refresh your workspace before editing it.");
+        setPrivateEdit(result.edit ? normalizeWorkspaceEdit(result.edit, workspacePartnerId(request), true) : undefined);
+      } catch (error) {
+        toast.error(userErrorMessage(error, "Couldn’t load your saved changes. Try again."));
+        return;
+      } finally { busyRef.current = false; setBusy(false); onBusyChange(false); }
+    } else setPrivateEdit(undefined);
+    if (next) setOpenCount(count => count + 1);
+    setOpen(next);
+  }
   const replacingUrl = request.kind === "perps" && !!request.appUrl;
   const websiteAction = focusUrl && request.kind === "perps" && !recoveryAction;
-  return <Dialog open={open} dismissible={!busy} onOpenChange={next => { if (!busyRef.current) { if (next) setOpenCount(count => count + 1); setOpen(next); } }}>
+  return <Dialog open={open} dismissible={!busy} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
       {websiteAction && replacingUrl ? (
         <Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label="Change website URL"
@@ -58,7 +79,7 @@ export function WorkspaceEditDialog({ request, disabled, onBusyChange, focusUrl 
         <Plus size={16} aria-hidden="true" />Add URL
       </Button> : <Button type="button" variant={recoveryAction ? "link" : "secondary"} size="sm" disabled={disabled} aria-label={focusUrl || recoveryAction ? undefined : "Edit workspace"} className={recoveryAction ? "min-h-11 items-start justify-start px-0 pt-1 text-sm" : "h-11 gap-1.5 rounded-xl px-4 text-sm"}>{recoveryAction ? "Review unsaved changes" : <><Pencil size={14} aria-hidden="true" />Edit</>}</Button>}
     </DialogTrigger>
-    {openCount ? <WorkspaceEditForm key={openCount} request={request} focusUrl={focusUrl} onClose={() => setOpen(false)} onBusyChange={value => { busyRef.current = value; setBusy(value); onBusyChange(value); }} /> : null}
+    {openCount && open ? <WorkspaceEditForm key={openCount} request={privateEdit ? { ...request, pendingEdit: privateEdit } : request} focusUrl={focusUrl} onClose={() => setOpen(false)} onBusyChange={value => { busyRef.current = value; setBusy(value); onBusyChange(value); }} /> : null}
   </Dialog>;
 }
 
@@ -83,13 +104,14 @@ function WorkspaceEditForm({ request, focusUrl, onClose, onBusyChange }: { reque
     (fee === null || initialFee === null ? draft.fee !== initialDraft.fee : fee !== initialFee);
   const errors: Partial<Record<keyof Draft, string>> = {
     appName: request.kind === "perps" && draft.appName === draft.partnerId && !validateAffiliateId(draft.partnerId) ? undefined : validateDexName(draft.appName), contact: validateContact(draft.contact),
-    partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid ${request.kind === "spot" ? "Partner" : "Affiliate"} ID.` : undefined,
+    partnerId: draft.partnerId !== draft.partnerId.trim() || (request.kind === "spot" ? !/^[\p{L}\p{M}\p{N}]{3,80}$/u.test(draft.partnerId) : !!validateAffiliateId(draft.partnerId)) ? `Enter a valid Dex ID.` : undefined,
     url: !showUrl ? undefined : replacingUrl && !draft.url.trim() ? "Enter a replacement website URL."
       : draft.url !== draft.url.trim() ? "Remove spaces around the URL." : validateDexUrl(draft.url, websiteOnly || replacingUrl),
     wallet: validateRevenueWallet(draft.wallet), fee: fee === null ? (request.kind === "spot" ? "Choose a fee from 0% to 1%, in 0.001% steps." : "Choose a platform fee from 0% to 0.1%, in 0.001% steps.") : undefined,
     chainId: request.kind === "perps" && !chainById(Number(draft.chainId)) ? "Choose a supported network." : undefined,
   };
   const saveChanges = useMutation({
+    mutationKey: ["edit-workspace"],
     networkMode: "always", retry: false,
     mutationFn: async ({ address, update }: { address: Address; update: { edit: WorkspaceEdit } | { websiteUrl: string } }) => {
       const assertCurrent = () => { const wallet = getAccount(config); if (!mounted.current || !wallet.isConnected || wallet.address?.toLowerCase() !== address.toLowerCase()) throw new Error("Your wallet changed. Reconnect to check your workspace."); };

@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { formatUnits } from "viem";
 import { withTimeout } from "@/lib/abort-signal";
 import { isRecord } from "../onboarding/terms-policy";
@@ -44,7 +45,7 @@ async function readOrderFees(order: SpotOrderRef, wallet: string, signal: AbortS
   const url = new URL("/orders", SPOT_ORDER_SINK);
   if (!txHash.test(order.hash)) throw new Error("Invalid Spot order hash.");
   url.search = new URLSearchParams({ hash: order.hash, chainId: String(order.chainId), exchange: order.adapter, limit: "1" }).toString();
-  const response = await fetch(url, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
+  const response = await portalFetch(url, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error("Spot fee details are temporarily unavailable.");
   const data: unknown = await response.json();
   const row: unknown = isRecord(data) && Array.isArray(data.orders) && data.orders.length === 1 ? data.orders[0] : null;

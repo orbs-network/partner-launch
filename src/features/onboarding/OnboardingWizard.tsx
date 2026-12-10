@@ -1,5 +1,8 @@
+import { useInitialPaymentLoading } from "./hooks/useInitialPaymentLoading";
+import { useStoryStep } from "./hooks/useStoryStep";
 import { Check } from "lucide-react";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ContentSkeleton } from "@/components/ContentSkeleton";
@@ -55,11 +58,12 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
     closeReset,
     reset,
   } = useOnboardingWizard(externalBusy);
+  useStoryStep(step === WELCOME_STEP && !showCompletion ? undefined : "perps", showCompletion ? "complete" : activeStep.id);
   // Fetch the completion screen while the user reviews, so Finish shows it without a gap.
   useEffect(() => {
     if (step === TERMS_STEP || step === FUNDING_STEP) void loadSetupComplete();
   }, [step]);
-  const loadingDeposit = step === FUNDING_STEP && depositCheck.checking && !busy;
+  const loadingDeposit = useInitialPaymentLoading(step === FUNDING_STEP && (walletRestoring || depositCheck.checking));
   const storageAvailable = getStorageAvailable();
   return (
     <OnboardingLayout
@@ -81,9 +85,10 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
           </Suspense>
         ) : (
           <PerpsWorkspaceGate affiliate={affiliate} onBackToWelcome={step === INTEGRATION_CHOICE_STEP ? back : undefined} enabled={step !== WELCOME_STEP && (!busy || walletRestoring || nextPending)}>
-            {loadingDeposit ? <ContentSkeleton label="Checking deposit status" className="max-[767px]:flex-1" /> : <Card
+            {loadingDeposit && <ContentSkeleton label="Checking deposit status" className="max-[767px]:flex-1" />}
+            <Card
               role="region"
-              className="block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl"
+              className={cn("block overflow-hidden rounded-[32px] border border-(--panel-border) bg-(--surface) p-0 shadow-[0_12px_46px_var(--card-shadow)] max-[767px]:min-h-fit max-[767px]:flex-1 max-[720px]:rounded-3xl", loadingDeposit && "hidden")}
               aria-label="Partner setup"
             >
               {step !== WELCOME_STEP ? <WizardProgress
@@ -129,8 +134,8 @@ export function OnboardingWizard({ renderHeaderActions, notice, externalBusy = f
                   onBack={back}
                 /> : null}
               </div>
-            </Card>}
-            {step !== WELCOME_STEP ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
+            </Card>
+            {step !== WELCOME_STEP && !loadingDeposit ? <div className="mt-[18px] flex shrink-0 items-center justify-between gap-3.5 px-[9px] max-[720px]:mt-3.5 max-[720px]:gap-2.5 max-[720px]:px-[7px]" data-setup-footer="">
               <span className="flex items-center gap-1.5 text-[13px] leading-normal text-(--muted) max-[720px]:max-w-[230px] max-[720px]:leading-[1.5] max-[370px]:max-w-[180px]">
                 <Check size={14} className="text-(--icon-accent)" aria-hidden="true" />
                 {storageAvailable

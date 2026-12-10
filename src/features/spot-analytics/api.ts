@@ -1,3 +1,4 @@
+import { portalFetch } from "../../lib/telemetry/portal-fetch.js";
 import { analyticsWindow, isAnalyticsRange, type AnalyticsRange } from "../../lib/analytics-range.js";
 import { withTimeout } from "../../lib/abort-signal.js";
 import { partnerAdapters, SPOT_ORDER_SINK } from "./catalog";
@@ -46,7 +47,7 @@ export async function fetchSpotAnalytics(partnerId: string, range: AnalyticsRang
       for (let page = 1; page <= MAX_PAGES; page++) {
         const url = new URL(`${SPOT_ORDER_SINK}/orders`);
         url.search = new URLSearchParams({ exchange: adapter, ...(chain === undefined ? {} : { chainId: String(chain) }), view: "list", limit: String(PAGE_SIZE), page: String(page) }).toString();
-        const response = await fetch(url, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
+        const response = await portalFetch(url, { signal: withTimeout(signal), headers: { Accept: "application/json" } });
         if (!response.ok) throw new SpotAnalyticsError("Spot order history is temporarily unavailable.", response.status);
         const value: unknown = await response.json();
         if (!record(value) || !Array.isArray(value.orders) || value.orders.length > PAGE_SIZE) throw new SpotAnalyticsError("Spot analytics returned an invalid response.", 502);
